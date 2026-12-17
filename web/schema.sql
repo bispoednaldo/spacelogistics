@@ -1,6 +1,6 @@
--- Entregas Gerencial · banco D1 (gerado de server/esquema.js)
+-- Space Logistics · banco D1 (gerado de server/esquema.js)
 -- Valores em colunas, uma tabela por assunto. A API cria/migra tudo sozinha na primeira requisição;
--- este arquivo serve de documentação e para criar o banco do zero (wrangler d1 execute entregas --file=schema.sql).
+-- este arquivo serve de documentação e para criar o banco do zero (wrangler d1 execute spacelogistics --file=schema.sql).
 
 CREATE TABLE IF NOT EXISTS usuarios (
   id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, nome TEXT NOT NULL DEFAULT '',

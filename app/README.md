@@ -1,4 +1,4 @@
-# Gestão de Entregas: app Android e iOS (Expo)
+# Space Logistics: app Android e iOS (Expo)
 
 Usa o mesmo servidor (Cloudflare Pages + D1) do app web. O servidor e a versão web estão em [`../web`](../web).
 
@@ -11,8 +11,7 @@ Zero Trust > Access controls > Applications > (seu app) > Edit > Advanced settin
 Não muda nada no código do servidor nem no `POLICY_AUD`.
 
 ## 2. Endereço do app
-Em `app.json`, preencha `expo.extra.apiUrl` com o endereço publicado (`https://....pages.dev`).
-Em branco, a tela de entrada pede o endereço.
+Já preenchido em `app.json` (`expo.extra.apiUrl`): `https://spacelogistics.pages.dev`.
 
 ## 3. Gerar os aplicativos
 O APK sai pronto pelo GitHub (ver o README da raiz). Para lojas e iOS, use o EAS (Node 22+ e conta em expo.dev), dentro de `app/`:

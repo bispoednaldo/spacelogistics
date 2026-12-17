@@ -27,11 +27,11 @@ Você precisa de uma conta Cloudflare e do Node.js 18+ no computador (para o `wr
 ### 1. Banco de dados D1
 ```bash
 npx wrangler login
-npx wrangler d1 create entregas
+npx wrangler d1 create spacelogistics
 ```
-Se o banco `entregas` já foi criado com as tabelas e o `database_id` já está no `wrangler.toml`, pule para o passo 2. Caso contrário, copie o `database_id` mostrado e cole em `wrangler.toml`, e crie as tabelas:
+Se o banco `spacelogistics` já foi criado com as tabelas e o `database_id` já está no `wrangler.toml`, pule para o passo 2. Caso contrário, copie o `database_id` mostrado e cole em `wrangler.toml`, e crie as tabelas:
 ```bash
-npx wrangler d1 execute entregas --remote --file=schema.sql
+npx wrangler d1 execute spacelogistics --remote --file=schema.sql
 ```
 
 ### 2. Publicar no Cloudflare Pages
@@ -39,7 +39,7 @@ Na primeira instalação (banco sem gestor), cadastre `GESTOR_INICIAL` com **o s
 
 - **Pelo Git (recomendado):** *Workers & Pages › Create › Pages › Connect to Git*. Diretório raiz `web`, comando de build vazio e pasta de saída `public`. O Pages lê o `wrangler.toml` (banco D1 e variáveis) e a pasta `functions/` (a API). Cada push publica sozinho.
   Se aparecer "Wrangler configuration ... not valid", confira se o `wrangler.toml` tem a linha `pages_build_output_dir = "public"`.
-- **Pelo computador:** `npx wrangler login`, `npx wrangler pages project create entregas-gerencial --production-branch main` e `npx wrangler pages deploy`.
+- **Pelo computador:** `npx wrangler login`, `npx wrangler pages project create spacelogistics --production-branch main` e `npx wrangler pages deploy`.
 
 ### 3. Zero Trust (Access) — só para autenticar
 1. Painel Cloudflare › **Zero Trust › Settings › Authentication**: deixe ativo o método **One-time PIN**.
@@ -61,7 +61,7 @@ Para tirar o acesso de alguém, **desative** o usuário (mantém os registros). 
 ## Teste local (opcional)
 ```bash
 cp .dev.vars.exemplo .dev.vars        # DEV_EMAIL = e-mail com o qual você quer "entrar"
-npx wrangler d1 execute entregas --local --file=schema.sql
+npx wrangler d1 execute spacelogistics --local --file=schema.sql
 npx wrangler dev
 ```
 `DEV_EMAIL` só vale quando o endereço é `localhost`; em produção é ignorado. Não envie `.dev.vars` para lugar nenhum.

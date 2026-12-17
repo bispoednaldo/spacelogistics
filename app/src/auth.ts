@@ -28,7 +28,7 @@ export async function entrar(base: string) {
   const uri = redirectUri();
   const reg = await fetch(meta.registration_endpoint, {
     method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ client_name: 'Gestão de Entregas (app)', redirect_uris: [uri], token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'] }),
+    body: JSON.stringify({ client_name: 'Space Logistics (app)', redirect_uris: [uri], token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'] }),
   });
   if (!reg.ok) throw new Error(`O Access recusou o registro do app (${reg.status}). Confira se ${uri} está nas URIs permitidas.`);
   const { client_id } = await reg.json();

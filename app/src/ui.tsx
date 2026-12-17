@@ -22,17 +22,17 @@ export function Simbolo({ size = 48, neg = false }: { size?: number; neg?: boole
     </Svg>
   );
 }
-export const Icone = ({ n, size = 22, cor = C.deep }: { n: keyof typeof ICONES; size?: number; cor?: string }) => (
+export const Icone = ({ n, size = 22, cor = C.tx }: { n: keyof typeof ICONES; size?: number; cor?: string }) => (
   <Svg width={size} height={size} viewBox="0 0 16 16">{ICONES[n].map((d, i) => <Path key={i} d={d} fill={cor} />)}</Svg>
 );
 export const Card = ({ children, escuro, style }: { children: React.ReactNode; escuro?: boolean; style?: StyleProp<ViewStyle> }) =>
-  <View style={[s.card, escuro && { backgroundColor: C.deep, borderColor: C.deep }, style]}>{children}</View>;
+  <View style={[s.card, escuro && { backgroundColor: C.hero, borderColor: C.hero }, style]}>{children}</View>;
 export const T = ({ children, v = 't', cor, style }: { children: React.ReactNode; v?: 'h1' | 'h2' | 't' | 'b' | 'm' | 'mut' | 'big'; cor?: string; style?: any }) =>
   <Text style={[s[v], cor ? { color: cor } : null, style]}>{children}</Text>;
 
 export function Botao({ titulo, onPress, tipo = 'primario', off, style }: { titulo: string; onPress: () => void; tipo?: 'primario' | 'acao' | 'sec' | 'perigo'; off?: boolean; style?: StyleProp<ViewStyle> }) {
-  const bg = { primario: C.blue, acao: C.orange, sec: C.white, perigo: C.white }[tipo];
-  const fg = { primario: C.white, acao: C.deep, sec: C.deep, perigo: C.errText }[tipo];
+  const bg = { primario: C.blue, acao: C.orange, sec: C.card, perigo: C.card }[tipo];
+  const fg = { primario: C.white, acao: C.deep, sec: C.tx, perigo: C.errText }[tipo];
   return (
     <Pressable accessibilityRole="button" disabled={off} onPress={onPress}
       style={({ pressed }) => [s.btn, { backgroundColor: bg, borderColor: tipo === 'sec' || tipo === 'perigo' ? C.line : bg, opacity: off ? 0.5 : pressed ? 0.8 : 1 }, style]}>
@@ -44,8 +44,8 @@ export function Campo({ rotulo, erro, style, ...p }: TextInputProps & { rotulo: 
   return (
     <View style={[{ flex: 1, minWidth: 110 }, style as any]}>
       <Text style={s.rot}>{rotulo}</Text>
-      <TextInput placeholderTextColor="#8A94A8" accessibilityLabel={rotulo} {...p}
-        style={[s.input, erro && { borderColor: C.err, borderWidth: 2 }, p.editable === false && { backgroundColor: C.mist, color: C.mut }]} />
+      <TextInput placeholderTextColor={C.mut} accessibilityLabel={rotulo} {...p}
+        style={[s.input, erro && { borderColor: C.err, borderWidth: 2 }, p.editable === false && { backgroundColor: C.bg, color: C.mut }]} />
     </View>
   );
 }
@@ -54,8 +54,8 @@ export function Chips<V extends string>({ opcoes, valor, onChange }: { opcoes: [
     <View style={s.row}>
       {opcoes.map(([v, l]) => (
         <Pressable key={v} accessibilityRole="button" accessibilityState={{ selected: v === valor }} onPress={() => onChange(v)}
-          style={[s.chip, v === valor && { backgroundColor: C.deep, borderColor: C.deep }]}>
-          <Text style={{ fontFamily: F.tm, fontSize: 14, color: v === valor ? C.white : C.deep }}>{l}</Text>
+          style={[s.chip, v === valor && { backgroundColor: C.blue, borderColor: C.blue }]}>
+          <Text style={{ fontFamily: F.tm, fontSize: 14, color: v === valor ? C.white : C.tx }}>{l}</Text>
         </Pressable>
       ))}
     </View>
@@ -64,7 +64,7 @@ export function Chips<V extends string>({ opcoes, valor, onChange }: { opcoes: [
 export function SeletorMes({ mes, max, onChange }: { mes: string; max: string; onChange: (m: string) => void }) {
   const seta = (t: string, n: number, off: boolean) => (
     <Pressable accessibilityRole="button" accessibilityLabel={n < 0 ? 'Mês anterior' : 'Próximo mês'} disabled={off} onPress={() => onChange(somaMes(mes, n))} style={s.seta}>
-      <Text style={{ fontSize: 24, color: off ? C.line : C.deep }}>{t}</Text>
+      <Text style={{ fontSize: 24, color: off ? C.line : C.tx }}>{t}</Text>
     </Pressable>
   );
   const n = nomeMes(mes);
@@ -73,7 +73,7 @@ export function SeletorMes({ mes, max, onChange }: { mes: string; max: string; o
 export const Kpi = ({ l, v, cor }: { l: string; v: string; cor?: string }) => (
   <View style={[s.card, { flexGrow: 1, flexBasis: '46%', padding: 12 }]}><Text style={s.mut}>{l}</Text><Text style={[s.h2, cor ? { color: cor } : null]}>{v}</Text></View>
 );
-export const Barra = ({ valor, cor = C.blue, fundo = C.line }: { valor: number; cor?: string; fundo?: string }) => (
+export const Barra = ({ valor, cor = C.blue, fundo = C.track }: { valor: number; cor?: string; fundo?: string }) => (
   <View style={{ height: 8, borderRadius: 4, backgroundColor: fundo, overflow: 'hidden' }}>
     <View style={{ height: 8, width: `${Math.max(0, Math.min(1, valor || 0)) * 100}%`, backgroundColor: cor }} />
   </View>
@@ -85,20 +85,20 @@ export const Linha = ({ titulo, sub, direita, subDireita, onPress }: { titulo: s
   </Pressable>
 );
 export const s = StyleSheet.create({
-  card: { backgroundColor: C.white, borderRadius: 14, borderWidth: 1, borderColor: C.line, padding: 16, gap: 8 },
-  h1: { fontFamily: F.h, fontSize: 24, color: C.deep },
-  h2: { fontFamily: F.h, fontSize: 18, color: C.deep },
-  big: { fontFamily: F.h, fontSize: 36, color: C.deep },
+  card: { backgroundColor: C.card, borderRadius: 14, borderWidth: 1, borderColor: C.line, padding: 16, gap: 8 },
+  h1: { fontFamily: F.h, fontSize: 24, color: C.tx },
+  h2: { fontFamily: F.h, fontSize: 18, color: C.tx },
+  big: { fontFamily: F.h, fontSize: 36, color: C.tx },
   t: { fontFamily: F.t, fontSize: 15, color: C.graphite, lineHeight: 22 },
-  b: { fontFamily: F.tb, fontSize: 15, color: C.deep },
+  b: { fontFamily: F.tb, fontSize: 15, color: C.tx },
   m: { fontFamily: F.m, fontSize: 13, color: C.mut },
   mut: { fontFamily: F.t, fontSize: 13, color: C.mut },
   rot: { fontFamily: F.tm, fontSize: 13, color: C.mut, marginBottom: 4 },
-  input: { minHeight: 46, borderWidth: 1, borderColor: C.line, borderRadius: 10, paddingHorizontal: 12, fontFamily: F.t, fontSize: 16, color: C.deep, backgroundColor: C.white },
+  input: { minHeight: 46, borderWidth: 1, borderColor: C.line, borderRadius: 10, paddingHorizontal: 12, fontFamily: F.t, fontSize: 16, color: C.tx, backgroundColor: C.card },
   btn: { minHeight: 48, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { minHeight: 40, paddingHorizontal: 14, justifyContent: 'center', borderRadius: 10, borderWidth: 1, borderColor: C.line, backgroundColor: C.white },
-  mes: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  chip: { minHeight: 40, paddingHorizontal: 14, justifyContent: 'center', borderRadius: 999, borderWidth: 1, borderColor: C.line, backgroundColor: C.card },
+  mes: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 14, paddingHorizontal: 4 },
   seta: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   linha: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, borderBottomWidth: 1, borderBottomColor: C.line, paddingVertical: 8 },
 });

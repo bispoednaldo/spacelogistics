@@ -35,7 +35,7 @@ export function Mais() {
           {item('Fechamento e liberações', 'fechamento')}
           {item('Histórico de alterações', 'historico')}
           <Linha titulo="Baixar backup" direita="›" onPress={async () => {
-            try { await compartilharTexto(`backup-${app.hoje()}.json`, JSON.stringify(await api('GET', '/backup')), 'application/json'); }
+            try { await compartilharTexto(`backup-spacelogistics-${app.hoje()}.json`, JSON.stringify(await api('GET', '/backup')), 'application/json'); }
             catch (e) { avisar('Backup não gerado', errMsg(e)); }
           }} />
         </> : <>

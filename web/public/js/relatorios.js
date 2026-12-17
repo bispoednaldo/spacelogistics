@@ -40,7 +40,7 @@ function relData(tipo,mes,sc){
   return {dias,s,rows,comp,emps,empShow,mots,motShow,sc,bruto:sc.t==='e'||isG(),semDesp:isG(),sub,subL,tipo,cats:Object.entries(cats).sort((p,q)=>q[1]-p[1]),itens,
     titulo:tipo==='m'?'Relatório mensal':`Relatório quinzenal - ${tipo==='q1'?'1ª':'2ª'} quinzena`,
     periodo:`${pad2(a)}/${pad2(m)}/${y} a ${pad2(b)}/${pad2(m)}/${y}`,
-    arquivo:`entregas-${tipo==='m'?'mensal':'quinzenal-'+tipo.slice(1)}-${mes}${sc.t==='g'?'':'-'+(sc.t==='m'?'motorista':'empresa')+'-'+(slug(escNome)||'x')}`};
+    arquivo:`spacelogistics-${tipo==='m'?'mensal':'quinzenal-'+tipo.slice(1)}-${mes}${sc.t==='g'?'':'-'+(sc.t==='m'?'motorista':'empresa')+'-'+(slug(escNome)||'x')}`};
 }
 const nz=v=>isNaN(v)?'-':v;
 function kp(R){const s=R.s,B=R.bruto,L=B?'Bruto':'Líquido';return [
@@ -48,17 +48,24 @@ function kp(R){const s=R.s,B=R.bruto,L=B?'Bruto':'Líquido';return [
   ['Pacotes entregues',num(s.ent,0)],['Insucessos',num(s.fal,0)],['Taxa de sucesso',pct(s.suc)],['Dias trabalhados',num(s.dias,0)],['Horas trabalhadas',s.hr?fmtH(s.hr):'-'],
   ['Bruto por pacote',isNaN(s.ppp)?'-':brl(s.ppp)],[L+' por hora',isNaN(s.rh)?'-':brl(s.rh)],[L+' por parada',isNaN(s.rpar)?'-':brl(s.rpar)],['Pacotes por hora',isNaN(s.pph)?'-':num(s.pph,0)],[L+' médio/dia',s.dias?brl(s.liq/s.dias):'-']
  ].map(([l,v])=>[l,nb(v)])}
+// símbolo da marca (versão negativa) para o cabeçalho dos PDFs
+const LOGO_PDF='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgCAMAAAC8EZcfAAADAFBMVEVMaXH////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////+/v7///8LHzr/ah8Yx9jO0tidpbA8TGH+//8NITv////8/v+NlqMWKkPu8PIfMUoZx9j/civ/bycQIz7/+/n/9vFBUWaD4eomy9tB0d//bCL//v7/ayAkNk7r7e+TnKj/pXdSYHP/1L5odIW5v8c6SmAsPVTY2+DHy9KZ5u5O1OKS5e0fydkcyNn/gUEbLkf09Pb/sYr/7+f/28n/x6v/dTD/38/f4ubIztSKlKGyuMFbanu2vMVrd4f8/f3p6+207fLO8/b5+vtYZXgtzNyk6fBz3ujK8vbn+fv6/f44SV+9w8r/uJX/y7D/5tr/bSN7hpX/qHxGVWr/m2n/6d7/5NYZLEZyfo3/fTovQFg2R12e6O//lWDR1du0usPi5eits72Aipj2+Pmjq7VV1uNQXnHL0NXx+/zT9Pha2OTa9vl94Om8wslIV2zd9fjx8vQyQ1r/iUxfbH7/wKD/0LmFj5z/8+3Cx85jcIH/7OP/xKUnOFD//fve4OT/2MR0gI//jFL/+vebpK/f+PqXn6uQ5Oz3+frAxczF8fUhydq67vPj9vnc3uKqsbpUYnT/3cv/rIL/n26aoq3/hUbW2d6or7nm6OvP09hNXG96QS2G4utuPS/wZSA5z940zt3hYCJu3OcWIjlH0+DU8/aI4uvr+fv1/f5m2uXm9/nt+/z/roX/oXL/qn9aNzFj2eX/vJo1LDW0UyiU5e0kJzdNNDLVg12p6vBiOjDP0NXxiFSDRC2ZSypYNjL2+/zV8/bj6OtVY3Yb41e0AAAAQHRSTlMAKuG3Avf7MwH1QxFeUqKlOeQNFFwo0QscYQO8VpKqaiLqduho17m1lS1FzCSzHtlL8zUEF1vmek5NSXPy2r38jJHG4wAAAAlwSFlzAAAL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';
 function pdfRel(R){
   const {jsPDF}=window.jspdf, doc=new jsPDF({unit:'mm',format:'a4'}), s=R.s;
-  const AC=[238,77,45],DK=[31,41,55],GR=[107,114,128];
-  doc.setFillColor(...AC);doc.rect(0,0,210,22,'F');
-  doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(15);doc.text(R.titulo,12,10);
-  doc.setFont('helvetica','normal');doc.setFontSize(9);doc.text('Período: '+R.periodo+(R.comp?'  |  '+compTxt(R.comp,true):''),12,17);
-  doc.text('Gerado em '+new Date().toLocaleDateString('pt-BR'),198,17,{align:'right'});
-  if(R.sub)doc.text(nb(R.subL+': '+R.sub).slice(0,70),198,10,{align:'right'});
+  const AC=[22,80,224],DK=[11,31,58],GR=[86,98,122];
+  // cabeçalho da marca: azul profundo, símbolo, assinatura e filete laranja
+  doc.setFillColor(...DK);doc.rect(0,0,210,22,'F');doc.setFillColor(255,106,31);doc.rect(0,22,210,1.2,'F');
+  doc.addImage(LOGO_PDF,'PNG',12,4,14,14);
+  doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(12);doc.text('SPACE',29,10.5,{charSpace:1.1});
+  doc.setFontSize(7.5);doc.text('LOGISTICS',29,15.5,{charSpace:.75});
+  doc.setFontSize(12);doc.text(R.titulo,198,9,{align:'right'});
+  doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(197,208,228);
+  doc.text('Período: '+R.periodo+'  |  Gerado em '+new Date().toLocaleDateString('pt-BR'),198,14,{align:'right'});
+  const extra=[R.sub?R.subL+': '+R.sub:'',R.comp?compTxt(R.comp,true):''].filter(Boolean).join('  |  ');
+  if(extra)doc.text(nb(extra).slice(0,110),198,18.8,{align:'right'});
   const w=(186-12)/5;
   kp(R).forEach(([l,v],i)=>{const x=12+(i%5)*(w+3),y=27+Math.floor(i/5)*15.5;
-    if(i===0)doc.setFillColor(255,237,233);else doc.setFillColor(246,247,249);
+    if(i===0)doc.setFillColor(232,238,252);else doc.setFillColor(242,245,250);
     doc.roundedRect(x,y,w,13,1.5,1.5,'F');
     doc.setTextColor(...GR);doc.setFontSize(6.5);doc.setFont('helvetica','normal');doc.text(l,x+2.5,y+4.5);
     doc.setTextColor(...(i===0?AC:DK));doc.setFontSize(10.5);doc.setFont('helvetica','bold');doc.text(v,x+2.5,y+10.5);});
@@ -73,7 +80,7 @@ function pdfRel(R){
   cell(cols.map(c=>c[0]),y+4.2);y+=6;
   doc.setFontSize(fs);doc.setFont('helvetica','normal');
   R.dias.forEach((d,i)=>{
-    if(i%2){doc.setFillColor(246,247,249);doc.rect(12,y,186,rowH,'F')}
+    if(i%2){doc.setFillColor(242,245,250);doc.rect(12,y,186,rowH,'F')}
     doc.setTextColor(...DK);
     cell([d.k.slice(8)+'/'+d.k.slice(5,7)+' '+DIAS[new Date(d.k+'T12:00:00').getDay()],d.ini&&d.fim?d.ini+'-'+d.fim:'-',d.hr?fmtH(d.hr):'-',d.nRot,d.ent,d.fal,(d.ent+d.fal)?pct(d.ent/(d.ent+d.fal)):'-',d.par?num(d.par,0):'-',nb(brl(d.gan)),d.bon?nb(brl(d.bon)):'-',d.dep?nb(brl(d.dep)):'-',nb(brl(d.liq))],y+rowH*0.7);
     y+=rowH;
@@ -90,7 +97,7 @@ function pdfRel(R){
     const erow=(vals,yy)=>{let x=12;ec.forEach(([,cw,al],i)=>{doc.text(String(vals[i]),al==='r'?x+cw-1.5:x+1.5,yy,{align:al==='r'?'right':'left'});x+=cw})};
     doc.setFillColor(...DK);doc.rect(12,y,186,5.5,'F');doc.setTextColor(255,255,255);doc.setFontSize(7.5);erow(ec.map(c=>c[0]),y+3.9);y+=5.5;
     doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...DK);
-    R.emps.forEach((o,i)=>{if(i%2){doc.setFillColor(246,247,249);doc.rect(12,y,186,5,'F')}
+    R.emps.forEach((o,i)=>{if(i%2){doc.setFillColor(242,245,250);doc.rect(12,y,186,5,'F')}
       const tx=(o.ent+o.fal)?o.ent/(o.ent+o.fal):NaN;
       const m=+o.metaGanho>0, v=[nb(o.nome).slice(0,30),o.rotas,num(o.ent,0),nb(pct(tx)),nb(brl(o.ganho))];
       if(temMeta)v.push(m?nb(brl(o.metaGanho)):'-',m?pf(o.ganho/o.metaGanho*100)+'%':'-');
@@ -104,7 +111,7 @@ function pdfRel(R){
     const mrow=(vals,yy)=>{let x=12;mc.forEach(([,cw,al],i)=>{doc.text(String(vals[i]),al==='r'?x+cw-1.5:x+1.5,yy,{align:al==='r'?'right':'left'});x+=cw})};
     doc.setFillColor(...DK);doc.rect(12,y,186,5.5,'F');doc.setTextColor(255,255,255);doc.setFontSize(7.5);mrow(mc.map(c=>c[0]),y+3.9);y+=5.5;
     doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...DK);
-    R.mots.forEach((o,i)=>{if(i%2){doc.setFillColor(246,247,249);doc.rect(12,y,186,5,'F')}
+    R.mots.forEach((o,i)=>{if(i%2){doc.setFillColor(242,245,250);doc.rect(12,y,186,5,'F')}
       const tx=(o.ent+o.fal)?o.ent/(o.ent+o.fal):NaN;
       mrow(R.semDesp?[nb(o.nome).slice(0,30),o.rotas,num(o.ent,0),nb(pct(tx)),nb(brl(o.ganho))]:[nb(o.nome).slice(0,30),o.rotas,num(o.ent,0),nb(pct(tx)),nb(brl(o.ganho)),o.dep?nb(brl(o.dep)):'-',nb(brl(o.liq))],y+3.6);y+=5});
     y+=6;
@@ -120,12 +127,12 @@ function pdfRel(R){
     const tot=R.itens.reduce((t,d)=>t+d.val,0)||1;
     R.itens.forEach((d,i)=>{
       if(y+5>284){doc.addPage();y=14;cab()}
-      if(i%2){doc.setFillColor(246,247,249);doc.rect(12,y,186,5,'F')}
+      if(i%2){doc.setFillColor(242,245,250);doc.rect(12,y,186,5,'F')}
       doc.setTextColor(...DK);drow([d.k.slice(8)+'/'+d.k.slice(5,7)+'/'+d.k.slice(0,4),nb(d.cat).slice(0,48),nb(brl(d.val)),pf(d.val/tot*100)+'%'],y+3.6);y+=5});
     if(y+6>284){doc.addPage();y=14}
     doc.setDrawColor(...DK);doc.setLineWidth(.3);doc.line(12,y,198,y);doc.setFont('helvetica','bold');drow(['Total','',nb(brl(tot===1&&!R.itens.length?0:R.itens.reduce((t,d)=>t+d.val,0))),'100,00%'],y+3.9);y+=6;
   }
-  const rod=R.semDesp?'Gestão de Entregas  |  valores em reais (R$)  |  ganho bruto = pacotes x valor + valor fixo + bônus':R.bruto?'Gestão de Entregas  |  valores em reais (R$)  |  relatório por empresa: as despesas são lançadas por dia e não são atribuídas a empresas (líquido = bruto)':'Gestão de Entregas  |  valores em reais (R$)  |  líquido = ganho bruto - despesas; bruto = pacotes x valor + bônus';
+  const rod=R.semDesp?'Space Logistics  |  valores em reais (R$)  |  ganho bruto = pacotes x valor + valor fixo + bônus':R.bruto?'Space Logistics  |  valores em reais (R$)  |  relatório por empresa: as despesas são lançadas por dia e não são atribuídas a empresas (líquido = bruto)':'Space Logistics  |  valores em reais (R$)  |  líquido = ganho bruto - despesas; bruto = pacotes x valor + bônus';
   const np=doc.getNumberOfPages();for(let p=1;p<=np;p++){doc.setPage(p);doc.setFontSize(7);doc.setTextColor(...GR);doc.setFont('helvetica','normal');doc.text(rod,12,291);if(np>1)doc.text(p+'/'+np,198,291,{align:'right'})}
   return doc.output('arraybuffer');
 }
@@ -237,7 +244,7 @@ async function exportar(kind){
 /* ---------- backup (gestor) ---------- */
 const bmsg=cmsg;
 $('#bk_copy').onclick=async()=>{try{const b=await api('GET','/backup');await navigator.clipboard.writeText(JSON.stringify(b));bmsg('Backup copiado. Cole em um lugar seguro.')}catch(e){bmsg(e instanceof ApiErr?errMsg(e):'Não foi possível copiar neste navegador. Use "Baixar backup".')}};
-$('#bk_dl').onclick=async()=>{try{const b=await api('GET','/backup');salvar('backup-entregas-'+hoje()+'.json',JSON.stringify(b),bmsg)}catch(e){bmsg(errMsg(e))}};
+$('#bk_dl').onclick=async()=>{try{const b=await api('GET','/backup');salvar('backup-spacelogistics-'+hoje()+'.json',JSON.stringify(b),bmsg)}catch(e){bmsg(errMsg(e))}};
 async function importar(txt){
   let o,nota='';try{o=JSON.parse(txt)}catch(e){bmsg('Backup inválido.');return}
   try{

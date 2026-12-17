@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, BackHandler, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
@@ -7,7 +7,7 @@ import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold } from '@expo-goog
 import { SpaceGrotesk_500Medium, SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk';
 import { IBMPlexMono_500Medium } from '@expo-google-fonts/ibm-plex-mono';
 import { StoreProvider, useApp } from './src/store';
-import { C, F } from './src/theme';
+import { C, F, escuro } from './src/theme';
 import { Botao, Campo, Icone, Simbolo, T, s } from './src/ui';
 import { Nav, Rota } from './src/nav';
 import Inicio from './src/screens/Inicio';
@@ -37,7 +37,7 @@ function Entrada() {
         <Simbolo size={96} neg />
         <Text style={{ fontFamily: F.h, fontSize: 28, letterSpacing: 4, color: C.white }}>SPACE</Text>
         <Text style={{ fontFamily: F.h, fontSize: 14, letterSpacing: 7, color: C.white, marginTop: -12 }}>LOGISTICS</Text>
-        <Text style={{ fontFamily: F.t, color: C.onDark }}>Gestão de Entregas</Text>
+        <Text style={{ fontFamily: F.t, color: C.onDark }}>Cada entrega, uma missão cumprida.</Text>
       </View>
       {fase === 'abrindo' ? <ActivityIndicator color={C.cyan} size="large" /> : (
         <View style={[s.card, { gap: 12 }]}>
@@ -80,50 +80,59 @@ function Raiz() {
   const telas = { inicio: Inicio, dias: Dias, registro: Registro, metas: Metas, relatorios: Relatorios, empresas: Empresas, empresa: EditarEmpresa,
     usuarios: Usuarios, usuario: EditarUsuario, mais: Mais, fechamento: Fechamento, historico: Historico };
   const Tela = telas[r.tela];
-  const abas: [Rota['tela'], string, React.ComponentProps<typeof Icone>['n']][] = app.gestor
-    ? [['inicio', 'Início', 'casa'], ['dias', 'Dias', 'coleta'], ['empresas', 'Empresas', 'empresas'], ['mais', 'Mais', 'relatorios']]
-    : [['inicio', 'Início', 'casa'], ['dias', 'Dias', 'coleta'], ['metas', 'Meta', 'destino'], ['mais', 'Mais', 'relatorios']];
-  const aba = ([tela, rotulo, ic]: (typeof abas)[number]) => {
+  // mesmos itens, ícones e ordem do menu da versão web (contorno; preenchido quando ativo)
+  type Aba = [Rota['tela'], string, React.ComponentProps<typeof Icone>['n'], React.ComponentProps<typeof Icone>['n']];
+  const abas: Aba[] = app.gestor
+    ? [['inicio', 'Início', 'casa', 'casa_f'], ['dias', 'Dias', 'dias', 'dias'], ['empresas', 'Empresas', 'empresas', 'empresas_f'], ['mais', 'Mais', 'mais', 'mais']]
+    : [['inicio', 'Início', 'casa', 'casa_f'], ['dias', 'Dias', 'dias', 'dias'], ['relatorios', 'Relatórios', 'relatorios', 'relatorios'], ['metas', 'Meta', 'destino', 'destino_f']];
+  const aba = ([tela, rotulo, ic, cheio]: Aba) => {
     const on = pilha[0].tela === tela;
     return (
-      <Pressable key={tela} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => nav.aba(tela)} style={{ flex: 1, alignItems: 'center', gap: 2, paddingVertical: 8 }}>
-        <Icone n={ic} cor={on ? C.blue : C.mut} />
-        <Text style={{ fontFamily: on ? F.tb : F.tm, fontSize: 12, color: on ? C.blue : C.mut }}>{rotulo}</Text>
+      <Pressable key={tela} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => nav.aba(tela)} style={{ flex: 1, alignItems: 'center', gap: 3, paddingVertical: 10 }}>
+        <Icone n={on ? cheio : ic} cor={on ? C.act : C.mut} />
+        <Text style={{ fontFamily: on ? F.tb : F.tm, fontSize: 11, color: on ? C.act : C.mut }}>{rotulo}</Text>
       </Pressable>
     );
   };
+  const hora = new Date().getHours();
+  const saudacao = app.gestor ? 'Gestor' : hora < 12 ? 'Bom dia,' : hora < 18 ? 'Boa tarde,' : 'Boa noite,';
+  const redondo = { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: '#FFFFFF33', alignItems: 'center', justifyContent: 'center' } as const;
   return (
     <Nav.Provider value={nav}>
-      <SafeAreaView style={{ flex: 1, backgroundColor: C.deep }} edges={['top', 'left', 'right']}>
+      <View style={{ flex: 1, backgroundColor: C.bg }}>
         <StatusBar style="light" />
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 10 }}>
-          {pilha.length > 1
-            ? <Pressable accessibilityRole="button" accessibilityLabel="Voltar" onPress={nav.voltar} style={{ width: 34 }}><Text style={{ color: C.white, fontSize: 28 }}>‹</Text></Pressable>
-            : <Simbolo size={34} neg />}
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontFamily: F.tb, color: C.white, fontSize: 15 }}>{app.eu.nome}</Text>
-            <Text style={{ fontFamily: F.m, color: C.onDark, fontSize: 12 }}>
-              {app.gestor ? 'gestor' : 'motorista'}{app.offline ? ' · offline' : ''}{app.pend.length ? ` · ${app.pend.length} aguardando envio` : ''}
-            </Text>
+        <SafeAreaView edges={['top', 'left', 'right']} style={{ backgroundColor: C.deep, borderBottomLeftRadius: 16, borderBottomRightRadius: 16 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10 }}>
+            {pilha.length > 1
+              ? <Pressable accessibilityRole="button" accessibilityLabel="Voltar" onPress={nav.voltar} style={{ width: 34, height: 44, justifyContent: 'center' }}><Icone n="voltar" cor={C.white} /></Pressable>
+              : <Simbolo size={34} neg />}
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontFamily: F.t, color: C.onDark, fontSize: 13 }}>{saudacao}</Text>
+              <Text numberOfLines={1} style={{ fontFamily: F.h, color: C.white, fontSize: 17 }}>{app.eu.nome}</Text>
+              {app.offline || app.pend.length ? <Text style={{ fontFamily: F.m, color: C.onDark, fontSize: 11 }}>
+                {[app.offline ? 'offline' : '', app.pend.length ? `${app.pend.length} aguardando envio` : ''].filter(Boolean).join(' · ')}
+              </Text> : null}
+            </View>
+            {!app.gestor ? <Pressable accessibilityRole="button" accessibilityLabel="Conta" onPress={() => nav.ir({ tela: 'mais' })} style={redondo}><Icone n="usuario" cor={C.white} /></Pressable> : null}
           </View>
-          <Pressable accessibilityRole="button" onPress={app.carregar} style={{ padding: 8 }}><Text style={{ fontFamily: F.tm, color: C.cyan }}>Atualizar</Text></Pressable>
-        </View>
-        <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.mist }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <ScrollView key={pilha.length + r.tela} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 32 }}>
+        </SafeAreaView>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+          <ScrollView key={pilha.length + r.tela} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 14, gap: 12, paddingBottom: 40 }}
+            refreshControl={<RefreshControl refreshing={false} onRefresh={app.carregar} colors={[C.blue]} tintColor={C.act} />}>
             <Tela {...(r as any)} />
           </ScrollView>
         </KeyboardAvoidingView>
-        <SafeAreaView edges={['bottom']} style={{ backgroundColor: C.white }}>
+        <SafeAreaView edges={['bottom', 'left', 'right']} style={{ backgroundColor: C.card }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', borderTopWidth: 1, borderTopColor: C.line }}>
             {abas.slice(0, 2).map(aba)}
             <Pressable accessibilityRole="button" accessibilityLabel="Registrar dia" onPress={() => nav.ir({ tela: 'registro' })}
-              style={{ width: 54, height: 54, borderRadius: 16, backgroundColor: C.orange, alignItems: 'center', justifyContent: 'center' }}>
-              <Text style={{ fontSize: 30, color: C.deep, fontFamily: F.hm }}>+</Text>
+              style={{ width: 56, height: 56, marginTop: -22, borderRadius: 16, backgroundColor: C.orange, alignItems: 'center', justifyContent: 'center', elevation: 6, shadowColor: C.orange, shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 6 } }}>
+              <Icone n="mais_um" size={24} cor={C.deep} />
             </Pressable>
             {abas.slice(2).map(aba)}
           </View>
         </SafeAreaView>
-      </SafeAreaView>
+      </View>
     </Nav.Provider>
   );
 }

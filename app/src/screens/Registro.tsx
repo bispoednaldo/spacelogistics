@@ -65,7 +65,7 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
       <Campo rotulo="Data" value={quando} onChangeText={(t) => setQuando(mascaraData(t))} keyboardType="number-pad" erro={marcar && !k} />
 
       {travaData ? (
-        <Card style={{ borderColor: C.warn, backgroundColor: '#FFF8E6' }}>
+        <Card style={{ borderColor: C.warn, backgroundColor: C.warnBg }}>
           <T v="b">O dia {dbr(travaData)} está bloqueado.</T>
           {pedido?.status === 'aberto' ? <T>Pedido enviado. Aguarde o gestor.</T> : <>
             {pedido?.status === 'recusado' ? <T cor={C.errText}>O último pedido foi recusado.</T> : null}

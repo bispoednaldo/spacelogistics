@@ -1,4 +1,9 @@
-# Space Logistics: Gestão de Entregas
+# Space Logistics
+
+App e versão web seguem a mesma identidade: cores, fontes, símbolo, ícones (Bootstrap Icons) e menu.
+Ao mudar a marca, altere `web/public/app.css` e `app/src/theme.ts` juntos.
+
+Banco: Cloudflare D1 `spacelogistics` (`web/wrangler.toml`).
 
 | Pasta | O que é |
 |---|---|

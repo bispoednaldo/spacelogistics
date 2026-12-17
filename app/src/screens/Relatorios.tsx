@@ -4,8 +4,8 @@ import { Botao, Card, Chips, SeletorMes, T } from '../ui';
 import { brl, dataBR, num, pct, somaMes } from '../format';
 import { daEmpresa, somar } from '../stats';
 import { compartilharPdf, compartilharTexto } from '../arquivos';
+import { htmlRelatorio } from '../relatorio';
 
-const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 // evita que um texto digitado vire fórmula na planilha
 const cel = (v: string) => '"' + (/^[=+\-@]/.test(v) ? "'" + v : v).replace(/"/g, '""') + '"';
 
@@ -37,12 +37,13 @@ export default function Relatorios() {
         <T>{num(s.dias)} dias · {num(s.ent)} entregues · taxa {pct(s.suc)}</T>
         <T v="mut">Mês anterior: {brl(liquido ? a.liq : a.ger)} · {num(a.ent)} entregues · taxa {pct(a.suc)}</T>
       </Card>
-      <Botao titulo="Compartilhar PDF" onPress={() => vazio() || compartilharPdf(
-        `<html><head><meta charset="utf-8"><style>body{font-family:sans-serif;color:#0B1F3A;padding:24px}h1{border-bottom:4px solid #FF6A1F;padding-bottom:8px;font-size:20px}table{width:100%;border-collapse:collapse;font-size:11px}th{background:#0B1F3A;color:#fff}th,td{padding:5px;border-bottom:1px solid #D9E0EC;text-align:left}</style></head><body>
-        <p><b>SPACE LOGISTICS</b></p><h1>${esc(titulo)}</h1><p>Total ${brl(liquido ? s.liq : s.ger)} · ${num(s.ent)} entregues · taxa ${pct(s.suc)}<br>Mês anterior: ${brl(liquido ? a.liq : a.ger)} · taxa ${pct(a.suc)}</p>
-        <table><tr>${cab.map((c) => `<th>${c}</th>`).join('')}</tr>${linhas.map((l) => `<tr>${l.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table></body></html>`)} />
+      <Botao titulo="Compartilhar PDF" onPress={() => vazio() || compartilharPdf(htmlRelatorio({
+        titulo, cab, linhas,
+        resumo: `Total ${brl(liquido ? s.liq : s.ger)} · ${num(s.ent)} entregues · taxa ${pct(s.suc)}`,
+        anterior: `Mês anterior: ${brl(liquido ? a.liq : a.ger)} · taxa ${pct(a.suc)}`,
+      }))} />
       <Botao tipo="sec" titulo="Compartilhar CSV (abre no Excel)" onPress={() => vazio() ||
-        compartilharTexto(`relatorio-${mes}.csv`, '\ufeff' + [cab, ...linhas].map((l) => l.map(cel).join(';')).join('\r\n'), 'text/csv')} />
+        compartilharTexto(`spacelogistics-relatorio-${mes}.csv`, '\ufeff' + [cab, ...linhas].map((l) => l.map(cel).join(';')).join('\r\n'), 'text/csv')} />
     </>
   );
 }

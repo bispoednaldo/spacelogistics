@@ -430,7 +430,7 @@ await T('novo layout: abas, seletor de mês, Meta local, donut, Paradas', async 
   const G3 = await abrir('chefe@x.com'); G3.view('res'); await sleep(20);
   assert.equal(G3.q('#nav [data-v=meta]').hidden, true); assert.equal(G3.q('#nav [data-v=mais]').hidden, false);
   assert.ok(G3.q('#v-res .hero')); assert.equal(G3.d.querySelectorAll('#v-res .rk').length >= 1, true);
-  assert.match(CSS, /--warnbg:#ffeb9c/); assert.match(CSS, /--warnbd:#9c5700/); assert.match(CSS, /--warnbg:#3a2e0b/); assert.match(CSS, /--warnbd:#f5c451/);
+  assert.match(CSS, /--warnbg:#FFF8E6/); assert.match(CSS, /--warnbd:#8A6500/); assert.match(CSS, /--warnbg:#3A2E0B/); assert.match(CSS, /--warnbd:#F2C94C/);
 });
 await T('gestor: Dias e Relatórios em Mais; seções Motorista e Empresas', async () => {
   const G4 = await abrir('chefe@x.com');

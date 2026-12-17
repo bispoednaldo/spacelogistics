@@ -77,7 +77,7 @@ export default function Inicio() {
       </View>
 
       {G && (avisos.length || abertos.length) ? (
-        <Card style={{ borderColor: C.warn, backgroundColor: '#FFF8E6' }}>
+        <Card style={{ borderColor: C.warn, backgroundColor: C.warnBg }}>
           <T v="h2">Precisa de atenção</T>
           {abertos.length ? <Botao tipo="sec" titulo={`${abertos.length} pedido(s) de liberação`} onPress={() => nav.ir({ tela: 'fechamento' })} /> : null}
           {avisos.map((a) => <T key={a}>{a}</T>)}
