@@ -14,6 +14,6 @@ migrations_dir = "web/migrations"
 TEAM_DOMAIN = "space-logistics.cloudflareaccess.com"
 # "Application Audience (AUD) Tag" do aplicativo no Access
 POLICY_AUD = "922164d9258deb6abff6967a291cf32612862ec6cc9a910247e032ac71fa7d07"
-# E-mail(s) do primeiro gestor, separados por vírgula. Só vale enquanto o e-mail ainda não existe na tabela.
+# E-mail(s) do primeiro gestor, separados por vírgula. Só vale enquanto o banco não tem nenhum gestor ativo.
 # GESTOR_INICIAL: só na primeira instalação (banco sem gestor). Cadastre como segredo no
 # painel do Cloudflare Pages; não grave e-mail neste arquivo, o repositório é público.

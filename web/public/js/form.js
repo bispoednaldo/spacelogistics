@@ -162,7 +162,7 @@ function drawRotas(){
     const wrap=(lab,el,cls)=>{const w=document.createElement('div');if(cls)w.className=cls;const l=document.createElement('label');l.textContent=lab;w.append(l,el);return w};
     const mk=(f,lab,type,cls)=>{
       const n=document.createElement('input');n.type=type;
-      if(type==='number'){n.step=(f==='un'||f==='bex'||f==='fx')?'0.01':'1';n.inputMode=(f==='un'||f==='bex'||f==='fx')?'decimal':'numeric'}
+      if(type==='number'){n.step=(f==='un'||f==='bex'||f==='fx')?'0.01':'1';n.inputMode=(f==='un'||f==='bex'||f==='fx')?'decimal':'numeric';if(f==='ent'||f==='fal'||f==='par'||f==='km')n.min='0'}
       if(f==='nome'){n.placeholder=nomeRota({},i);n.maxLength=40}
       if(f==='un'||f==='ent'||f==='fal'||f==='ini'||f==='fim'||f==='par')n.required=true;
       if(f==='ent'||f==='fal'||f==='par')n.placeholder='';
@@ -294,7 +294,8 @@ $('#frm').onsubmit=ev=>{
   const v=montarDia(k,rotasDraft,ddraft,'',prev);
   delete v.base;
   lastMot=mot;
-  rasLimpa();saveEntry(k,v,old&&old!==k?old:'',formVer&&formVer.chave===mot+'|'+(old||k)?formVer.v:undefined); month=k.slice(0,7); $('#dlg').close();
+  // o mês da tela muda antes de salvar: sem conexão o envio fica na fila e a tela já mostra o dia salvo
+  rasLimpa();month=k.slice(0,7);saveEntry(k,v,old&&old!==k?old:'',formVer&&formVer.chave===mot+'|'+(old||k)?formVer.v:undefined);$('#dlg').close();
 };
 $('#del').onclick=()=>{
   const k=$('#frm').dataset.k,mot=formMot,bk=k&&docs[k]&&docs[k][mot]?JSON.parse(JSON.stringify(docs[k][mot])):null;

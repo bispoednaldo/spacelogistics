@@ -14,7 +14,8 @@
   }
   var rotaHoras = function (r) { var h = horas(r.ini, r.fim); return h != null ? h : (+r.hr || 0); };
   var valRegra = function (r, ent) {
-    return r.tipo === 'fixo' ? (+r.val || 0) : r.tipo === 'todos' ? ent * (+r.val || 0) : (ent - (+r.min || 0) + 1) * (+r.val || 0);
+    // 'pkg': paga do pacote de número `min` em diante (inclusive); com mínimo 0 conta a partir do 1º pacote, nunca um a mais
+    return r.tipo === 'fixo' ? (+r.val || 0) : r.tipo === 'todos' ? ent * (+r.val || 0) : Math.max(0, ent - Math.max(1, +r.min || 0) + 1) * (+r.val || 0);
   };
   // regras que valem no dia: acumulativas somam; entre as condicionais vale só a de maior faixa atingida
   function regrasAplicadas(k, ent, regs) {

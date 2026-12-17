@@ -635,5 +635,16 @@ await T('valores em reais e percentuais sempre com duas casas nos campos', async
   console.log('CSP e escape de texto OK');
 }
 
+await T('CSV copiado: cabeçalho com o mesmo número de colunas das linhas (gestor e motorista)', async () => {
+  for (const email of ['chefe@x.com', 'joao@x.com']) {
+    const a = await abrir(email); let txt = '';
+    a.w.navigator.clipboard.writeText = async (t) => { txt = t; };
+    a.q('#csv').click(); await sleep(30);
+    const [cab, ...linhas] = txt.split('\n'), n = cab.split(',').length;
+    assert.ok(!cab.endsWith(','), email + ': cabeçalho sem vírgula sobrando');
+    for (const l of linhas) assert.equal(l.split(',').length, n, email + ': ' + l);
+    assert.equal(cab.includes('despesas'), email === 'joao@x.com');
+  }
+});
 console.log(`\n${ok} testes de front-end OK`);
 process.exit(0);

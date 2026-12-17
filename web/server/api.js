@@ -114,9 +114,11 @@ const semDesp = (d) => (d && (d.desp || d.dep) ? { ...d, desp: [], dep: 0 } : d)
 
 export function cleanRegra(r) {
   r = r || {};
+  const dia = Math.trunc(n(r.dia));
   return {
     nome: String(r.nome || '').trim().slice(0, 40),
-    dia: isFinite(+r.dia) ? +r.dia : -1, min: n(r.min),
+    // dia da semana 0 (domingo) a 6 (sábado); -1 = todos os dias. Mínimo de pacotes nunca negativo.
+    dia: r.dia != null && r.dia !== '' && dia >= -1 && dia <= 6 ? dia : -1, min: Math.max(0, n(r.min)),
     tipo: ['fixo', 'todos', 'pkg'].includes(r.tipo) ? r.tipo : 'fixo',
     val: n(r.val), modo: r.modo === 'cond' ? 'cond' : 'acum',
     ...(DATA.test(r.ini || '') && DATA.test(r.fim || '') && r.fim >= r.ini ? { ini: r.ini, fim: r.fim } : {}),
@@ -124,12 +126,21 @@ export function cleanRegra(r) {
 }
 export function cleanConfig(c) {
   c = c || {};
-  const emps = (Array.isArray(c.empresas) ? c.empresas : []).slice(0, 40).map((e, i) => ({
-    id: idc(e && e.id) || 'e' + i,
-    nome: String((e && e.nome) || 'Empresa ' + (i + 1)).slice(0, 40),
-    un: n(e && e.un), fx: n(e && e.fx), metaGanho: n(e && e.metaGanho), metaSuc: n(e && e.metaSuc),
-    regras: (Array.isArray(e && e.regras) ? e.regras : []).slice(0, 40).map(cleanRegra),
-  }));
+  const vistos = new Set(), pos = (x) => Math.max(0, n(x));
+  const emps = [];
+  (Array.isArray(c.empresas) ? c.empresas : []).slice(0, 40).forEach((e, i) => {
+    const base = idc(e && e.id) || 'e' + i;
+    // id repetido derrubaria a gravação (o mesmo id duas vezes no mesmo INSERT ... ON CONFLICT): a repetida ganha um id novo
+    let id = base, k = 2;
+    while (vistos.has(id)) id = base.slice(0, 36) + '_' + k++;
+    vistos.add(id);
+    emps.push({
+      id,
+      nome: String((e && e.nome) || '').trim().slice(0, 40) || 'Empresa ' + (i + 1),
+      un: pos(e && e.un), fx: pos(e && e.fx), metaGanho: pos(e && e.metaGanho), metaSuc: Math.min(100, pos(e && e.metaSuc)),
+      regras: (Array.isArray(e && e.regras) ? e.regras : []).slice(0, 40).map(cleanRegra),
+    });
+  });
   return { empresas: emps };
 }
 
@@ -293,7 +304,8 @@ async function achar(env, email) {
   let u = await env.DB.prepare('SELECT * FROM usuarios WHERE email=?').bind(email).first();
   if (!u) {
     const ini = String(env.GESTOR_INICIAL || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
-    if (ini.includes(email)) {
+    // só na primeira instalação: com um gestor ativo no banco, o segredo esquecido no painel não recria acesso
+    if (ini.includes(email) && !(await gestoresAtivos(env))) {
       const id = novoId();
       await env.DB.prepare('INSERT INTO usuarios (id,email,nome,gestor,motorista,ativo) VALUES (?,?,?,?,?,1)')
         .bind(id, email, email.split('@')[0], 1, 0).run();
@@ -632,18 +644,23 @@ export async function handle(request, env) {
       if (!souG) return erro(403, 'so_gestor');
       const cfg = await cfgGeral(env);
       const us = Object.fromEntries((await env.DB.prepare('SELECT id,nome,email FROM usuarios').all()).results.map((u) => [u.id, u]));
+      // meses fechados já foram conferidos (e pagos): o recálculo não mexe neles, a não ser que o gestor peça
+      const b0 = await corpo(request), comFechados = b0.fechados === true;
+      const fechados = new Set((await env.DB.prepare('SELECT mes FROM fechamentos').all()).results.map((x) => x.mes));
       const rows = await lerDias(env), mudados = [], auds = [];
+      let pulados = 0;
       for (const r of rows) {
         const a = r.dia;
         if (!Array.isArray(a.rotas) || !a.rotas.length) continue;
         const b = cleanDia(a, us[r.mot], { data: r.data, E: cfg.empresas, antigo: a, restringe: false });
         if (Math.abs(b.gan - (+a.gan || 0)) > 0.004 || estavel(b.bonE) !== estavel(a.bonE)) {
+          if (!comFechados && fechados.has(r.data.slice(0, 7))) { pulados++; continue; }
           mudados.push({ id: r.mot, data: r.data, dia: b });
           auds.push(audCmd(env, eu, { acao: 'recalcular', alvo: r.mot, data: r.data, resumo: `Recalculou o bônus: ganho ${brl(a.gan)}→${brl(b.gan)}`, antes: semDesp(a), depois: b }));
         }
       }
       await lote(env, [...cmdsDias(env, mudados), ...auds]);
-      return J({ ok: true, alterados: mudados.length });
+      return J({ ok: true, alterados: mudados.length, pulados });
     }
 
     // /api/backup (gestor)

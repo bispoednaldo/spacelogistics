@@ -35,7 +35,7 @@ npx wrangler d1 execute spacelogistics --remote --file=schema.sql
 ```
 
 ### 2. Publicar no Cloudflare Pages
-Na primeira instalação (banco sem gestor), cadastre `GESTOR_INICIAL` com **o seu e-mail** como segredo no painel do Pages: o primeiro acesso com ele vira gestor. Não grave o e-mail no repositório. Deixe `TEAM_DOMAIN` e `POLICY_AUD` como estão por enquanto.
+Na primeira instalação (banco sem gestor ativo), cadastre `GESTOR_INICIAL` com **o seu e-mail** como segredo no painel do Pages: o primeiro acesso com ele vira gestor. Não grave o e-mail no repositório. Deixe `TEAM_DOMAIN` e `POLICY_AUD` como estão por enquanto.
 
 - **Pelo Git (recomendado):** *Workers & Pages › Create › Pages › Connect to Git*. Diretório raiz `web`, comando de build vazio e pasta de saída `public`. O Pages lê o `wrangler.toml` (banco D1 e variáveis) e a pasta `functions/` (a API). Cada push publica sozinho.
   Se aparecer "Wrangler configuration ... not valid", confira se o `wrangler.toml` tem a linha `pages_build_output_dir = "public"`.
@@ -67,7 +67,7 @@ npx wrangler dev
 `DEV_EMAIL` só vale quando o endereço é `localhost`; em produção é ignorado. Não envie `.dev.vars` para lugar nenhum.
 
 ## Pontos de atenção
-- **Cálculo de bônus no aparelho:** o ganho do dia é calculado no app e a API valida formato, dono, empresa liberada e limites, mas **não recalcula** os valores. Um motorista técnico poderia enviar um ganho diferente do que as regras dariam. O botão *Recalcular bônus dos dias já lançados* (Empresas › Bonificação) refaz o cálculo pelas regras atuais.
+- **Cálculo de bônus:** o app mostra a prévia, mas o servidor refaz horas, bônus e ganho a cada gravação (`public/lib/calc.js`). Mudar uma regra não altera os dias já lançados: o botão *Recalcular bônus dos dias já lançados* (Empresas › Bonificação) aplica as regras atuais a eles, **menos aos meses fechados**, que ficam como foram conferidos (reabra o mês para recalculá-lo, ou envie `{"fechados": true}` para `/api/recalcular`).
 - **Sem internet:** o app abre com a última cópia dos dados, e o que o motorista lançar fica pendente neste aparelho e é enviado quando a conexão volta (aparece em *Conta*). Se a sessão do Access vencer, uma tela pede para entrar de novo, sem perder o que está pendente.
 - **Backup:** faça um backup de vez em quando em *Configurações › Backup* (restaura por e-mail). O D1 também tem *Time Travel* para voltar o banco no tempo.
 - **Plano gratuito:** a API usa grupos de até 40 comandos em importações, por causa do limite de consultas por requisição.

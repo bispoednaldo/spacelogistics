@@ -389,4 +389,44 @@ await T('limite de escritas: 121ª em 1 min → 429 com retry-after; leitura nã
   assert.equal((await call('chefe@x.com', 'GET', '/api/boot')).s, 200, 'leitura segue livre');
   _limpaLimite();
 });
+await T('GESTOR_INICIAL só vale com o banco sem gestor ativo', async () => {
+  const b = novoD1(new URL('../schema.sql', import.meta.url).pathname), e2 = { ...env, DB: b, GESTOR_INICIAL: 'chefe@x.com,reserva@x.com' };
+  const boot = async (m) => (await handle(new Request('https://app.exemplo.com/api/boot', { headers: { 'cf-access-jwt-assertion': em.emitir(m) } }), e2)).status;
+  assert.equal(await boot('chefe@x.com'), 200, 'primeiro acesso vira gestor');
+  assert.equal(await boot('reserva@x.com'), 403, 'com um gestor ativo, o segundo e-mail do segredo não entra sozinho');
+});
+await T('config: id repetido, valores negativos e dia da semana inválido são saneados', async () => {
+  const b = novoD1(new URL('../schema.sql', import.meta.url).pathname), e2 = { ...env, DB: b };
+  const put = async (body) => { const r = await handle(new Request('https://app.exemplo.com/api/config', { method: 'PUT', headers: { 'x-app': '1', 'content-type': 'application/json', 'cf-access-jwt-assertion': em.emitir('chefe@x.com') }, body: JSON.stringify(body) }), e2); return { s: r.status, j: await r.json() }; };
+  const r = await put({ empresas: [
+    { id: 'ea', nome: '  ', un: -3, fx: -1, metaSuc: 150, regras: [{ dia: 9, min: -5, tipo: 'pkg', val: 1 }, { dia: '', tipo: 'fixo', val: 2 }] },
+    { id: 'ea', nome: 'Cópia', un: 2 }] });
+  assert.equal(r.s, 200);
+  const [a, c] = r.j.config.empresas;
+  assert.notEqual(a.id, c.id); assert.equal(a.nome, 'Empresa 1'); assert.equal(a.un, 0); assert.equal(a.fx, 0); assert.equal(a.metaSuc, 100);
+  assert.equal(a.regras[0].dia, -1); assert.equal(a.regras[0].min, 0); assert.equal(a.regras[1].dia, -1);
+  assert.equal((await b.prepare('SELECT COUNT(*) c FROM empresas').first()).c, 2);
+});
+await T('bônus "a partir do mínimo" com mínimo 0 não paga um pacote a mais', async () => {
+  const { default: CALC } = await import('../public/lib/calc.js');
+  assert.equal(CALC.valRegra({ tipo: 'pkg', min: 0, val: 1 }, 10), 10);
+  assert.equal(CALC.valRegra({ tipo: 'pkg', min: 100, val: 1 }, 120), 21, 'com mínimo, conta o pacote de número mínimo');
+  assert.equal(CALC.valRegra({ tipo: 'pkg', min: 0, val: 1 }, 0), 0);
+});
+await T('recalcular não mexe em mês fechado (a não ser com fechados: true)', async () => {
+  const b = novoD1(new URL('../schema.sql', import.meta.url).pathname), e2 = { ...env, DB: b };
+  const c2 = async (m, mt, p, body) => { const r = await handle(new Request('https://app.exemplo.com' + p, { method: mt, headers: { 'x-app': '1', 'content-type': 'application/json', 'cf-access-jwt-assertion': em.emitir(m) }, body: body ? JSON.stringify(body) : undefined }), e2); return { s: r.status, j: await r.json() }; };
+  await c2('chefe@x.com', 'PUT', '/api/config', { empresas: [{ id: 'ea', nome: 'A', un: 1, regras: [] }] });
+  const id = (await c2('chefe@x.com', 'POST', '/api/usuarios', { email: 'r@x.com', nome: 'R', motorista: true, emps: ['ea'] })).j.id;
+  for (const d of ['2026-11-10', '2026-12-01']) assert.equal((await c2('chefe@x.com', 'PUT', `/api/dias/${id}/${d}`, { rotas: [{ emp: 'ea', un: 1, ent: 10, fal: 0 }] })).s, 200);
+  await c2('chefe@x.com', 'PUT', '/api/fechamento/2026-11', { fechado: true });
+  await c2('chefe@x.com', 'PUT', '/api/config', { empresas: [{ id: 'ea', nome: 'A', un: 1, regras: [{ dia: -1, min: 5, tipo: 'fixo', val: 30 }] }] });
+  let r = await c2('chefe@x.com', 'POST', '/api/recalcular', {});
+  assert.equal(r.j.alterados, 1); assert.equal(r.j.pulados, 1);
+  const gan = async (d) => (await c2('chefe@x.com', 'GET', `/api/dias?de=${d}&ate=${d}`)).j.dias[0].dia.gan;
+  assert.equal(await gan('2026-11-10'), 10, 'mês fechado fica como estava'); assert.equal(await gan('2026-12-01'), 40);
+  r = await c2('chefe@x.com', 'POST', '/api/recalcular', { fechados: true });
+  assert.equal(r.j.alterados, 1); assert.equal(await gan('2026-11-10'), 40);
+  assert.equal((await handle(new Request('https://app.exemplo.com/api/recalcular', { method: 'POST', headers: { 'x-app': '1', 'cf-access-jwt-assertion': em.emitir('chefe@x.com') } }), e2)).status, 200, 'corpo vazio (app antigo) continua aceito');
+});
 console.log(`\n${ok} testes de servidor OK`);

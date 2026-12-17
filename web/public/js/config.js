@@ -291,18 +291,19 @@ async function aplicarCfg(){
 }
 document.querySelectorAll('.csave').forEach(b=>b.onclick=async()=>{if(await aplicarCfg()){openCfg();cmsg('Configurações salvas.')}});
 $('#recalc').onclick=async()=>{
+  if(!confirm('Recalcular o bônus e o ganho de todos os dias já lançados com as regras atuais? Meses fechados não são alterados.'))return;
   if(!(await aplicarCfg()))return;
-  try{const r=await api('POST','/recalcular');await carregar(true);cmsg(r.alterados?`Bônus recalculado em ${plu(r.alterados,'dia','dias')}.`:'Nenhum dia precisou de ajuste.')}
+  try{const r=await api('POST','/recalcular',{});await carregar(true);
+    cmsg((r.alterados?`Bônus recalculado em ${plu(r.alterados,'dia','dias')}.`:'Nenhum dia precisou de ajuste.')+(r.pulados?` ${plu(r.pulados,'dia','dias')} de meses fechados ${r.pulados===1?'ficou':'ficaram'} como estava${r.pulados===1?'':'m'} (reabra o mês para recalcular).`:''))}
   catch(e){cmsg(errMsg(e))}
 };
 $('#csv').onclick=async()=>{
-  const head='data,ganhos,entregues,insucessos,paradas,horas,'+(isG()?'':'despesas,').replace(/,$/,'');
+  const head='data,ganhos,entregues,insucessos,paradas,horas'+(isG()?'':',despesas');
   const body=Object.keys(entries).sort().map(k=>{const e=entries[k];return [k,e.gan,e.ent,e.fal,e.par,e.hr,...(isG()?[]:[e.dep])].join(',')});
   try{await navigator.clipboard.writeText([head,...body].join('\n'));cmsg('CSV copiado. Cole numa planilha.')}catch(e){cmsg('Não foi possível copiar.')}
 };
 
 /* ---------- navegação de mês ---------- */
 $('#mes').onchange=e=>{month=e.target.value;render()};
-function shift(d){const[y,m]=month.split('-').map(Number);const n=new Date(y,m-1+d,1);month=n.toISOString().slice(0,7).replace(/^(\d{4})-(\d{2}).*/,'$1-$2');
-  const dt=new Date(y,m-1+d,1);month=dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0');render()}
+function shift(d){const[y,m]=month.split('-').map(Number);const dt=new Date(y,m-1+d,1);month=dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0');render()}
 $('#prev').onclick=()=>shift(-1);$('#next').onclick=()=>shift(1);
