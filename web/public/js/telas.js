@@ -356,7 +356,7 @@ function renderPf(kind){
   { const est=estadoMes(mes);if(est){box.innerHTML=h+est;return} }
   h+=`<div class="hero"><div class="hl2">Ganho no mês · ${esc(nome)}</div><div class="hv">${brl(s.ger)}</div>${compHero(mes,s,pred,'ger')}${projHtml(pred,mes,isM?0:(+em.metaGanho||0))}</div>`;
   const par=s.par?`${brl(s.ger/s.par)} por parada`:'';
-  h+=`<div class="card kg">${kc('Pacotes entregues',num(s.ent,0),`${plu(s.fal,'insucesso','insucessos')}`)}${kc('Taxa de sucesso',pct(s.suc),kSuc,sucCls)}${kc('Ganho por hora',val(s.rh),`${isNaN(s.pph)?'—':num(s.pph,0)} pacotes/h`)}${kc('Ganho por pacote',val(s.ppp),'bruto')}${kc('Paradas',num(s.par,0),par)}${kc('Horas trabalhadas',fmtH(s.hr),s.dias?fmtH(s.hr/s.dias)+' por dia':'')}${bon>0?kc('Bônus',brl(bon),'automático + manual'):''}</div>`;
+  h+=`<div class="card kg">${kc('Pacotes entregues',num(s.ent,0),isM?'':plu(s.fal,'insucesso','insucessos'))}${isM?kc('Insucessos',num(s.fal,0),'','neg'):''}${kc('Taxa de sucesso',pct(s.suc),kSuc,sucCls)}${kc('Ganho por hora',val(s.rh),`${isNaN(s.pph)?'—':num(s.pph,0)} pacotes/h`)}${kc('Ganho por pacote',val(s.ppp),'bruto')}${kc('Paradas',num(s.par,0),par)}${kc('Horas trabalhadas',fmtH(s.hr),s.dias?fmtH(s.hr/s.dias)+' por dia':'')}${bon>0?kc('Bônus',brl(bon),'automático + manual'):''}</div>`;
   if(!isM&&+em.metaGanho>0){const mg=+em.metaGanho;h+=`<div class="card"><div class="row sp"><b>Meta de ganhos do mês</b><b>${pct(s.ger/mg)}</b></div><div class="prog"><i style="width:${Math.min(100,Math.max(0,s.ger/mg*100))}%"></i></div><div class="mut">${brl(s.ger)} de ${brl(mg)} · faltam ${brl(Math.max(0,mg-s.ger))}</div></div>`}
   if(isM)h+=compEquipe(mes,S.id);
   if(rows.length)h+=`<div class="card"><b style="display:block;margin-bottom:8px">${(x=>x[0].toUpperCase()+x.slice(1))(mname(mes))} dia a dia</b><div class="mut" style="margin-bottom:8px;font-size:12px">Pacotes e taxa de sucesso${metaSuc>0?' · verde = na meta':''} · toque num dia para ver o ganho</div>${dkCal(rows,mes,metaSuc,isM?S.id:'')}</div>`;
@@ -376,7 +376,7 @@ function renderPf(kind){
     const tx=r=>r[1].ent/((r[1].ent+r[1].fal)||1),com=rows.filter(r=>r[1].ent+r[1].fal>0);
     const mt=com.reduce((a,r)=>tx(r)>tx(a)?r:a,com[0]||rows[0]),vol=rows.reduce((a,r)=>r[1].ent>a[1].ent?r:a),mi=rows.reduce((a,r)=>r[1].fal<a[1].fal?r:a);
     const it=(c,i,l,r,v)=>`<div class="dst ${c}"><span class="ico">${ic(i)}</span><div class="tx"><div style="font-weight:600">${l}</div><div class="mut">${dbr(r[0])}</div></div><b class="vv">${v}</b></div>`;
-    h+=`<div class="card"><b style="display:block;margin-bottom:2px">Destaques do mês</b>${it('g','check','Maior taxa de sucesso em um dia',mt,pct(tx(mt)))}${it('b','box','Maior volume entregue em um dia',vol,plu(vol[1].ent,'pacote','pacotes'))}${it('a','alert','Menor volume de insucesso em um dia',mi,plu(mi[1].fal,'insucesso','insucessos'))}</div>`;
+    h+=`<div class="card"><b style="display:block;margin-bottom:2px">Destaques do mês</b>${it('g','up','Maior taxa de sucesso em um dia',mt,pct(tx(mt)))}${it('b','box','Maior volume entregue em um dia',vol,plu(vol[1].ent,'pacote','pacotes'))}${it('a','alert','Menor volume de insucesso em um dia',mi,plu(mi[1].fal,'insucesso','insucessos'))}</div>`;
     }else h+=`<div class="card mut">Sem registros de ${esc(nome)} em ${mname(mes)}.</div>`;
   box.innerHTML=h;
 }

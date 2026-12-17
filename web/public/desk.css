@@ -172,8 +172,8 @@ td.vz{text-align:center;padding:28px 16px}
 button.lnk{background:none;border:0;color:var(--act);font-weight:700;padding:0;width:auto;min-height:0;text-decoration:underline;cursor:pointer}
 
 /* acessibilidade: glifos além da cor, régua e faixa legíveis por toque e teclado */
-.tx.pos::before{content:"\2713\00a0"}.tx.neg::before{content:"\25BC\00a0"}
-.cd.ok .ct::before{content:"\2713\00a0"}.cd.bad .ct::before{content:"\25BC\00a0"}
+.tx.neg::before{content:"\25BC\00a0"}
+.cd.bad .ct::before{content:"\25BC\00a0"}
 .hc[data-hc]{cursor:pointer}
 .hc:focus-visible,.gd:focus-visible,button.cd:focus-visible,.lk-row:focus-visible{outline:2px solid var(--tx);outline-offset:2px}
 .hft .hv{color:var(--tx);font-weight:700}

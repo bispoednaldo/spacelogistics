@@ -313,7 +313,7 @@ button.cd:hover{filter:brightness(.97)}
 .cd.z{background:var(--bg);border-color:var(--bd)}
 .cd.fut{background:var(--card);border:1px dashed var(--bd)}
 .cd.on{box-shadow:0 0 0 2px var(--tx)}
-.cd.ok .ct::before{content:"\2713\00a0"}.cd.bad .ct::before{content:"\25BC\00a0"}
+.cd.bad .ct::before{content:"\25BC\00a0"}
 .cd.out{outline:2px dashed var(--bad);outline-offset:-3px}
 .cd.out .cn::after{content:"\00a0!"; font-weight:700}
 .cal{gap:3px}.cd{height:64px;padding:6px 7px}.cd .cv{font-size:14px}.cd .ct{font-size:11px}.cd .cn{font-size:12px}
