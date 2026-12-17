@@ -116,4 +116,4 @@ export async function lerDia(env, mot, data) { const r = await lerDias(env, { mo
 
 // comparação sem depender da ordem das chaves
 export const estavel = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((c) => [c, x[c]])) : x));
-export { ate as blocos };
+

@@ -14,5 +14,8 @@ export function novoD1(schemaPath) {
     };
     return o;
   };
-  return { prepare: prep, batch: async (l) => { const r = []; for (const x of l) r.push(await x.run()); return r; }, _db: db };
+  return { prepare: prep, batch: async (l) => {
+    db.exec('BEGIN');
+    try { const r = []; for (const x of l) r.push(await x.run()); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; }
+  }, _db: db };
 }

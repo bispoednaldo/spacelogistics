@@ -112,6 +112,14 @@ await T('remover uma rota não passa preço nem bônus para a seguinte', async (
   assert.equal(r.j.dia.rotas[0].un, 3); assert.equal(r.j.dia.rotas[0].bex, 0);
   assert.equal((await call('chefe@x.com', 'DELETE', p)).s, 200);
 });
+await T('desfazer exclusão: o motorista recupera preço e bônus definidos pelo gestor', async () => {
+  const p = `/api/dias/${idCar}/2026-12-23`, g = { rotas: [{ emp: 'ea', un: 7, bex: 30, ent: 10, fal: 0, ini: '08:00', fim: '10:00' }] };
+  assert.equal((await call('chefe@x.com', 'PUT', p, g)).s, 200);
+  assert.equal((await call('carlos@x.com', 'DELETE', p)).s, 200);
+  const r = await call('carlos@x.com', 'PUT', p, g); assert.equal(r.s, 200);
+  assert.equal(r.j.dia.rotas[0].un, 7); assert.equal(r.j.dia.rotas[0].bex, 30);
+  assert.equal((await call('chefe@x.com', 'DELETE', p)).s, 200);
+});
 await T('boot traz só os últimos 90 dias; meses antigos vêm por /api/dias', async () => {
   assert.equal((await call('chefe@x.com', 'PUT', `/api/dias/${idCar}/2025-01-10`, { rotas: [{ emp: 'ea', ent: 20, fal: 0 }] })).s, 200);
   let b = (await call('chefe@x.com', 'GET', '/api/boot')).j;

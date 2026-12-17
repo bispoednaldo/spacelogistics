@@ -278,7 +278,7 @@ function showCfg(){
 $('#e_nome').oninput=()=>{const em=empAtual();if(em)em.nome=$('#e_nome').value};
 $('#eadd').onclick=()=>{const id=newId('e');edraft.push({id,nome:'',un:0,fx:0,metaGanho:0,metaSuc:0,regras:[]});cfgS.eid=id;cfgS.st='met';showCfg();$('#e_nome').focus()};
 $('#eback').onclick=()=>{cfgS.eid=null;showCfg()};
-$('#edel').onclick=()=>{const em=empAtual();if(!em)return;edraft=edraft.filter(e=>e!==em);cfgS.eid=null;showCfg()};
+$('#edel').onclick=()=>{const em=empAtual();if(!em||!confirm('Remover a empresa '+(em.nome||'sem nome')+'? Vale depois de salvar.'))return;edraft=edraft.filter(e=>e!==em);cfgS.eid=null;showCfg()};
 function openCfg(){
   edraft=(meta.empresas||[]).map(cloneEmp);cfgS.uid=null;udraft=null;
   showCfg();

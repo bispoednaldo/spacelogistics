@@ -2,7 +2,7 @@
 // Autenticação: Cloudflare Access (JWT). Autorização: tabela `usuarios`, gerida pelo gestor no app.
 import CALC from '../public/lib/calc.js'; // o mesmo cálculo do app: o servidor refaz a conta ao salvar
 import { TABELAS, MIGRAR } from './esquema.js';
-import { lerConfig, cmdsConfig, empsDe, mapaEmps, cmdsEmps, cmdsDias, cmdApagarDia, lerDias, lerDia, estavel, blocos, versaoDe, novaVersao } from './repo.js';
+import { lerConfig, cmdsConfig, empsDe, mapaEmps, cmdsEmps, cmdsDias, cmdApagarDia, lerDias, lerDia, estavel, versaoDe, novaVersao } from './repo.js';
 
 const J = (obj, status = 200) =>
   new Response(JSON.stringify(obj), {
@@ -265,10 +265,8 @@ async function corpo(request) {
   try { return JSON.parse(t || '{}'); } catch { const e = new Error('json'); e.http = 400; throw e; }
 }
 
-// grava vários dias de uma vez (em blocos: o plano gratuito limita as consultas por requisição)
-async function gravarDias(env, lista) {
-  for (const parte of blocos(cmdsDias(env, lista), 40)) await env.DB.batch(parte);
-}
+// lote único: o D1 grava tudo ou nada, e o lote inteiro conta como uma consulta no limite do plano
+const lote = async (env, cmds) => { if (cmds.length) await env.DB.batch(cmds); };
 // registro antigo (sem rotas) vira uma rota única
 function legado(v, emp, en) {
   if (Array.isArray(v.rotas) && v.rotas.length) return v;
@@ -390,7 +388,7 @@ export async function handle(request, env) {
     if (seg[0] === 'config' && seg.length === 1 && m === 'PUT') {
       if (!souG) return erro(403, 'so_gestor');
       const c = cleanConfig(await corpo(request)), antes = await cfgGeral(env);
-      for (const parte of blocos(cmdsConfig(env, c), 40)) await env.DB.batch(parte);
+      await lote(env, cmdsConfig(env, c));
       const rc = resumoConfig(antes, c);
       if (rc) await aud(env, eu, { acao: 'config', resumo: 'Empresas: ' + rc, antes, depois: c });
       return J({ ok: true, config: c });
@@ -498,7 +496,15 @@ export async function handle(request, env) {
         return J({ ok: true, v: '0' });
       }
       const cfg = await cfgGeral(env);
-      const dia = cleanDia(await corpo(request), dono, { data, E: cfg.empresas, antigo, restringe: !souG });
+      // "Desfazer" uma exclusão: o motorista recupera o preço e o bônus que o registro tinha
+      let apagado = null;
+      if (!antigo && !souG) {
+        const x = await env.DB.prepare("SELECT antes FROM auditoria WHERE alvo_id=? AND data=? AND por_id=? AND acao='dia' AND depois IS NULL AND em>=datetime('now','-10 minutes') ORDER BY id DESC LIMIT 1")
+          .bind(mid, data, eu.id).first();
+        try { apagado = x && x.antes ? JSON.parse(x.antes) : null; } catch { apagado = null; }
+      }
+      const referencia = antigo || apagado;
+      const dia = cleanDia(await corpo(request), dono, { data, E: cfg.empresas, antigo: referencia, restringe: !souG });
       if (!dia.rotas.length) return erro(400, 'sem_rotas');
       if (mudou) {
         // reenvio do que já foi gravado (a resposta se perdeu no caminho): não é conflito
@@ -508,7 +514,7 @@ export async function handle(request, env) {
       }
       // empresa precisa estar liberada ao motorista (ou já constar no registro salvo)
       const permitidas = await empsDe(env, mid), existentes = cfg.empresas.map((e) => e.id);
-      const jaTinha = antigo ? (antigo.rotas || []).map((r) => r.emp) : [];
+      const jaTinha = referencia ? (referencia.rotas || []).map((r) => r.emp) : [];
       for (const r of dia.rotas) {
         if (!existentes.includes(r.emp) && !jaTinha.includes(r.emp)) return erro(400, 'empresa_invalida', { emp: r.emp });
         if (!permitidas.includes(r.emp) && !jaTinha.includes(r.emp)) return erro(403, 'empresa_nao_liberada', { emp: r.emp });
@@ -636,8 +642,7 @@ export async function handle(request, env) {
           auds.push(audCmd(env, eu, { acao: 'recalcular', alvo: r.mot, data: r.data, resumo: `Recalculou o bônus: ganho ${brl(a.gan)}→${brl(b.gan)}`, antes: semDesp(a), depois: b }));
         }
       }
-      const cmds = [...cmdsDias(env, mudados), ...auds];
-      for (let i = 0; i < cmds.length; i += 40) await env.DB.batch(cmds.slice(i, i + 40));
+      await lote(env, [...cmdsDias(env, mudados), ...auds]);
       return J({ ok: true, alterados: mudados.length });
     }
 
@@ -660,7 +665,7 @@ export async function handle(request, env) {
           let cfgAtual = await cfgGeral(env), emp = 0;
           if (b.m && Array.isArray(b.m.empresas) && b.m.empresas.length && !cfgAtual.empresas.length) {
             cfgAtual = cleanConfig({ empresas: b.m.empresas });
-            for (const parte of blocos(cmdsConfig(env, cfgAtual), 40)) await env.DB.batch(parte);
+            await lote(env, cmdsConfig(env, cfgAtual));
             emp = cfgAtual.empresas.length;
           }
           const d0 = cfgAtual.empresas[0] || { id: 'padrao', nome: 'Padrão' };
@@ -670,7 +675,7 @@ export async function handle(request, env) {
             const dia = cleanDiaBackup(legado(v, d0.id, d0.nome), dono);
             if (dia.rotas.length) lista.push({ id: dono.id, data, dia });
           }
-          await gravarDias(env, lista);
+          await lote(env, cmdsDias(env, lista));
           const qtd = lista.length;
           await aud(env, eu, { acao: 'backup', alvo: dono.id, resumo: `Importou ${qtd} dia(s) de um backup antigo para ${dono.nome}` });
           return J({ ok: true, dias: qtd, empresas: emp });
@@ -687,12 +692,10 @@ export async function handle(request, env) {
             if (!dia.rotas.length) { ign++; continue; }
             lista.push({ id: dono.id, data: d.data, dia });
           }
-          await gravarDias(env, lista);
+          const comCfg = b.config && Array.isArray(b.config.empresas) && b.config.empresas.length;
+          await lote(env, [...cmdsDias(env, lista), ...(comCfg ? cmdsConfig(env, cleanConfig(b.config)) : [])]);
           const qtd = lista.length;
           await aud(env, eu, { acao: 'backup', resumo: `Restaurou ${qtd} dia(s) de um backup` });
-          if (b.config && Array.isArray(b.config.empresas) && b.config.empresas.length) {
-            for (const parte of blocos(cmdsConfig(env, cleanConfig(b.config)), 40)) await env.DB.batch(parte);
-          }
           return J({ ok: true, dias: qtd, ignorados: ign });
         }
         return erro(400, 'backup_invalido');
