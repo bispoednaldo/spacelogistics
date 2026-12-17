@@ -146,19 +146,19 @@ function dkSel(kind){
   return L.length?PF[kind].id:'';
 }
 const dkHeroF=(tit,s,m,flt,mg)=>`<div class="hero dkh"><div class="hl2">${tit}</div><div class="hv">${brl(s.ger)}</div>${compHero(m,s,flt,'ger')}${projHtml(s.ger,m,mg||0)}</div>`;
-function dkKbF(s,metaSuc,metaG,mot){
+function dkKbF(s,metaSuc,metaG){
   const sucCls=isNaN(s.suc)||!(metaSuc>0)?'':(s.suc*100>=metaSuc?'pos':'neg'),vl=x=>isNaN(x)?'—':brl(x);
-  const K=[dkKb('','Pacotes entregues',num(s.ent,0),mot?'':plu(s.fal,'insucesso','insucessos')),dkKb(sucCls,'Taxa de sucesso',pct(s.suc),(metaSuc>0?'':'meta não definida')),
+  const K=[dkKb('','Pacotes entregues',num(s.ent,0),''),dkKb(sucCls,'Taxa de sucesso',pct(s.suc),(metaSuc>0?'':'meta não definida')),
     dkKb('','Ganho por hora',vl(s.rh),`${isNaN(s.pph)?'—':num(s.pph,0)} pacotes/h`),dkKb('','Ganho por parada',vl(s.rpar),`${num(s.par,0)} paradas no mês`),
     dkKb('','Horas trabalhadas',fmtH(s.hr),s.dias?`${fmtH(s.hr/s.dias)} por dia`:'')];
-  if(mot)K.splice(1,0,dkKb('neg','Insucessos',num(s.fal,0),''));
-  if(metaG>0)K.splice(1,0,dkKb(s.ger>=metaG?'pos':'','Meta de ganho',pct(s.ger/metaG),`faltam ${brl(Math.max(0,metaG-s.ger))} de ${brl(metaG)}`));
-  return `<section class="kbar" style="--n:3" aria-label="Indicadores do mês">${K.join('')}</section>`;
+  K.splice(1,0,dkKb('neg','Insucessos',num(s.fal,0),''));
+  if(metaG>0)K.splice(2,0,dkKb(s.ger>=metaG?'pos':'','Meta de ganho',pct(s.ger/metaG),`faltam ${brl(Math.max(0,metaG-s.ger))} de ${brl(metaG)}`));
+  return `<section class="kbar" style="--n:${K.length>6?4:3}" aria-label="Indicadores do mês">${K.join('')}</section>`;
 }
 const dkTxCell=(o,mt)=>{const t=dkTx(o);return `<span class="tx ${isNaN(t)||!(mt>0)?'':t*100>=mt?'pos':'neg'}">${pct(t)}</span>`};
 /* ---- Ficha (Motorista e Empresas): calendário do mês, régua de comparação e registros do mês ---- */
 const DKSEG=['var(--rk0)','var(--rk1)','var(--rk2)','var(--rk3)','var(--rk4)'];
-// calendário: um quadrado por dia com pacotes e taxa; verde = taxa na meta, vermelho = abaixo; tracejado = ainda não chegou
+// calendário: um quadrado por dia com os pacotes; verde = taxa na meta, vermelho = abaixo; tracejado = ainda não chegou
 function dkCal(rows,cur,metaSuc,mot){
   const ult=new Date(+cur.slice(0,4),+cur.slice(5),0).getDate(),pd=n=>cur+'-'+String(n).padStart(2,'0'),hk=hoje(),curMes=cur===hk.slice(0,7);
   const off=(new Date(+cur.slice(0,4),+cur.slice(5)-1,1).getDay());
@@ -168,14 +168,14 @@ function dkCal(rows,cur,metaSuc,mot){
     const k=pd(n),ds=rows.filter(r=>r[0]===k).map(r=>r[1]),fut=curMes&&k>hk,on=curMes&&k===hk;
     if(ds.length){
       const o=calc(ds),t=o.suc,cls=!(metaSuc>0)||isNaN(t)?'n':t*100>=metaSuc?'ok':'bad';
-      const inner=`<span class="cn">${n}</span><span><b class="cv">${num(o.ent,0)}</b><span class="ct">${pct(t)}</span></span>`,
+      const inner=`<span class="cn">${n}</span><b class="cv">${num(o.ent,0)}</b>`,
         tt=`${dbr(k)}: ${num(o.ent,0)} pacotes · taxa ${pct(t)} · ${isG()?brl(o.ger):'líquido '+brl(o.liq)}`+` · ${plu(o.fal,'insucesso','insucessos')} (média do mês ${num(MU,0)}/dia${OUT[k]?', acima da média':''})`;
       const liq=!isG()&&+o.liq!==+o.ger?`<span class="tr"><i>Líquido</i><b>${brl(o.liq)}</b></span>`:'',al=!!OUT[k];
       const tip=`<b class="th">${dbr(k)}</b><span class="tg"><i>Ganho no dia</i><strong>${brl(o.ger)}</strong></span>${liq}<span class="tr"><i>Pacotes</i><b>${num(o.ent,0)}</b></span><span class="tr"><i>Taxa</i><b>${pct(t)}</b></span><span class="tr${al?' al':''}"><i>Insucessos no dia</i><b>${num(o.fal,0)}</b></span><span class="tr"><i>Média de insucessos do mês</i><b>${num(MU,0)}/dia</b></span>${al?'<span class="ta">Insucessos acima da média do mês</span>':''}`;
       c+=`<button type="button" class="cd ${cls}${on?' on':''}${al?' out':''}" data-cal="${k}" data-tip="${esc(tip)}" aria-label="${esc(tt)}">${inner}</button>`;
     }else c+=`<div class="cd z${fut?' fut':''}${on?' on':''}" title="${dbr(k)}: ${fut?'ainda sem registro':'sem registro'}"><span class="cn">${n}</span></div>`;
   }
-  return `<div class="calw"><div class="cal" role="group" aria-label="Pacotes e taxa de sucesso por dia; toque num dia para ver o ganho">${hd}${c}</div><div class="caltip" role="status" hidden></div></div>`;
+  return `<div class="calw"><div class="cal" role="group" aria-label="Pacotes entregues por dia; toque num dia para ver o ganho">${hd}${c}</div><div class="caltip" role="status" hidden></div></div>`;
 }
 // régua: do menor ao maior valor do grupo; ponto vermelho = o item aberto, cinzas = os demais
 function dkRegua(l,vals,id,fm){
@@ -201,8 +201,8 @@ function dkRegs(tit,cols,L,csv,foot){
 }
 function dkFicha(box,o){
   box.innerHTML=`<div class="hy1">${o.hero}${o.kb}</div>
-    <div class="fi2"><section class="pn"><header class="ph"><h3>${(x=>x[0].toUpperCase()+x.slice(1))(mname(o.m))} dia a dia</h3><span class="mut sm">Pacotes entregues e taxa de sucesso · verde = na meta</span></header>${dkCal(o.rows,o.m,o.metaSuc,o.mot)}</section>
-    <section class="pn">${o.cmp||o.mot===''?`<header class="ph"><h3>${o.cmpT}</h3></header>${o.cmp||'<p class="mut sm">Disponível quando houver duas ou mais com registro no mês.</p>'}`:''}<header class="ph${o.cmp||o.mot===''?' sb2':''}"><h3>${o.splT}</h3></header>${dkSplit(o.split)}</section></div>
+    <div class="fi2"><section class="pn"><header class="ph"><h3>${(x=>x[0].toUpperCase()+x.slice(1))(mname(o.m))} dia a dia</h3><span class="mut sm">Pacotes entregues · verde = na meta</span></header>${dkCal(o.rows,o.m,o.metaSuc,o.mot)}</section>
+    <section class="pn">${o.cmp?`<header class="ph"><h3>${o.cmpT}</h3></header>${o.cmp}`:''}<header class="ph${o.cmp?' sb2':''}"><h3>${o.splT}</h3></header>${dkSplit(o.split)}</section></div>
     <div class="an2">${dkSemDiaHtml(o.rows,o.metaSuc)}${dkQuinzHtml(o.rows,o.m)}</div>${o.tend||''}
     ${o.regs}`;
 }
@@ -217,7 +217,7 @@ function dkMot(box,m){
   const metaSuc=metasMot(list)[id]||0,pe=porEmpresa(list,false).filter(o=>o.rotas>0);
   const L=rows.map(([k,e])=>({k,mot:id,c:calc([e]),e})).sort((a,b)=>b.k.localeCompare(a.k));
   const cols=[{l:'Data',al:'l',f:o=>`<b>${fd(o.k)}</b>`},{l:'Entregues',f:o=>num(o.c.ent,0)},{l:'Insucessos',f:o=>num(o.c.fal,0)},{l:'Taxa',f:o=>dkTxCell(o.c,metaSuc)},{l:'Horas',f:o=>+o.e.hr?fmtH(o.e.hr):'—'},{l:'Ganho',f:o=>`<b>${brl(o.c.ger)}</b>`}];
-  dkFicha(box,{m,rows,metaSuc,mot:id,hero:dkHeroF('Ganho no mês · '+esc(nome),s,m,{mot:id}),kb:dkKbF(s,metaSuc,0,true),tend:dkTendHtml({},[id]),
+  dkFicha(box,{m,rows,metaSuc,mot:id,hero:dkHeroF('Ganho no mês · '+esc(nome),s,m,{mot:id}),kb:dkKbF(s,metaSuc),tend:dkTendHtml({},[id]),
     cmpT:'Comparação com a equipe',cmp:dkRg(equipeMot(m),id,x=>motNome(x)),splT:'Por empresa',split:pe,
     regs:dkRegs('Registros do mês',cols,L,{nome:`motorista-${slug(nome)}-${m}.csv`,cab:['Data','Entregues','Insucessos','Taxa de sucesso','Horas','Ganho'],linhas:L.map(o=>[o.k,o.c.ent,o.c.fal,isNaN(o.c.suc)?'':dkNumCsv(o.c.suc*100)+'%',dkNumCsv(o.e.hr),dkNumCsv(o.c.ger)])},`<tr><td class="l"><b>Total</b></td><td class="r">${num(s.ent,0)}</td><td class="r">${num(s.fal,0)}</td><td class="r">${dkTxCell(s,metaSuc)}</td><td class="r">${fmtH(s.hr)}</td><td class="r"><b>${brl(s.ger)}</b></td></tr>`)});
 }
