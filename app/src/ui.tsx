@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, TextInput, TextInputProps, View, ViewStyle, StyleProp } from 'react-native';
 import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
-import { C, F } from './theme';
+import { C, E, F } from './theme';
 import { FOGUETE, ICONES } from './icones';
 import { nomeMes, somaMes } from './format';
 
@@ -31,11 +31,11 @@ export const T = ({ children, v = 't', cor, style }: { children: React.ReactNode
   <Text style={[s[v], cor ? { color: cor } : null, style]}>{children}</Text>;
 
 export function Botao({ titulo, onPress, tipo = 'primario', off, style }: { titulo: string; onPress: () => void; tipo?: 'primario' | 'acao' | 'sec' | 'perigo'; off?: boolean; style?: StyleProp<ViewStyle> }) {
-  const bg = { primario: C.blue, acao: C.orange, sec: C.card, perigo: C.card }[tipo];
+  const bg = { primario: C.btn, acao: C.orange, sec: C.card, perigo: C.card }[tipo];
   const fg = { primario: C.white, acao: C.deep, sec: C.tx, perigo: C.errText }[tipo];
   return (
     <Pressable accessibilityRole="button" disabled={off} onPress={onPress}
-      style={({ pressed }) => [s.btn, { backgroundColor: bg, borderColor: tipo === 'sec' || tipo === 'perigo' ? C.line : bg, opacity: off ? 0.5 : pressed ? 0.8 : 1 }, style]}>
+      style={({ pressed }) => [s.btn, { backgroundColor: bg, borderColor: tipo === 'sec' || tipo === 'perigo' ? C.ctl : bg, opacity: off ? 0.5 : pressed ? 0.8 : 1 }, style]}>
       <Text style={{ fontFamily: F.tb, fontSize: 15, color: fg }}>{titulo}</Text>
     </Pressable>
   );
@@ -54,7 +54,7 @@ export function Chips<V extends string>({ opcoes, valor, onChange }: { opcoes: [
     <View style={s.row}>
       {opcoes.map(([v, l]) => (
         <Pressable key={v} accessibilityRole="button" accessibilityState={{ selected: v === valor }} onPress={() => onChange(v)}
-          style={[s.chip, v === valor && { backgroundColor: C.blue, borderColor: C.blue }]}>
+          style={[s.chip, v === valor && { backgroundColor: C.btn, borderColor: C.btn }]}>
           <Text style={{ fontFamily: F.tm, fontSize: 14, color: v === valor ? C.white : C.tx }}>{l}</Text>
         </Pressable>
       ))}
@@ -64,16 +64,16 @@ export function Chips<V extends string>({ opcoes, valor, onChange }: { opcoes: [
 export function SeletorMes({ mes, max, onChange }: { mes: string; max: string; onChange: (m: string) => void }) {
   const seta = (t: string, n: number, off: boolean) => (
     <Pressable accessibilityRole="button" accessibilityLabel={n < 0 ? 'Mês anterior' : 'Próximo mês'} disabled={off} onPress={() => onChange(somaMes(mes, n))} style={s.seta}>
-      <Text style={{ fontSize: 24, color: off ? C.line : C.tx }}>{t}</Text>
+      <Text style={{ fontSize: 24, color: off ? C.mut : C.tx, opacity: off ? 0.45 : 1 }}>{t}</Text>
     </Pressable>
   );
   const n = nomeMes(mes);
   return <View style={s.mes}>{seta('‹', -1, false)}<Text style={s.h2}>{n[0].toUpperCase() + n.slice(1)}</Text>{seta('›', 1, mes >= max)}</View>;
 }
 export const Kpi = ({ l, v, cor }: { l: string; v: string; cor?: string }) => (
-  <View style={[s.card, { flexGrow: 1, flexBasis: '46%', padding: 12 }]}><Text style={s.mut}>{l}</Text><Text style={[s.h2, cor ? { color: cor } : null]}>{v}</Text></View>
+  <View style={[s.card, { flexGrow: 1, flexBasis: '46%', padding: E.s4, gap: E.s1 }]}><Text style={s.mut}>{l}</Text><Text style={[s.h2, cor ? { color: cor } : null]}>{v}</Text></View>
 );
-export const Barra = ({ valor, cor = C.blue, fundo = C.track }: { valor: number; cor?: string; fundo?: string }) => (
+export const Barra = ({ valor, cor = C.btn, fundo = C.track }: { valor: number; cor?: string; fundo?: string }) => (
   <View style={{ height: 8, borderRadius: 4, backgroundColor: fundo, overflow: 'hidden' }}>
     <View style={{ height: 8, width: `${Math.max(0, Math.min(1, valor || 0)) * 100}%`, backgroundColor: cor }} />
   </View>
@@ -85,7 +85,7 @@ export const Linha = ({ titulo, sub, direita, subDireita, onPress }: { titulo: s
   </Pressable>
 );
 export const s = StyleSheet.create({
-  card: { backgroundColor: C.card, borderRadius: 14, borderWidth: 1, borderColor: C.line, padding: 16, gap: 8 },
+  card: { backgroundColor: C.card, borderRadius: 14, borderWidth: 1, borderColor: C.line, padding: E.s4, gap: E.s3 },
   h1: { fontFamily: F.h, fontSize: 24, color: C.tx },
   h2: { fontFamily: F.h, fontSize: 18, color: C.tx },
   big: { fontFamily: F.h, fontSize: 36, color: C.tx },
@@ -93,12 +93,12 @@ export const s = StyleSheet.create({
   b: { fontFamily: F.tb, fontSize: 15, color: C.tx },
   m: { fontFamily: F.m, fontSize: 13, color: C.mut },
   mut: { fontFamily: F.t, fontSize: 13, color: C.mut },
-  rot: { fontFamily: F.tm, fontSize: 13, color: C.mut, marginBottom: 4 },
-  input: { minHeight: 46, borderWidth: 1, borderColor: C.line, borderRadius: 10, paddingHorizontal: 12, fontFamily: F.t, fontSize: 16, color: C.tx, backgroundColor: C.card },
-  btn: { minHeight: 48, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { minHeight: 40, paddingHorizontal: 14, justifyContent: 'center', borderRadius: 999, borderWidth: 1, borderColor: C.line, backgroundColor: C.card },
+  rot: { fontFamily: F.tm, fontSize: 13, color: C.mut, marginBottom: E.s1 },
+  input: { minHeight: 48, borderWidth: 1, borderColor: C.ctl, borderRadius: 10, paddingHorizontal: 12, fontFamily: F.t, fontSize: 16, color: C.tx, backgroundColor: C.card },
+  btn: { minHeight: 48, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: E.s4 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: E.s2 },
+  chip: { minHeight: 44, paddingHorizontal: E.s4, justifyContent: 'center', borderRadius: 999, borderWidth: 1, borderColor: C.ctl, backgroundColor: C.card },
   mes: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 14, paddingHorizontal: 4 },
   seta: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  linha: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, borderBottomWidth: 1, borderBottomColor: C.line, paddingVertical: 8 },
+  linha: { flexDirection: 'row', alignItems: 'center', gap: E.s3, minHeight: 56, borderBottomWidth: 1, borderBottomColor: C.line, paddingVertical: E.s3 },
 });

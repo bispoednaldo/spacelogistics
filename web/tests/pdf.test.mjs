@@ -18,7 +18,7 @@ for (let d = 1; d <= 20; d++) await call('j@x.com', 'PUT', `/api/dias/${j}/2026-
 const html = montarHtml();
 for (const email of ['g@x.com', 'j@x.com']) {
   const saidas = [];
-  const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'https://app.exemplo.com/', pretendToBeVisual: true, beforeParse(w) {
+  const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'https://app.exemplo.com/', pretendToBeVisual: true, beforeParse(w) { w.TextEncoder = TextEncoder; w.TextDecoder = TextDecoder;
     w.fetch = async (url, o = {}) => { const r = await handle(new Request('https://app.exemplo.com' + url, { method: o.method || 'GET', headers: { ...(o.headers || {}), 'cf-access-jwt-assertion': em.emitir(email) }, body: o.body }), env); return { type: 'basic', status: r.status, ok: r.ok, headers: r.headers, json: () => r.json() } };
     w.URL.createObjectURL = (b) => { saidas.push(b); return 'blob:x' }; w.URL.revokeObjectURL = () => {}; w.scrollTo = () => {};
     w.HTMLAnchorElement.prototype.click = function () { saidas.push(this.download) };

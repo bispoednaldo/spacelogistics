@@ -11,9 +11,29 @@ WebBrowser.maybeCompleteAuthSession();
 type Sessao = { base: string; clientId: string; token: AuthSession.TokenResponseConfig; tokenEndpoint: string };
 const K = 'sessao_access';
 const web = Platform.OS === 'web';
-const ler = async (k: string) => (web ? AsyncStorage.getItem(k) : SecureStore.getItemAsync(k));
-const gravar = async (k: string, v: string) => (web ? AsyncStorage.setItem(k, v) : SecureStore.setItemAsync(k, v));
-const apagar = async (k: string) => (web ? AsyncStorage.removeItem(k) : SecureStore.deleteItemAsync(k));
+// O armazenamento seguro pode recusar valores grandes (cerca de 2 KB): a sessão é gravada em partes.
+const PARTE = 1800;
+async function ler(k: string) {
+  if (web) return AsyncStorage.getItem(k);
+  const n = Number(await SecureStore.getItemAsync(k + '_n'));
+  if (!n) return SecureStore.getItemAsync(k); // sessão gravada por versão anterior
+  const partes = await Promise.all(Array.from({ length: n }, (_, i) => SecureStore.getItemAsync(`${k}_${i}`)));
+  return partes.some((p) => p === null) ? null : partes.join('');
+}
+async function apagar(k: string) {
+  if (web) return AsyncStorage.removeItem(k);
+  const n = Number(await SecureStore.getItemAsync(k + '_n'));
+  for (let i = 0; i < n; i++) await SecureStore.deleteItemAsync(`${k}_${i}`);
+  await SecureStore.deleteItemAsync(k + '_n');
+  await SecureStore.deleteItemAsync(k);
+}
+async function gravar(k: string, v: string) {
+  if (web) return AsyncStorage.setItem(k, v);
+  await apagar(k);
+  const n = Math.ceil(v.length / PARTE);
+  for (let i = 0; i < n; i++) await SecureStore.setItemAsync(`${k}_${i}`, v.slice(i * PARTE, (i + 1) * PARTE));
+  await SecureStore.setItemAsync(k + '_n', String(n));
+}
 
 export const redirectUri = () => AuthSession.makeRedirectUri({ scheme: 'gestaoentregas', path: 'oauth' });
 

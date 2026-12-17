@@ -67,7 +67,7 @@ export default function Inicio() {
         </> : null}
         {mes === hoje.slice(0, 7) && +hoje.slice(8) >= 3 && s.ger > 0 ? <T v="mut" cor={C.onDark}>Projeção bruta do mês: {brl(s.ger / +hoje.slice(8) * ultimoDia(mes))}</T> : null}
       </Card>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
         <Kpi l="Taxa de sucesso" v={pct(s.suc)} cor={emp ? corSuc(s.suc, E.find((e) => e.id === emp)?.metaSuc || 0) : undefined} />
         <Kpi l="Entregues" v={num(s.ent)} />
         <Kpi l="Insucessos" v={num(s.fal)} />
@@ -96,7 +96,7 @@ export default function Inicio() {
       <Card>
         <T v="h2">Evolução por semana</T>
         {semanas.filter((x) => x.i * 7 < ultimoDia(mes)).map((x) => (
-          <View key={x.i} style={{ gap: 4 }}>
+          <View key={x.i} style={{ gap: 8 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><T v="mut">{dbr(`${mes}-${String(x.i * 7 + 1).padStart(2, '0')}`)} em diante</T><T v="m">{brl(x.v)}</T></View>
             <Barra valor={x.v / mx} />
           </View>

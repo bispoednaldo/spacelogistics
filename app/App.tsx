@@ -7,7 +7,7 @@ import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold } from '@expo-goog
 import { SpaceGrotesk_500Medium, SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk';
 import { IBMPlexMono_500Medium } from '@expo-google-fonts/ibm-plex-mono';
 import { StoreProvider, useApp } from './src/store';
-import { C, F, escuro } from './src/theme';
+import { C, E, F } from './src/theme';
 import { Botao, Campo, Icone, Simbolo, T, s } from './src/ui';
 import { Nav, Rota } from './src/nav';
 import Inicio from './src/screens/Inicio';
@@ -88,9 +88,9 @@ function Raiz() {
   const aba = ([tela, rotulo, ic, cheio]: Aba) => {
     const on = pilha[0].tela === tela;
     return (
-      <Pressable key={tela} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => nav.aba(tela)} style={{ flex: 1, alignItems: 'center', gap: 3, paddingVertical: 10 }}>
+      <Pressable key={tela} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => nav.aba(tela)} style={{ flex: 1, alignItems: 'center', gap: E.s1, paddingVertical: E.s3 }}>
         <Icone n={on ? cheio : ic} cor={on ? C.act : C.mut} />
-        <Text style={{ fontFamily: on ? F.tb : F.tm, fontSize: 11, color: on ? C.act : C.mut }}>{rotulo}</Text>
+        <Text style={{ fontFamily: on ? F.tb : F.tm, fontSize: 12, color: on ? C.act : C.mut }}>{rotulo}</Text>
       </Pressable>
     );
   };
@@ -102,14 +102,14 @@ function Raiz() {
       <View style={{ flex: 1, backgroundColor: C.bg }}>
         <StatusBar style="light" />
         <SafeAreaView edges={['top', 'left', 'right']} style={{ backgroundColor: C.deep, borderBottomLeftRadius: 16, borderBottomRightRadius: 16 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: E.s3, paddingHorizontal: E.s4, paddingVertical: E.s3 }}>
             {pilha.length > 1
               ? <Pressable accessibilityRole="button" accessibilityLabel="Voltar" onPress={nav.voltar} style={{ width: 34, height: 44, justifyContent: 'center' }}><Icone n="voltar" cor={C.white} /></Pressable>
               : <Simbolo size={34} neg />}
             <View style={{ flex: 1 }}>
               <Text style={{ fontFamily: F.t, color: C.onDark, fontSize: 13 }}>{saudacao}</Text>
               <Text numberOfLines={1} style={{ fontFamily: F.h, color: C.white, fontSize: 17 }}>{app.eu.nome}</Text>
-              {app.offline || app.pend.length ? <Text style={{ fontFamily: F.m, color: C.onDark, fontSize: 11 }}>
+              {app.offline || app.pend.length ? <Text style={{ fontFamily: F.m, color: C.onDark, fontSize: 12 }}>
                 {[app.offline ? 'offline' : '', app.pend.length ? `${app.pend.length} aguardando envio` : ''].filter(Boolean).join(' · ')}
               </Text> : null}
             </View>
@@ -117,8 +117,8 @@ function Raiz() {
           </View>
         </SafeAreaView>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <ScrollView key={pilha.length + r.tela} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 14, gap: 12, paddingBottom: 40 }}
-            refreshControl={<RefreshControl refreshing={false} onRefresh={app.carregar} colors={[C.blue]} tintColor={C.act} />}>
+          <ScrollView key={pilha.length + r.tela} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: E.s4, gap: E.s4, paddingBottom: 40 }}
+            refreshControl={<RefreshControl refreshing={false} onRefresh={app.carregar} colors={[C.btn]} tintColor={C.act} />}>
             <Tela {...(r as any)} />
           </ScrollView>
         </KeyboardAvoidingView>

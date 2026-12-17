@@ -107,7 +107,7 @@ function dkHeat(rows,cur){
   const vol=[];for(let n=1;n<=ult;n++)vol.push(calc(rows.filter(([k])=>k===pd(n)).map(r=>r[1])).ent);
   const mx=Math.max(1,...vol);
   const c=vol.map((v,i)=>{const n=i+1,fut=curMes&&pd(n)>hk,on=curMes&&pd(n)===hk,t=v/mx;
-    const cls=fut?'fut':v>0?'':'z',st=(!fut&&v>0)?` style="background:color-mix(in srgb,var(--acb) ${Math.round(14+86*t)}%,var(--card));color:${t>.55?'#fff':'var(--tx)'}"`:'';
+    const cls=fut?'fut':v>0?'':'z',st=(!fut&&v>0)?` style="background:color-mix(in srgb,var(--acb) ${Math.round(t>.55?88+12*t:12+40*t)}%,var(--card));color:${t>.55?'#fff':'var(--tx)'}"`:'';
     const tx=`${dbr(pd(n))}: ${v>0?plu(v,'pacote','pacotes'):fut?'ainda sem registro':'sem registro'}`;
     return `<div class="hc ${cls}${on?' on':''}"${st} title="${tx}"${v>0?` tabindex="0" role="button" data-hc="${tx}" aria-label="${tx}"`:''}>${n}</div>`}).join('');
   return `<div class="heat" role="img" aria-label="Pacotes entregues por dia do mês">${c}</div><div class="hft"><span>Pacotes entregues por dia · quanto mais escuro, mais volume · cinza = sem registro</span>${curMes?`<span>Hoje: dia ${+hk.slice(8)}</span>`:''}</div>`;
