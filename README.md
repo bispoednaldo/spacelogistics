@@ -3,7 +3,7 @@
 App e versão web seguem a mesma identidade: cores, fontes, símbolo, ícones (Bootstrap Icons) e menu.
 Ao mudar a marca, altere `web/public/app.css` e `app/src/theme.ts` juntos.
 
-Banco: Cloudflare D1 `spacelogistics` (`web/wrangler.toml`).
+Banco: Cloudflare D1 `spacelogistics` (`wrangler.toml`, na raiz).
 
 | Pasta | O que é |
 |---|---|
@@ -15,3 +15,5 @@ Banco: Cloudflare D1 `spacelogistics` (`web/wrangler.toml`).
 O APK é gerado automaticamente a cada mudança em `app/` (`.github/workflows/apk.yml`).
 
 No Cloudflare Pages, use `web` como diretório raiz, sem comando de build, com saída `public`.
+
+O Cloudflare Pages publica a partir da raiz: diretório raiz vazio no painel. Rode os comandos do wrangler na raiz.

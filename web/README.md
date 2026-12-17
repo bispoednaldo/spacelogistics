@@ -29,7 +29,7 @@ Você precisa de uma conta Cloudflare e do Node.js 18+ no computador (para o `wr
 npx wrangler login
 npx wrangler d1 create spacelogistics
 ```
-Se o banco `spacelogistics` já foi criado com as tabelas e o `database_id` já está no `wrangler.toml`, pule para o passo 2. Caso contrário, copie o `database_id` mostrado e cole em `wrangler.toml`, e crie as tabelas:
+Se o banco `spacelogistics` já foi criado com as tabelas e o `database_id` já está no `wrangler.toml` (na raiz do repositório), pule para o passo 2. Caso contrário, copie o `database_id` mostrado e cole em `wrangler.toml`, e crie as tabelas:
 ```bash
 npx wrangler d1 execute spacelogistics --remote --file=schema.sql
 ```
@@ -47,7 +47,7 @@ Na primeira instalação (banco sem gestor), cadastre `GESTOR_INICIAL` com **o s
 3. Política: **Action = Allow**, regra **Include = Everyone**: qualquer pessoa consegue *entrar com o e-mail dela*, e o app decide quem tem acesso pela lista de usuários. Não cadastre ninguém na equipe do Zero Trust.
 4. Em **Session duration** escolha algo longo (1 mês) para o motorista não entrar toda hora no celular.
 5. Copie a **Application Audience (AUD) Tag** da aplicação. O **Team domain** é `SUA-EQUIPE.cloudflareaccess.com`.
-6. Preencha `TEAM_DOMAIN` e `POLICY_AUD` no `wrangler.toml` e publique de novo (novo commit ou `npx wrangler pages deploy`).
+6. Preencha `TEAM_DOMAIN` e `POLICY_AUD` no `wrangler.toml` (na raiz do repositório) e publique de novo (novo commit ou `npx wrangler pages deploy`).
 
 ### 4. Primeiro uso
 1. Abra o endereço, digite o e-mail de `GESTOR_INICIAL` e o código que chegar por e-mail.
