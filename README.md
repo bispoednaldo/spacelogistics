@@ -1,33 +1,12 @@
-# Gestão de Entregas: app Android e iOS (Expo)
+# Space Logistics: Gestão de Entregas
 
-Usa o mesmo servidor (Cloudflare Pages + D1) do app web. A versão web continua como está.
+| Pasta | O que é |
+|---|---|
+| [`app/`](app/) | App nativo Android e iOS (Expo) |
+| [`web/`](web/) | Versão web e servidor (Cloudflare Pages + D1) |
 
-## 1. Cloudflare: liberar o login do app (uma vez)
-Zero Trust > Access controls > Applications > (seu app) > Edit > Advanced settings:
-1. Ative **Managed OAuth**.
-2. Em URIs de redirecionamento permitidas, adicione exatamente `gestaoentregas://oauth`.
-3. Salve. Sugestão: access token de 15 minutos e sessão de 30 dias.
+**Baixar o app Android:** https://github.com/bispoednaldo/spacelogistics/releases/latest/download/gestao-de-entregas.apk
 
-Não muda nada no código do servidor nem no `POLICY_AUD`.
+O APK é gerado automaticamente a cada mudança em `app/` (`.github/workflows/apk.yml`).
 
-## 2. Endereço do app
-Em `app.json`, preencha `expo.extra.apiUrl` com o endereço publicado (`https://....pages.dev`).
-Em branco, a tela de entrada pede o endereço.
-
-## 3. Gerar os aplicativos (Node 22+ e conta gratuita em expo.dev)
-```bash
-npm install
-npx eas-cli@latest login
-npx eas-cli@latest build -p android --profile preview      # APK para instalar direto no celular
-npx eas-cli@latest build -p android --profile production   # pacote para a Play Store
-npx eas-cli@latest build -p ios --profile production       # exige conta Apple Developer paga
-```
-O login não funciona no Expo Go (ele não usa o esquema `gestaoentregas://`): teste com o APK.
-
-Antes de publicar nas lojas, confira o identificador `br.com.spacelogistics.entregas` em `app.json`; ele não pode mudar depois.
-
-## Teste local sem Cloudflare
-Com o servidor em `wrangler dev` e `DEV_EMAIL` definido:
-```bash
-EXPO_PUBLIC_SEM_LOGIN=1 EXPO_PUBLIC_API_URL=http://localhost:8787 npx expo start --web
-```
+No Cloudflare Pages, use `web` como diretório raiz, sem comando de build, com saída `public`.

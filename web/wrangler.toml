@@ -1,0 +1,19 @@
+# Cloudflare Pages (arquivos em public/ + API em functions/) + D1
+name = "webapp-entregas"
+compatibility_date = "2024-11-01"
+pages_build_output_dir = "public"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "entregas"
+database_id = "f142f2d1-77e1-43fb-a590-7e4579a9738f"
+migrations_dir = "migrations"
+
+[vars]
+# Domínio da sua equipe Zero Trust, sem https://  (Zero Trust > Settings > Custom pages)
+TEAM_DOMAIN = "gestao-de-entregas.cloudflareaccess.com"
+# "Application Audience (AUD) Tag" do aplicativo no Access
+POLICY_AUD = "247a12735c94c9ba9fbc17d61e1547a01308dbfd752272b1580008c78fc1ae23"
+# E-mail(s) do primeiro gestor, separados por vírgula. Só vale enquanto o e-mail ainda não existe na tabela.
+# GESTOR_INICIAL: só na primeira instalação (banco sem gestor). Cadastre como segredo no
+# painel do Cloudflare Pages; não grave e-mail neste arquivo, o repositório é público.

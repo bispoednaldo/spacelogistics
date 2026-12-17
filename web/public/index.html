@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gestão de Entregas</title>
+<meta name="theme-color" content="#ee4d2d">
+<script src="js/tema.js"></script>
+<link rel="manifest" href="manifest.json" crossorigin="use-credentials">
+<link rel="icon" type="image/png" sizes="48x48" href="favicon-48.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Gestão de Entregas">
+<meta name="application-name" content="Gestão de Entregas">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="desk.css" media="(min-width:1100px)">
+<script src="lib/calc.js"></script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+<symbol id="i-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18z" fill="currentColor"/></symbol>
+<symbol id="i-box" viewBox="0 0 24 24"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></symbol>
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v10H3z"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></symbol>
+<symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+<symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+<symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+<symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></symbol>
+<symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></symbol>
+<symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol>
+<symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+<symbol id="i-truck" viewBox="0 0 24 24"><path d="M2 6h12v11H2zM14 10h4l4 4v3h-8"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
+<symbol id="i-building" viewBox="0 0 24 24"><path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 9h4a1 1 0 0 1 1 1v11M2 21h20M8 8h3M8 12h3M8 16h3"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+<symbol id="i-trophy" viewBox="0 0 24 24"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6M18 9h1.5a2.5 2.5 0 0 0 0-5H18M4 22h16M10 14.7V17c0 .6-.5 1-1.2 1.2C7.8 18.7 7 20.2 7 22M14 14.7V17c0 .6.5 1 1.2 1.2 1 .5 1.8 2 1.8 3.8M18 2H6v7a6 6 0 0 0 12 0V2z"/></symbol>
+<symbol id="i-sliders" viewBox="0 0 24 24"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></symbol>
+<symbol id="i-out" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
+</defs></svg>
+<aside id="side" aria-label="Menu do gestor">
+  <button type="button" class="sbrand" data-v="conta" aria-label="Conta do gestor"><span class="logo"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-box"/></svg></span><span><small>Gestor</small><b id="snm"></b></span></button>
+  <button type="button" class="p sadd" id="add2"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-plus"/></svg>Registrar dia</button>
+  <nav class="snav" aria-label="Seções">
+    <button type="button" class="sb" data-v="res"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-home"/></svg>Início</button>
+    <button type="button" class="sb" data-v="dias"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-cal"/></svg>Dias</button>
+    <button type="button" class="sb" data-v="rel"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-doc"/></svg>Relatórios</button>
+    <div class="sgrp">Mais</div>
+    <button type="button" class="sb" data-v="mot"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-truck"/></svg>Motorista</button>
+    <button type="button" class="sb" data-v="emp"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-building"/></svg>Empresas</button>
+    <button type="button" class="sb" data-v="cfg"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-gear"/></svg>Configurações</button>
+  </nav>
+  <div class="sfoot" id="sfoot">
+    <button type="button" class="sb" id="scol" aria-expanded="true" aria-label="Recolher menu"><svg class="ic scx" aria-hidden="true" focusable="false"><use href="#i-left"/></svg><span class="sct">Recolher menu</span></button>
+    <div class="sstat" id="sstat" role="status"><i class="sd" aria-hidden="true"></i><span id="sstx">Conectado</span><button type="button" id="ssend" hidden>Enviar agora</button></div>
+    <div class="sm2" id="smodo" role="group" aria-label="Modo de uso" hidden><button type="button" data-dx-modo="gestor">Gestor</button><button type="button" data-dx-modo="motorista">Motorista</button></div>
+    <div class="sm2" role="group" aria-label="Tema"><button type="button" data-dx-tema="claro"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-sun"/></svg>Claro</button><button type="button" data-dx-tema="escuro"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-moon"/></svg>Escuro</button><button type="button" data-dx-tema="auto"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-auto"/></svg>Auto</button></div>
+    <button type="button" class="sb" id="ssair"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-out"/></svg>Sair</button>
+  </div>
+</aside>
+<div class="wrap">
+  <div class="hd">
+    <div class="hl"><span class="logo"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-box"/></svg></span><div style="min-width:0"><span class="hi" id="hi"></span><b id="nm"></b><span id="st">carregando…</span></div></div>
+    <h1 id="ptit"></h1>
+    <div id="dpills" class="dpills" role="group" aria-label="Empresa exibida no resumo" hidden></div>
+    <div id="dmes" class="dmes" role="group" aria-label="Mês exibido" hidden><button type="button" id="dm-prev" aria-label="Mês anterior"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-left"/></svg></button><select id="dm-sel" aria-label="Mês exibido"></select><button type="button" id="dm-next" aria-label="Próximo mês"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button></div>
+    <label id="mpill" class="chipf" hidden><span id="mp-t"></span><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-down"/></svg><select id="mp-sel" aria-label="Mês exibido"></select></label>
+    <button id="cbtn" data-v="conta" aria-label="Conta"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-user"/></svg></button>
+  </div>
+
+  <section id="v-res" aria-live="off"></section>
+
+  <section id="v-dias" hidden>
+    <h2>Dias</h2>
+    <div class="row" style="margin-bottom:12px">
+      <button id="prev" aria-label="Mês anterior"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-left"/></svg></button>
+      <select id="mes"></select>
+      <button id="next" aria-label="Próximo mês"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button>
+    </div>
+    <div id="dias-list"></div>
+  </section>
+
+  <section id="v-rel" hidden>
+    <h2>Relatórios</h2>
+    <div class="card">
+      <div class="rcol">
+      <label>1. Escolha o mês</label>
+      <select id="rmes"></select>
+      <label style="margin-top:14px">2. Escolha o período</label>
+      <div class="tabs" style="margin-bottom:8px"><button data-rt="q">Quinzena</button><button data-rt="m">Mês completo</button></div>
+      <div id="rqwrap"><select id="qz"><option value="q1">1ª quinzena (dias 1 a 15)</option><option value="q2">2ª quinzena (dia 16 ao fim)</option></select></div>
+      </div>
+      <div class="rcol">
+      <label style="margin-top:14px">3. Tipo de relatório</label>
+      <div class="tabs" style="margin-bottom:8px"><button data-rs="g">Geral</button><button data-rs="m">Por motorista</button><button data-rs="e">Por empresa</button></div>
+      <div id="rwwrap" hidden><select id="rwho"></select></div>
+      <div id="rprev" class="rprev" role="status" aria-live="polite"></div>
+      <label style="margin-top:14px">4. Exportar</label>
+      <div class="row"><button class="p" data-r="pdf">Salvar em PDF</button><button data-r="xls">Exportar para Excel</button></div>
+      <div class="row" style="margin-top:8px"><button data-r="tsv">Copiar dados para planilha</button></div>
+      <div class="mut" id="rmsg" style="margin-top:10px"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="v-mais" hidden>
+    <h2>Mais</h2>
+    <div class="card" style="padding:4px 14px">
+      <button type="button" class="mrow" data-v="dias"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-cal"/></svg><div><b>Dias</b><div class="mut">Registros do mês: abrir, editar e excluir</div></div><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button>
+      <button type="button" class="mrow" data-v="rel"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-doc"/></svg><div><b>Relatórios</b><div class="mut">PDF, Excel e planilha do período</div></div><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button>
+      <button type="button" class="mrow" data-v="cfg"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-gear"/></svg><div><b>Configurações</b><div class="mut">Empresas, usuários, fechamento, histórico e backup</div></div><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button>
+      <button type="button" class="mrow" data-v="conta"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-user"/></svg><div><b>Conta</b><div class="mut">Tema, perfil e sair</div></div><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button>
+    </div>
+  </section>
+  <section id="v-mot" hidden></section>
+  <section id="v-emp" hidden></section>
+  <section id="v-meta" hidden></section>
+
+  <section id="v-conta" hidden></section>
+
+  <section id="v-cfg" hidden>
+    <h2>Configurações</h2>
+    <div class="tabs t1"><button data-ct="emp">Empresas</button><button data-ct="mot">Usuários</button><button data-ct="fech">Fechamento</button><button data-ct="hist">Histórico</button><button data-ct="bkp">Backup</button></div>
+
+    <div id="cp-emp">
+      <div id="ep-list">
+        <div class="mut" style="margin-bottom:10px">Cadastre as empresas para as quais você faz rotas. Toque em <b>Editar</b> para definir metas, bonificação e valores de cada uma. Para uma empresa aparecer nas rotas, libere-a a um motorista na aba Usuários.</div>
+        <div id="l-emp"></div>
+        <button type="button" id="eadd" style="width:100%;margin-bottom:12px">+ Adicionar empresa</button>
+        <button type="button" class="p csave">Salvar</button>
+        <p class="mut cmsg"></p>
+      </div>
+
+      <div id="ep-edit" hidden>
+        <div class="row sp" style="margin-bottom:10px"><button type="button" id="eback" class="g"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-left"/></svg>Empresas</button><button type="button" id="edel" class="g neg">Remover empresa</button></div>
+        <div class="card" style="padding:12px">
+          <label>Nome da empresa</label><input type="text" id="e_nome" maxlength="40" placeholder="Ex.: Empresa A">
+          <div class="mut" id="e_mots" style="margin-top:6px"></div>
+        </div>
+        <div class="sub">
+          <div class="tabs s2"><button data-st="met">Metas</button><button data-st="bon">Bonificação</button><button data-st="val">Valores</button></div>
+
+          <div id="sp-met">
+            <div class="mut" style="margin-bottom:10px">Meta da empresa no mês. O ganho considerado é o bruto: pacotes, valor fixo e bônus.</div>
+            <div id="l-met"></div>
+          </div>
+
+          <div id="sp-bon" hidden>
+            <div class="mut" style="margin-bottom:10px">Regras de bônus da empresa. Em cada dia, o bônus é calculado sobre os pacotes de cada motorista nessa empresa. Cada regra é <b>acumulativa</b> (soma com as outras) ou <b>condicional</b> (por faixas: vale só a de maior mínimo atingida).</div>
+            <div id="l-bon"></div>
+            <div style="margin-top:12px"><button type="button" id="recalc">Recalcular bônus dos dias já lançados</button></div>
+            <div class="mut" style="margin-top:6px">Mudar uma regra não altera os dias passados. Use o botão acima para aplicar a regra nova a eles.</div>
+          </div>
+
+          <div id="sp-val" hidden>
+            <div class="tabs s3"><button data-vt="pct">Valor por pacote</button><button data-vt="fix">Valor fixo</button></div>
+            <div id="vp-pct">
+              <div class="mut" style="margin-bottom:10px">Quanto a empresa paga por pacote entregue. É o valor sugerido ao escolher a empresa numa rota, e você ainda pode alterá-lo na rota.</div>
+              <div id="l-pct"></div>
+            </div>
+            <div id="vp-fix" hidden>
+              <div class="mut" style="margin-bottom:10px">Quantia fixa que a empresa paga por rota realizada, somada ao ganho por pacote. Deixe em zero se não houver. O campo só aparece na rota quando alguma empresa tiver valor fixo.</div>
+              <div id="l-fix"></div>
+            </div>
+          </div>
+        </div>
+        <div style="margin-top:12px"><button type="button" class="p csave">Salvar</button></div>
+        <p class="mut cmsg"></p>
+      </div>
+    </div>
+
+    <div id="cp-mot" hidden>
+      <div id="up-list">
+        <div class="mut" style="margin-bottom:10px">Cadastre as pessoas que podem entrar no app. O acesso é pelo e-mail: ao entrar, o app reconhece o e-mail e abre a versão de <b>gestor</b> ou de <b>motorista</b>. Cada motorista precisa de pelo menos uma empresa e só lança rotas nelas.</div>
+        <div id="l-usr"></div>
+        <button type="button" id="uadd" style="width:100%;margin-bottom:12px">+ Adicionar usuário</button>
+        <p class="mut cmsg"></p>
+      </div>
+      <div id="up-edit" hidden>
+        <div class="row sp" style="margin-bottom:10px"><button type="button" id="uback" class="g"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-left"/></svg>Usuários</button><button type="button" id="udel" class="g neg">Excluir</button></div>
+        <div class="card" id="u-form" style="padding:12px"></div>
+        <div style="margin-top:12px"><button type="button" class="p" id="usave">Salvar usuário</button></div>
+        <p class="mut cmsg"></p>
+      </div>
+    </div>
+
+    <div id="cp-fech" hidden>
+      <div class="mut" style="margin-bottom:10px">Com o mês <b>fechado</b>, os motoristas não incluem, editam nem excluem dias dele. Se algum precisar corrigir um dia, libere a edição por <b>dia</b>, <b>semana</b> ou <b>mês</b>. A liberação vale por 7 dias e pode ser revogada. Você, gestor, sempre pode editar.</div>
+      <div class="card" id="c-ped"><b>Pedidos de liberação</b><div id="l-ped" style="margin-top:6px"></div></div>
+      <div class="card"><b>Meses</b><div id="l-fech" style="margin-top:6px"></div></div>
+      <div class="card"><b>Liberar edição</b>
+        <div style="margin-top:8px"><label>Motorista</label><select id="lb_mot"></select></div>
+        <div class="f2" style="margin:10px 0 6px">
+          <div><label>Período</label><select id="lb_esc"><option value="dia">Um dia</option><option value="semana">Uma semana (seg a dom)</option><option value="mes">Um mês inteiro</option></select></div>
+          <div><label>Data</label><input type="date" id="lb_data"></div>
+        </div>
+        <div class="mut" id="lb_hint" style="margin-bottom:10px"></div>
+        <button type="button" class="p" id="lb_go">Liberar edição</button>
+      </div>
+      <div class="card"><b>Liberações ativas</b><div id="l-lib" style="margin-top:6px"></div></div>
+      <p class="mut cmsg"></p>
+    </div>
+
+    <div id="cp-hist" hidden>
+      <div class="mut" style="margin-bottom:10px">Quem alterou o quê e quando: dias lançados, empresas, usuários, fechamento de mês, liberações e backups.</div>
+      <label>Filtrar por motorista</label><select id="h_mot" style="margin-bottom:10px"></select>
+      <div class="card" style="padding:4px 14px"><div id="l-hist"></div></div>
+      <button type="button" id="h_mais" hidden style="width:100%">Ver mais</button>
+      <p class="mut cmsg"></p>
+    </div>
+
+    <div id="cp-bkp" hidden><div class="sub">
+      <div class="tabs s2"><button data-bt="exp">Exportar</button><button data-bt="imp">Importar</button></div>
+
+      <div id="bp-exp">
+        <div class="mut" id="bk_info" style="margin-bottom:10px"></div>
+        <div class="row"><button id="bk_copy">Copiar backup</button><button id="bk_dl" class="p">Baixar backup (.json)</button></div>
+        <div class="mut" style="margin:6px 0 12px">O backup guarda todos os registros, empresas, usuários, regras e metas. Use para levar os dados para outro aparelho ou outra versão do painel.</div>
+        <button type="button" id="csv">Copiar registros em CSV (últimos 90 dias)</button>
+        <p class="mut cmsg"></p>
+      </div>
+
+      <div id="bp-imp" hidden>
+        <label>Backup antigo (versão de um usuário só): motorista que receberá os registros</label>
+        <select id="bk_mot" style="margin-bottom:10px"></select>
+        <label>Cole o backup aqui ou escolha o arquivo</label>
+        <textarea id="bk_txt" rows="4" placeholder='{"v":1,...}'></textarea>
+        <div class="row" style="margin-top:6px"><button id="bk_imp" class="p">Importar</button><input type="file" id="bk_file" accept=".json,application/json" style="padding:6px"></div>
+        <div class="mut" style="margin-top:6px">Os dias do backup entram no painel. Se uma data já existir para o mesmo motorista, ela é substituída. Backups novos restauram por e-mail; usuários e empresas já precisam existir.</div>
+        <p class="mut cmsg"></p>
+      </div>
+    </div></div>
+  </section>
+</div>
+<nav id="nav" aria-label="Seções do app">
+  <button class="tb" data-v="res"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-home"/></svg>Início</button>
+  <button class="tb" data-v="dias"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-cal"/></svg>Dias</button>
+  <button class="tb" data-v="mot"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-truck"/></svg>Motorista</button>
+  <button class="p" id="add" aria-label="Registrar dia"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-plus"/></svg></button>
+  <button class="tb" data-v="rel"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-doc"/></svg>Relatórios</button>
+  <button class="tb" data-v="emp"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-building"/></svg>Empresas</button>
+  <button class="tb" data-v="meta"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-target"/></svg>Meta</button>
+  <button class="tb" data-v="mais"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-more"/></svg>Mais</button>
+</nav>
+
+<div id="gate" role="alert" hidden></div>
+<div id="live" class="sr" role="status" aria-live="polite" aria-atomic="true"></div>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+
+<dialog id="dlg-at" aria-labelledby="at-t">
+  <div class="sh" aria-hidden="true"></div><div class="row sp"><b id="at-t" class="dtt">Atalhos de empresas</b><button type="button" class="xb" id="at-x" aria-label="Fechar"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-x"/></svg></button></div>
+  <div class="mut" style="margin:4px 0 8px">Escolha até 5 empresas para trocar o Resumo com um toque. <span id="at-n"></span></div>
+  <div id="at-list"></div>
+  <div class="row sp foot"><button type="button" id="at-cancel" class="g">Cancelar</button><button type="button" class="p pl" id="at-ok">Salvar</button></div>
+</dialog>
+
+<dialog id="dlg-pl" aria-labelledby="pl-t">
+  <div class="sh" aria-hidden="true"></div><div class="row sp"><b id="pl-t" class="dtt">Pedir liberação</b><button type="button" class="xb" id="pl-x" aria-label="Fechar"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-x"/></svg></button></div>
+  <div class="mut" id="pl-txt" style="margin:4px 0 8px"></div>
+  <label for="pl-motivo">Motivo (obrigatório)</label><input type="text" id="pl-motivo" maxlength="200" autocomplete="off" required aria-required="true" aria-describedby="pl-msg" placeholder="Ex.: esqueci de lançar">
+  <p class="neg" id="pl-msg" style="font-size:13px;margin:8px 0 0"></p>
+  <div class="row sp foot"><button type="button" id="pl-cancel" class="g">Cancelar</button><button type="button" class="p pl" id="pl-ok">Enviar pedido</button></div>
+</dialog>
+
+<dialog id="dlg" aria-labelledby="dt">
+  <form id="frm" method="dialog" novalidate>
+    <div class="sh" aria-hidden="true"></div>
+    <div class="row sp"><b id="dt" class="dtt">Registrar dia</b><button type="button" class="xb" id="x" aria-label="Fechar"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-x"/></svg></button></div>
+    <div id="f_motw" hidden><label>Motorista</label><select id="f_mot"></select></div>
+    <div id="f_datew" class="chipf"><span id="f_datet"></span><input type="date" id="f_date" required aria-label="Data"></div>
+    <div id="rotas"></div>
+    <button type="button" id="radd2" class="g" style="align-self:flex-start;margin-top:-6px">+ Adicionar rota</button>
+    <div id="dwrap" class="dsh"><button type="button" id="dtog" class="dhd" aria-expanded="false" aria-controls="dbody"><span><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-lock"/></svg> Despesas · só neste aparelho</span><b id="dtot">+ Adicionar</b></button><div id="dbody" hidden><div id="desps"></div><button type="button" id="dadd" class="g">+ Adicionar despesa</button><div class="mut">Ficam só neste aparelho: o gestor não as vê.</div></div></div>
+    <div class="est" id="prev_g"></div>
+    <p class="neg" id="fmsg" style="font-size:13px;margin:0"></p>
+    <button type="button" id="f_novo" class="ghost" hidden>Descartar rascunho e começar do zero</button>
+    <button type="button" id="f_pedir" class="g" hidden>Pedir liberação ao gestor</button>
+    <div class="row sp foot"><button type="button" id="del" class="g neg" style="display:none">Excluir</button><button class="p pl" id="sv">Salvar dia</button></div>
+  </form>
+</dialog>
+
+
+<script src="js/base.js"></script>
+<script src="js/dados.js"></script>
+<script src="js/telas.js"></script>
+<script src="js/form.js"></script>
+<script src="js/config.js"></script>
+<script src="js/desktop.js"></script>
+<script src="js/analises.js"></script>
+<script src="js/relatorios.js"></script>
+<script src="js/sw-registro.js"></script>
+</body>
+</html>

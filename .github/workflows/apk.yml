@@ -1,0 +1,43 @@
+name: APK Android
+
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', '.github/workflows/apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Instalar dependências
+        working-directory: app
+        run: npm ci
+      - name: Gerar o projeto Android
+        working-directory: app
+        run: npx expo prebuild -p android --no-install
+      - name: Compilar o APK
+        working-directory: app/android
+        run: ./gradlew assembleRelease --no-daemon
+      - name: Publicar o APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/android/app/build/outputs/apk/release/app-release.apk gestao-de-entregas.apk
+          gh release create "apk-${{ github.run_number }}" gestao-de-entregas.apk \
+            --target "$GITHUB_SHA" \
+            --title "Gestão de Entregas para Android (build ${{ github.run_number }})" \
+            --notes "APK para instalação direta, para testes internos (assinado com a chave de depuração)."
