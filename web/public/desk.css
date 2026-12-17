@@ -58,8 +58,8 @@ html[data-layout=desk] #dk-dias{display:block}
 .hy3{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .hy3.one{grid-template-columns:minmax(0,1fr)}
 .hero.dkh{margin:0;display:flex;flex-direction:column;justify-content:center;min-width:0}
-.kbar{display:grid;grid-template-columns:repeat(var(--n,4),minmax(0,1fr));gap:0;border:1px solid var(--bd);border-radius:var(--r-card);overflow:hidden;background:var(--card);min-width:0}
-.kb{padding:16px 18px;min-width:0;display:flex;flex-direction:column;justify-content:center;border-left:1px solid var(--seg);border-top:1px solid var(--seg);margin:-1px 0 0 -1px}
+.kbar{display:flex;flex-wrap:wrap;gap:0;border:1px solid var(--bd);border-radius:var(--r-card);overflow:hidden;background:var(--card);min-width:0}
+.kb{flex:1 1 calc(100% / var(--n,4));padding:12px 18px;min-width:0;display:flex;flex-direction:column;justify-content:center;border-left:1px solid var(--seg);border-top:1px solid var(--seg);margin:-1px 0 0 -1px}
 .kb .kt{font-size:12px;color:var(--mut)}
 .kb .kn{font-size:22px;font-weight:800;line-height:1.3;letter-spacing:-.01em;white-space:nowrap}
 .kb .kq{font-size:12px;color:var(--mut)}
@@ -102,7 +102,7 @@ html[data-layout=desk] #dk-dias{display:block}
 .dkrk .card>b{font-size:15px;font-weight:700}
 .dkrk .tabs button{min-height:38px}
 html[data-layout=desk] .evtip{z-index:5}
-@media(max-width:1280px){.hy1,.hy2{grid-template-columns:minmax(0,4fr) minmax(0,6fr)}.kbar:not([style*="--n:3"]){grid-template-columns:repeat(2,minmax(0,1fr))}.kb .kn{font-size:20px}}
+@media(max-width:1280px){.hy1,.hy2{grid-template-columns:minmax(0,4fr) minmax(0,6fr)}.kbar[style*="--n:4"] .kb{flex-basis:50%}.kbar[style*="--n:5"] .kb{flex-basis:33%}.kb .kn{font-size:20px}}
 .dkrk .rk2 .rr{align-items:center}
 .dkrk .rk2 .lk{min-height:32px;padding:0;border:0;background:none;font-weight:600}
 .dkrk .rk2{margin-top:12px}
@@ -201,3 +201,6 @@ button.lnk{background:none;border:0;color:var(--act);font-weight:700;padding:0;w
 /* respiro entre blocos: cada tela empilha os blocos com o mesmo vão, sem margens próprias */
 html[data-layout=desk] :is(#v-res,#v-mot,#v-emp,#dk-dias):not([hidden]){display:flex;flex-direction:column;gap:var(--gap)}
 html[data-layout=desk] :is(#v-res,#v-mot,#v-emp,#dk-dias)>*{margin:0}
+
+/* primeiro bloco com a mesma altura no Início, Motorista e Empresas */
+.hy1{min-height:192px}
