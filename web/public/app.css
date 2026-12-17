@@ -370,3 +370,11 @@ html[data-layout=desk][data-side=min] #side .lk .wm{display:none}
 .est details summary{padding:8px 0}
 @media(max-width:420px){.cd{padding:6px 1px}}
 @media(max-width:420px){.card:has(.cal){padding-left:var(--s2);padding-right:var(--s2)}}
+
+/* envios não aceitos pelo servidor */
+.recb{display:block;width:100%;margin:0 0 12px;text-align:left;border:1px solid var(--bad);background:color-mix(in srgb,var(--bad) 10%,var(--card));color:var(--tx);font-weight:700}
+.recb[hidden]{display:none}
+#rec-l .card{margin:10px 0 0}
+/* situação abaixo da meta também por texto, não só pela cor */
+.cd .cx{font-size:10px;font-weight:700;line-height:1;margin-left:4px}
+.tx .ab{display:block;font-size:10px;font-weight:700}

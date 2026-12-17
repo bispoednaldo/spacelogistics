@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { api, ApiErr, enfileirar, errMsg, esvaziar, fila, setBase } from './api';
+import { alvo, api, ApiErr, descartar, enfileirar, errMsg, esvaziar, fila, recusados, reenviar, setBase, type Recusado } from './api';
 import * as auth from './auth';
 import { API_PADRAO, SEM_LOGIN } from './config';
 import type { Boot, Desp, Dia, Registro } from './types';
@@ -20,14 +20,18 @@ function useStore() {
   const [boot, setBoot] = useState<Boot | null>(null);
   const [extras, setExtras] = useState<Registro[]>([]); // meses fora dos 90 dias, sob demanda
   const [desp, setDesp] = useState<Record<string, Desp[]>>({});
-  const [pend, setPend] = useState<{ path: string; method: string; body?: any }[]>([]);
+  const [pend, setPend] = useState<{ path: string; method: string; body?: any; v?: string }[]>([]);
+  const [recus, setRecus] = useState<Recusado[]>([]);
   const [offline, setOffline] = useState(false);
   const [modoMot, setModoMot] = useState(false);
   const [base, setBaseState] = useState(API_PADRAO);
   const skew = useRef(0);
   const carregados = useRef(new Set<string>());
 
-  const lerPend = async (u: string) => setPend((await fila()).filter((x) => x.u === u));
+  const lerPend = async (u: string) => {
+    setPend((await fila()).filter((x) => x.u === u));
+    setRecus((await recusados()).filter((x) => x.u === u));
+  };
   const aplicar = useCallback(async (b: Boot) => {
     setDesp(JSON.parse((await AsyncStorage.getItem('desp_' + b.eu.id)) || '{}'));
     setModoMot(b.eu.gestor && b.eu.motorista && (await AsyncStorage.getItem('modo')) === 'motorista');
@@ -39,7 +43,7 @@ function useStore() {
     try {
       let b: Boot = await api('GET', '/boot');
       const r = await esvaziar(b.eu.id);
-      if (r.recusados.length) avisar('Envio pendente recusado', r.recusados.join('\n'));
+      if (r.naoAceitos) avisar('Um envio não foi aceito', 'Ele ficou guardado. Resolva na tela Início.');
       if (r.enviados) b = await api('GET', '/boot');
       skew.current = b.agora - Date.now();
       await AsyncStorage.setItem('boot', JSON.stringify(b));
@@ -131,24 +135,35 @@ function useStore() {
   };
 
   // envio de dia: entra na fila antes de tentar a rede, para não se perder se o app fechar
-  const mandar = async (method: string, path: string, body?: unknown) => {
-    await enfileirar({ u: eu!.id, method, path, body });
+  // versão do dia que está na tela: a do servidor ou, se ainda há envio na fila, a base dele
+  const versao = (mot: string, k: string) => {
+    const p = [...pend].reverse().find((x) => alvo(x.path)?.key === `${mot}|${k}`);
+    if (p) return p.v;
+    const r = [...extras, ...(boot?.dias || [])].find((x) => x.mot === mot && x.data === k);
+    return r ? r.v : '0';
+  };
+  const mandar = async (method: string, path: string, body?: unknown, v?: string) => {
+    await enfileirar({ u: eu!.id, method, path, body, v });
     await lerPend(eu!.id);
     const r = await esvaziar(eu!.id);
-    if (r.recusados.length) avisar('O servidor recusou o envio', r.recusados.join('\n'));
+    if (r.naoAceitos) avisar('O servidor não aceitou o envio', 'Ele ficou guardado. Resolva na tela Início.');
     if ((await fila()).some((x) => x.u === eu!.id)) { setOffline(true); await lerPend(eu!.id); avisar('Guardado no aparelho', 'Será enviado quando a conexão voltar.'); }
     else await carregar();
   };
-  const salvarDia = async (mot: string, k: string, dia: Dia, despesas: Desp[], antiga?: string) => {
+  const salvarDia = async (mot: string, k: string, dia: Dia, despesas: Desp[], antiga?: string, v?: string) => {
     if (!gestor && mot === eu!.id) await guardarDesp(k, despesas, antiga);
     // mudança de data vai num pedido só: o servidor nunca apaga o antigo sem gravar o novo
-    await mandar('PUT', `/dias/${mot}/${k}${antiga && antiga !== k ? `?de=${antiga}` : ''}`, { ...dia, desp: [], dep: 0 }); // despesas nunca vão ao servidor
+    await mandar('PUT', `/dias/${mot}/${k}${antiga && antiga !== k ? `?de=${antiga}` : ''}`, { ...dia, desp: [], dep: 0 }, v ?? versao(mot, antiga || k)); // despesas nunca vão ao servidor
   };
-  const excluirDia = async (mot: string, k: string) => {
+  const excluirDia = async (mot: string, k: string, v?: string) => {
     if (!gestor && mot === eu!.id) await guardarDesp(k, []);
-    await mandar('DELETE', `/dias/${mot}/${k}`);
+    await mandar('DELETE', `/dias/${mot}/${k}`, undefined, v ?? versao(mot, k));
   };
 
+  const resolver = async (id: string, usar: boolean) => {
+    if (usar) { await reenviar(id); await esvaziar(eu!.id); } else await descartar(id);
+    await lerPend(eu!.id); await carregar();
+  };
   // mês fechado / retroativo: o motorista só edita o que o gestor liberou (o servidor confere)
   const travado = (k: string, mot: string) => {
     if (gestor || !boot) return false;
@@ -162,7 +177,7 @@ function useStore() {
   };
   const trocarModo = async (mot: boolean) => { await AsyncStorage.setItem('modo', mot ? 'motorista' : 'gestor'); setModoMot(mot); };
 
-  return { fase, erro, boot, eu: eu!, gestor, modoMot, trocarModo, empresas, registros, desp, restaurarDesp, pend, offline, base, login, sair, carregar,
+  return { fase, erro, boot, eu: eu!, gestor, modoMot, trocarModo, empresas, registros, desp, restaurarDesp, pend, recus, resolver, versao, offline, base, login, sair, carregar,
     hoje, garantirMes, nome, salvarDia, excluirDia, travado, acao, ontem: () => somaDia(hoje(), -1) };
 }
 const Ctx = createContext<ReturnType<typeof useStore>>(null as any);

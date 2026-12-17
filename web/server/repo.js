@@ -61,10 +61,12 @@ export const cmdsEmps = (env, uid, ids) => [
 ];
 
 /* ---------------- dias ---------------- */
-const COLS_DIA = ['usuario_id', 'data', 'ent', 'fal', 'par', 'hr', 'ini', 'fim', 'bex', 'bon', 'gan', 'un'];
-const SET_DIA = COLS_DIA.slice(2).map((c) => `${c}=excluded.${c}`).join(',') + ",atualizado=datetime('now')";
+const COLS_DIA = ['usuario_id', 'data', 'ent', 'fal', 'par', 'hr', 'ini', 'fim', 'bex', 'bon', 'gan', 'un', 'atualizado'];
+const SET_DIA = COLS_DIA.slice(2).map((c) => `${c}=excluded.${c}`).join(',');
+// versão do dia: muda a cada gravação (milissegundos) e é o que impede uma gravação antiga de apagar uma mais nova
+export const novaVersao = () => new Date().toISOString().replace('T', ' ').slice(0, 23);
 // lista = [{ id (motorista), data, dia }]; apaga as rotas/bônus antigos desses dias e grava as colunas
-export function cmdsDias(env, lista) {
+export function cmdsDias(env, lista, versao = novaVersao()) {
   const cmds = [], porUsuario = {};
   lista.forEach((x) => (porUsuario[x.id] || (porUsuario[x.id] = [])).push(x.data));
   Object.entries(porUsuario).forEach(([uid, datas]) => ate(datas, 90).forEach((ds) => {
@@ -72,7 +74,7 @@ export function cmdsDias(env, lista) {
     cmds.push(env.DB.prepare(`DELETE FROM dia_rotas WHERE usuario_id=? AND data IN (${q})`).bind(uid, ...ds));
     cmds.push(env.DB.prepare(`DELETE FROM dia_bonus WHERE usuario_id=? AND data IN (${q})`).bind(uid, ...ds));
   }));
-  cmds.push(...multi(env, 'dias', COLS_DIA, lista.map((x) => { const d = x.dia; return [x.id, x.data, nn(d.ent), nn(d.fal), nn(d.par), nn(d.hr), d.ini || '', d.fim || '', nn(d.bex), nn(d.bon), nn(d.gan), nn(d.un)]; }),
+  cmds.push(...multi(env, 'dias', COLS_DIA, lista.map((x) => { const d = x.dia; return [x.id, x.data, nn(d.ent), nn(d.fal), nn(d.par), nn(d.hr), d.ini || '', d.fim || '', nn(d.bex), nn(d.bon), nn(d.gan), nn(d.un), versao]; }),
     `ON CONFLICT(usuario_id,data) DO UPDATE SET ${SET_DIA}`));
   cmds.push(...multi(env, 'dia_rotas', ['usuario_id', 'data', 'ord', 'nome', 'emp_id', 'emp_nome', 'un', 'fx', 'ent', 'fal', 'par', 'km', 'bex', 'ini', 'fim', 'hr'],
     lista.flatMap((x) => (x.dia.rotas || []).map((r, i) => [x.id, x.data, i, r.nome || '', r.emp || '', r.en || '', nn(r.un), nn(r.fx), nn(r.ent), nn(r.fal), nn(r.par), nn(r.km), nn(r.bex), r.ini || '', r.fim || '', nn(r.hr)]))));
@@ -105,6 +107,10 @@ export async function lerDias(env, { de, ate: ateD, mot } = {}) {
   out.forEach((o) => { o.dia.km = o.dia.rotas.reduce((a, r) => a + (+r.km || 0), 0); }); // km só existe nas rotas
   B.results.forEach((b) => { const x = idx[b.usuario_id + '|' + b.data]; if (x) { x.dia.bonL.push({ m: x.mot, e: b.emp_id, v: b.val }); x.dia.bonE[b.emp_id] = (x.dia.bonE[b.emp_id] || 0) + b.val; } });
   return out;
+}
+export async function versaoDe(env, mot, data) {
+  const r = await env.DB.prepare('SELECT atualizado FROM dias WHERE usuario_id=? AND data=?').bind(mot, data).first();
+  return r ? r.atualizado : '0';
 }
 export async function lerDia(env, mot, data) { const r = await lerDias(env, { mot, de: data, ate: data }); return r[0] ? r[0].dia : null; }
 

@@ -28,6 +28,8 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
   const [marcar, setMarcar] = useState(false);
   const [motivo, setMotivo] = useState('');
   const [indo, setIndo] = useState(false);
+  // versão do dia no momento em que o formulário abriu
+  const [vAberto] = useState(() => (data ? app.versao(quem, data) : undefined));
 
   if (!emps.length) return <Card><T>{G ? 'Cadastre uma empresa e um motorista antes de registrar.' : 'Nenhuma empresa liberada para você. Fale com o gestor.'}</T></Card>;
   if (!quem) return <Card><T>Cadastre um motorista antes de registrar.</T></Card>;
@@ -54,7 +56,7 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
     if (rotas.some((r) => !horaValida(r.ini) || !horaValida(r.fim))) return avisar('Horário inválido', 'Use o formato 08:30.');
     if (k !== data && app.registros.some((r) => r.data === k && r.mot === quem)) return avisar('Já existe registro nesta data', 'Abra o dia pela lista para editar.');
     setIndo(true);
-    await app.salvarDia(quem, k, previa, previa.desp.map((x: any) => ({ cat: x.cat, val: x.val })), data);
+    await app.salvarDia(quem, k, previa, previa.desp.map((x: any) => ({ cat: x.cat, val: x.val })), data, vAberto);
     nav.voltar();
   };
 
@@ -130,7 +132,7 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
         try { await Share.share({ message: CALC.resumoTexto(data, antigo, dono?.nome) }); } catch { avisar('Não foi possível compartilhar', 'Tente de novo.'); }
       }} /> : null}
       {data && antigo && !travaData ? <Botao tipo="perigo" titulo="Excluir dia" onPress={() =>
-        confirmar('Excluir dia', `O registro de ${dbr(data)} será apagado.`, async () => { await app.excluirDia(quem, data); nav.voltar(); })} /> : null}
+        confirmar('Excluir dia', `O registro de ${dbr(data)} será apagado.`, async () => { await app.excluirDia(quem, data, vAberto); nav.voltar(); })} /> : null}
     </>
   );
 }

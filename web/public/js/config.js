@@ -156,6 +156,7 @@ $('#usave').onclick=async()=>{
   catch(e){cmsg(errMsg(e))}
 };
 $('#udel').onclick=async()=>{
+  if(!confirm('Excluir o usuário '+(udraft.nome||udraft.email)+'? Não dá para desfazer.'))return;
   try{await api('DELETE','/usuarios/'+udraft.id);await carregar(true);cfgS.uid=null;showCfg();cmsg('Usuário excluído.')}
   catch(e){cmsg(errMsg(e))}
 };
@@ -227,7 +228,7 @@ function drawFech(){
     const r=mk$('div',null,'row sp');r.style.cssText='padding:8px 0;border-top:1px solid var(--bd)';
     const t=mk$('div');t.append(mk$('b',l.mot==='*'?'Todos os motoristas':motNome(l.mot)),mk$('div',(l.ini===l.fim?'Dia '+dbr(l.ini):'De '+dbr(l.ini)+' a '+dbr(l.fim))+' · vale até '+dhm(l.expira),'mut'));
     const b=mk$('button','Revogar');b.type='button';b.className='g neg';
-    b.onclick=async()=>{try{await api('DELETE','/liberacoes/'+l.id);await carregar(true);showCfg();cmsg('Liberação revogada.')}catch(e){cmsg(errMsg(e))}};
+    b.onclick=async()=>{if(!confirm('Revogar a liberação? O período volta a ficar bloqueado.'))return;try{await api('DELETE','/liberacoes/'+l.id);await carregar(true);showCfg();cmsg('Liberação revogada.')}catch(e){cmsg(errMsg(e))}};
     r.append(t,b);L.append(r);
   });
 }

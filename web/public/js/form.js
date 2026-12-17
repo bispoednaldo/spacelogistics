@@ -226,6 +226,7 @@ function rasGrava(){
     try{localStorage.setItem(RASK(),JSON.stringify({t:Date.now(),k:$('#f_date').value,mot:formMot,rotas:rotasDraft}))}catch(e){}
   },400);
 }
+let formVer=null;
 function openForm(k,mot){
   if(!(meta.empresas||[]).length){aviso(isG()?'Cadastre uma empresa em Configurações › Empresas.':'Nenhuma empresa liberada para você. Fale com o gestor.');return}
   const M=meta.motoristas||[];
@@ -241,10 +242,13 @@ function openForm(k,mot){
   fm.innerHTML=M.map(x=>`<option value="${esc(x.id)}">${esc(motNome(x.id))}</option>`).join('');fm.value=formMot;fm.disabled=!!k;
   $('#dwrap').hidden=isG();
   ddraft=(e&&!isG())?despDe(e).map(d=>({...d,mot:formMot})):[];drawDesp();
+  rotasDraft=[];
   rotasDraft=e?rotasDe(e).map(r=>({nome:r.nome||'',emp:r.emp||E[0].id,en:r.en||'',mot:formMot,mn:motNome(formMot),un:r.un==null?'':r.un,fx:r.fx||0,ent:r.ent==null?'':r.ent,fal:r.fal==null?0:r.fal,par:r.par==null?'':r.par,km:r.km||'',bex:r.bex||0,ini:r.ini||'',fim:r.fim||'',hr:r.hr})):[novaRota()];
   drawRotas();$('#dbody').hidden=true;$('#dtog').setAttribute('aria-expanded','false');
   $('#del').style.display=k?'':'none';
   $('#frm').dataset.k=k||'';
+  // versão do dia no momento em que foi aberto (e não na hora de salvar)
+  formVer=e?{chave:formMot+'|'+k,v:VER[formMot+'|'+k]}:null;
   const ras=!k?rasLer():null;
   if(ras&&(meta.motoristas||[]).some(x=>x.id===ras.mot)){
     formMot=ras.mot;fm.value=formMot;$('#f_date').value=ras.k||hoje();
@@ -290,7 +294,7 @@ $('#frm').onsubmit=ev=>{
   const v=montarDia(k,rotasDraft,ddraft,'',prev);
   delete v.base;
   lastMot=mot;
-  rasLimpa();saveEntry(k,v,old&&old!==k?old:''); month=k.slice(0,7); $('#dlg').close();
+  rasLimpa();saveEntry(k,v,old&&old!==k?old:'',formVer&&formVer.chave===mot+'|'+(old||k)?formVer.v:undefined); month=k.slice(0,7); $('#dlg').close();
 };
 $('#del').onclick=()=>{
   const k=$('#frm').dataset.k,mot=formMot,bk=k&&docs[k]&&docs[k][mot]?JSON.parse(JSON.stringify(docs[k][mot])):null;

@@ -298,11 +298,11 @@ function renderRes(){
   const sucOk=!isNaN(s.suc)&&metaSuc>0&&s.suc*100>=metaSuc;
   const sucCls=isNaN(s.suc)||!(metaSuc>0)?'':sucOk?'pos':'neg';
   const kSuc='';
-  if(comp)h+=`<div class="card kg">${kc('Pacotes entregues',num(s.ent,0),`${plu(s.fal,'insucesso','insucessos')}`)}${kc('Taxa de sucesso',pct(s.suc),kSuc,sucCls)}${kc('Ganho por pacote',isNaN(s.ppp)?'—':brl(s.ppp),'bruto')}${kc('Pacotes por hora',isNaN(s.pph)?'—':num(s.pph,0),`${fmtH(s.hr)} trabalhadas`)}${kc('Paradas',num(s.par,0),s.par?`${brl(s.ger/s.par)} brutos por parada`:'')}</div>`;
-  else if(G)h+=`<div class="card kg">${kc('Pacotes entregues',num(s.ent,0),`${plu(s.fal,'insucesso','insucessos')}`)}${kc('Taxa de sucesso',pct(s.suc),kSuc,sucCls)}${kc('Ganho por hora',isNaN(s.rh)?'—':brl(s.rh),`${isNaN(s.pph)?'—':num(s.pph,0)} pacotes/h`)}${kc('Ganho por parada',isNaN(s.rpar)?'—':brl(s.rpar),`${num(s.par,0)} paradas no mês`)}</div>`;
+  if(comp)h+=`<div class="card kg">${kc('Pacotes entregues',num(s.ent,0),`${plu(s.fal,'insucesso','insucessos')}`)}${kc('Taxa de sucesso',pct(s.suc),kSuc,sucCls)}${kc('Ganho por pacote',isNaN(s.ppp)?'—':brl(s.ppp),'bruto')}${kc('Pacotes por hora',isNaN(s.pph)?'—':num(s.pph,0),`${fmtH(s.hr)} trabalhadas`)}${kc('Paradas',num(s.par,0),s.par?`${brl(s.gerPar/s.par)} brutos por parada${minParada(s)}`:'')}</div>`;
+  else if(G)h+=`<div class="card kg">${kc('Pacotes entregues',num(s.ent,0),`${plu(s.fal,'insucesso','insucessos')}`)}${kc('Taxa de sucesso',pct(s.suc),kSuc,sucCls)}${kc('Ganho por hora',isNaN(s.rh)?'—':brl(s.rh),`${isNaN(s.pph)?'—':num(s.pph,0)} pacotes/h`)}${kc('Ganho por parada',isNaN(s.rpar)?'—':brl(s.rpar),porParada(s))}</div>`;
   else{
     const R=(l,sub,v,cls='')=>`<div class="r"><div><div style="font-weight:600">${l}</div><div class="mut">${sub}</div></div><b class="${cls}">${v}</b></div>`;
-    h+=`<div class="card kl">${R('Pacotes entregues',`${plu(s.fal,'insucesso','insucessos')}`,num(s.ent,0))}${R('Taxa de sucesso',kSuc,pct(s.suc),sucCls)}${R('Líquido por hora',`${isNaN(s.pph)?'—':num(s.pph,0)} pacotes/h`,isNaN(s.rh)?'—':brl(s.rh))}${R('Líquido por parada',`${num(s.par,0)} paradas no mês`,isNaN(s.rpar)?'—':brl(s.rpar))}${R('Horas trabalhadas',`${s.dias?fmtH(s.hr/s.dias):'—'} por dia`,fmtH(s.hr))}</div>`;
+    h+=`<div class="card kl">${R('Pacotes entregues',`${plu(s.fal,'insucesso','insucessos')}`,num(s.ent,0))}${R('Taxa de sucesso',kSuc,pct(s.suc),sucCls)}${R('Líquido por hora',`${isNaN(s.pph)?'—':num(s.pph,0)} pacotes/h`,isNaN(s.rh)?'—':brl(s.rh))}${R('Líquido por parada',porParada(s),isNaN(s.rpar)?'—':brl(s.rpar))}${R('Horas trabalhadas',`${s.dias?fmtH(s.hr/s.dias):'—'} por dia`,fmtH(s.hr))}</div>`;
   }
   h+=insucessosHtml(rows,metaSuc);
   if(G)h+=evoHtml(cur,{rows,campo:'ger'});
@@ -327,6 +327,9 @@ function equipeMot(mes){
   return out;
 }
 // dias do mês sem registro: no mês corrente contam só os dias já passados (hoje entra se já foi lançado)
+// tempo médio por parada (horas trabalhadas ÷ paradas)
+const minParada=s=>s.par&&s.hrPar?' · '+num(s.hrPar*60/s.par,1)+' min cada':'';
+const porParada=s=>num(s.par,0)+' paradas no mês'+minParada(s);
 function diasParados(datas,mes,h=hoje()){
   if(mes>h.slice(0,7))return null;
   const feitos=new Set(datas);
@@ -364,7 +367,7 @@ function renderPf(kind){
   h+=mselHtml(mes,'data-pfm');
   { const est=estadoMes(mes);if(est){box.innerHTML=h+est;return} }
   h+=`<div class="hero"><div class="hl2">Ganho no mês · ${esc(nome)}</div><div class="hv">${brl(s.ger)}</div>${compHero(mes,s,pred,'ger')}${projHtml(pred,mes,isM?0:(+em.metaGanho||0))}</div>`;
-  const par=s.par?`${brl(s.ger/s.par)} por parada`:'';
+  const par=s.par?`${brl(s.gerPar/s.par)} por parada${minParada(s)}`:'';
   const dp=isM?diasParados(rows.map(r=>r[0]),mes):null;
   h+=`<div class="card kg">${kc('Pacotes entregues',num(s.ent,0),'')}${kc('Insucessos',num(s.fal,0),'','neg')}${kc('Taxa de sucesso',pct(s.suc),kSuc,sucCls)}${kc('Ganho por hora',val(s.rh),`${isNaN(s.pph)?'—':num(s.pph,0)} pacotes/h`)}${kc('Ganho por pacote',val(s.ppp),'bruto')}${kc('Paradas',num(s.par,0),par)}${kc('Horas trabalhadas',fmtH(s.hr),s.dias?fmtH(s.hr/s.dias)+' por dia':'')}${bon>0?kc('Bônus',brl(bon),'automático + manual'):''}${dp?kc('Dias não trabalhados',pct(dp.pct),`${dp.parados} de ${plu(dp.total,'dia','dias')}`):''}</div>`;
   if(!isM&&+em.metaGanho>0){const mg=+em.metaGanho;h+=`<div class="card"><div class="row sp"><b>Meta de ganhos do mês</b><b>${pct(s.ger/mg)}</b></div><div class="prog"><i style="width:${Math.min(100,Math.max(0,s.ger/mg*100))}%"></i></div><div class="mut">${brl(s.ger)} de ${brl(mg)} · faltam ${brl(Math.max(0,mg-s.ger))}</div></div>`}
@@ -496,6 +499,7 @@ function diasBar(todas){
 function renderDias(semCarga){
   if(!semCarga&&precisaCarga(month)){const m0=month;$('#mes').innerHTML=months().map(m=>`<option value="${m}" ${m===month?'selected':''}>${mname(m)}</option>`).join('');$('#dias-list').innerHTML='<div class="card mut">Carregando…</div>';garantirMes(m0).then(()=>{if(view==='dias'&&month===m0)renderDias(true)});return}
   $('#mes').innerHTML=months().map(m=>`<option value="${m}" ${m===month?'selected':''}>${mname(m)}</option>`).join('');
+  const est=estadoMes(month);if(est){$('#dias-list').innerHTML=est;return}
   const todas=docsMonth(month),rows=diasFiltra(todas), nm=isG();diasBar(todas);
   $('#dias-list').innerHTML=`<div class="card">${bannerMes()}${rows.length?rows.map(([k,mot,e])=>{const l=(+e.gan||0)-(+e.dep||0),t=(+e.ent||0)+(+e.fal||0);
     return `<div class="it" role="button" tabindex="0" data-k="${k}" data-m="${esc(mot)}"><div><b>${travado(k,mot)?ic('lock','sm')+' ':''}${fd(k)}${travado(k,mot)&&pedAberto(k)?'<span class="mut" style="font-weight:500"> · pedido enviado</span>':''}${nm?' · '+esc(motNome(mot,(e.rotas||[])[0])):''}</b><div class="mut dmeta"><span>${plu(e.ent,'entregue','entregues')}</span>${+e.fal?`<span>${plu(e.fal,'insucesso','insucessos')}</span>`:''}${t?`<span>${pf(e.ent/t*100)}%</span>`:''}${(+e.bon||+e.bex)?`<span>bônus ${brl((+e.bon||0)+(+e.bex||0))}</span>`:''}</div><div class="mut dmeta">${+e.hr?`<span>${fmtH(e.hr)}</span>`:''}${+e.par?`<span>${plu(e.par,'parada','paradas')}</span>`:''}</div>${rotasLinha(e)}</div><div style="text-align:right"><b>${brl(l)}</b>${isG()||!(+e.dep>0)?'':`<div class="mut">bruto ${brl(+e.gan||0)}</div>`}</div></div>`}).join(''):(todas.length?'<div class="mut">Nenhum dia corresponde ao filtro.</div>':'<div class="mut">Nenhum registro neste mês.</div>')}</div>`;
@@ -506,6 +510,7 @@ function relPrev(){
   const box=$('#rprev');if(!box)return;
   const tipo=relTipo==='m'?'m':qzSel,[y,m]=relMonth.split('-').map(Number),last=new Date(y,m,0).getDate();
   const a=tipo==='q2'?16:1,b=tipo==='q1'?15:last,pd=n=>String(n).padStart(2,'0')+'/'+String(m).padStart(2,'0');
+  const est=estadoMes(relMonth);if(est){document.querySelectorAll('[data-r]').forEach(x=>x.disabled=true);box.innerHTML=est;return}
   const R=relData(tipo,relMonth,{t:relEsc,id:relWho}),s=R.s,vazio=!R.dias.length;
   document.querySelectorAll('[data-r]').forEach(x=>x.disabled=vazio);
   const quem=relEsc==='g'?'Geral':(R.sub||'—');

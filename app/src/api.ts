@@ -39,32 +39,73 @@ const MSG: Record<string, string> = {
   empresa_nao_liberada: 'Empresa não liberada para o motorista.', empresa_invalida: 'Empresa inexistente. Atualize os dados.', so_gestor: 'Apenas gestores podem fazer isso.',
   mes_fechado: 'Mês fechado. Peça ao gestor para liberar.', retroativo: 'Lançamento retroativo: peça ao gestor para liberar este dia.',
   motivo_obrigatorio: 'Informe o motivo.',
+  conflito: 'Este dia foi alterado em outro lugar depois que você o abriu.',
   data_ocupada: 'Já existe um registro na nova data. Abra-o para editar.', sem_rotas: 'Inclua ao menos uma rota.',
 };
 export const errMsg = (e: any) => e instanceof ApiErr
   ? e.tipo === 'rede' ? 'Sem conexão com o servidor. Tente de novo.' : e.tipo === 'sessao' ? 'Sua sessão expirou. Entre novamente.' : MSG[e.codigo] || `Não foi possível concluir (${e.codigo}).`
   : String(e?.message || e);
 
-/* fila de envios sem internet, guardada no aparelho e separada por usuário */
-export type Envio = { u: string; method: string; path: string; body?: unknown };
-const OBK = 'pendentes';
-export const fila = async (): Promise<Envio[]> => JSON.parse((await AsyncStorage.getItem(OBK)) || '[]');
+/* fila de envios sem internet, guardada no aparelho e separada por usuário.
+   v = versão do dia em que o envio se baseou; o servidor recusa (409) se o dia mudou depois. */
+export type Envio = { u: string; method: string; path: string; body?: any; v?: string };
+export type Recusado = Envio & { id: string; erro: string; msg: string; servidor: any; vs?: string; mot: string; data: string };
+const OBK = 'pendentes', RBK = 'recusados';
+const ler = async <X,>(k: string): Promise<X[]> => JSON.parse((await AsyncStorage.getItem(k)) || '[]');
+const gravar = (k: string, l: unknown[]) => AsyncStorage.setItem(k, JSON.stringify(l));
+export const fila = () => ler<Envio>(OBK);
+export const recusados = () => ler<Recusado>(RBK);
 let cadeia: Promise<unknown> = Promise.resolve();
 const emOrdem = <T,>(f: () => Promise<T>): Promise<T> => { const p = cadeia.then(f, f); cadeia = p.catch(() => {}); return p; };
 
-export const enfileirar = (x: Envio) => emOrdem(async () => AsyncStorage.setItem(OBK, JSON.stringify([...(await fila()), x])));
+export const alvo = (path: string) => {
+  const x = /^\/dias\/([^/]+)\/(\d{4}-\d\d-\d\d)(?:\?de=(\d{4}-\d\d-\d\d))?$/.exec(path);
+  return x ? { mot: x[1], data: x[2], de: x[3] || '', key: `${x[1]}|${x[2]}`, base: `${x[1]}|${x[3] || x[2]}` } : null;
+};
+const comV = (x: Envio) => (x.v == null ? x.path : `${x.path}${x.path.includes('?') ? '&' : '?'}v=${encodeURIComponent(x.v)}`);
+
+export const enfileirar = (x: Envio) => emOrdem(async () => gravar(OBK, [...(await fila()), x]));
+export const descartar = (id: string) => emOrdem(async () => gravar(RBK, (await recusados()).filter((x) => x.id !== id)));
+export const reenviar = (id: string) => emOrdem(async () => {
+  const x = (await recusados()).find((y) => y.id === id);
+  if (!x) return;
+  // em conflito, "usar o meu" passa a partir da versão que está no servidor
+  await gravar(OBK, [...(await fila()), { u: x.u, method: x.method, path: x.path, body: x.body, v: x.erro === 'conflito' ? x.vs : x.v }]);
+  await gravar(RBK, (await recusados()).filter((y) => y.id !== id));
+});
+
 export const esvaziar = (u: string) => emOrdem(async () => {
-  let enviados = 0; const recusados: string[] = [];
+  let enviados = 0, naoAceitos = 0;
   for (;;) {
-    const l = await fila(), i = l.findIndex((x) => x.u === u);
+    let l = await fila();
+    const i = l.findIndex((x) => x.u === u);
     if (i < 0) break;
-    try { await api(l[i].method, l[i].path, l[i].body); enviados++; }
-    catch (e) {
+    const item = l[i], a = alvo(item.path);
+    try {
+      const r = await api(item.method, comV(item), item.body);
+      enviados++; l.splice(i, 1);
+      // o que ainda está na fila para o mesmo dia passa a partir da versão nova
+      const v: string | undefined = item.method === 'DELETE' ? '0' : r?.v;
+      if (a && v != null) l.forEach((x) => {
+        const b = alvo(x.path);
+        if (!b || x.u !== u) return;
+        if (b.base === a.key) x.v = v; else if (a.de && b.base === `${a.mot}|${a.de}`) x.v = '0';
+      });
+    } catch (e) {
       if (!(e instanceof ApiErr) || e.tipo !== 'http') break;
-      recusados.push(`${l[i].path.split('/').pop()}: ${errMsg(e)}`);
+      // recusado: sai da fila e fica guardado, junto com o que dependia dele
+      const erro = e;
+      const guardado = (x: Envio): Recusado => {
+        const b = alvo(x.path);
+        return { ...x, id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, erro: erro.codigo, msg: errMsg(erro), servidor: erro.dados?.atual || null, vs: erro.dados?.v, mot: b?.mot || '', data: b?.data || '' };
+      };
+      l.splice(i, 1);
+      const fora = [guardado(item)];
+      if (a) l = l.filter((x) => { const b = alvo(x.path); if (x.u !== u || !b || b.base !== a.key) return true; fora.push(guardado(x)); return false; });
+      await gravar(RBK, [...(await recusados()), ...fora]);
+      naoAceitos += fora.length;
     }
-    l.splice(i, 1);
-    await AsyncStorage.setItem(OBK, JSON.stringify(l));
+    await gravar(OBK, l);
   }
-  return { enviados, recusados };
+  return { enviados, naoAceitos };
 });

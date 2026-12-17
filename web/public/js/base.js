@@ -55,7 +55,7 @@ async function api(method,path,body){
   try{r=await fetch('/api'+path,{method,headers:{'x-app':'1','content-type':'application/json'},body:body==null?undefined:JSON.stringify(body),credentials:'same-origin',redirect:'manual',cache:'no-store'})}
   catch(e){throw new ApiErr('rede')}
   if(r.type==='opaqueredirect'||r.status===401)throw new ApiErr('sessao');
-  if(r.status===429)throw new ApiErr('rede'); // limite de envios: o item fica na fila e sai no próximo envio
+  if(r.status===429||r.status>=500)throw new ApiErr('rede'); // limite de envios: o item fica na fila e sai no próximo envio
   const ct=(r.headers&&r.headers.get('content-type'))||'';
   if(!ct.includes('json'))throw new ApiErr(r.ok?'sessao':'rede'); // página de login do Access no lugar do JSON
   let j={};try{j=await r.json()}catch(e){}
@@ -67,7 +67,7 @@ const MSG={email_invalido:'E-mail inválido.',sem_perfil:'Marque pelo menos um p
   ultimo_gestor:'É preciso manter pelo menos um gestor ativo.',tem_registros:'Este usuário já tem registros lançados. Desative-o em vez de excluir.',
   empresa_nao_liberada:'Esta empresa não está liberada para o motorista.',empresa_invalida:'Empresa inexistente. Atualize a página.',so_gestor:'Apenas gestores podem fazer isso.',
   so_proprios_dados:'Você só pode alterar os seus próprios registros.',sem_rotas:'Inclua ao menos uma rota.',backup_invalido:'Backup inválido.',motorista_inexistente:'Motorista não encontrado.',
-  motivo_obrigatorio:'Informe o motivo do pedido.',mes_fechado:'Este mês está fechado. Peça ao gestor para liberar a edição.',retroativo:'Lançamento retroativo: peça ao gestor para liberar este dia.',periodo_invalido:'Período inválido.',mes_invalido:'Mês inválido.',escopo_invalido:'Escolha dia, semana ou mês.',data_invalida:'Data inválida.',data_ocupada:'Já existe um registro na nova data. Abra-o para editar.',
+  motivo_obrigatorio:'Informe o motivo do pedido.',mes_fechado:'Este mês está fechado. Peça ao gestor para liberar a edição.',retroativo:'Lançamento retroativo: peça ao gestor para liberar este dia.',periodo_invalido:'Período inválido.',mes_invalido:'Mês inválido.',escopo_invalido:'Escolha dia, semana ou mês.',data_invalida:'Data inválida.',conflito:'Este dia foi alterado em outro lugar.',data_ocupada:'Já existe um registro na nova data. Abra-o para editar.',
   csrf:'Requisição recusada. Atualize a página.',grande:'Arquivo grande demais.'};
 const errMsg=e=>e.tipo==='rede'?'Sem conexão. A alteração fica pendente e é enviada quando a conexão voltar.':e.tipo==='sessao'?'Sua sessão expirou. Recarregue a página para entrar de novo.':(MSG[e.codigo]||'Não foi possível concluir ('+(e.codigo||'erro')+').');
 let toastT;
@@ -85,30 +85,87 @@ function avisoAcao(t,rotulo,fn,ms=9000){
 /* envios pendentes (sem conexão ou sessão vencida) ficam guardados neste aparelho */
 const OBK='entregas_pendentes';
 const obAll=()=>{try{return JSON.parse(localStorage.getItem(OBK)||'[]')}catch(e){return[]}};
-const obSave=l=>{try{localStorage.setItem(OBK,JSON.stringify(l))}catch(e){}};
+const obSave=l=>{try{if(l.length)localStorage.setItem(OBK,JSON.stringify(l));else localStorage.removeItem(OBK)}catch(e){}};
 const obMeus=()=>obAll().filter(x=>eu&&x.u===eu.id);
+/* versão de cada dia vinda do servidor; um envio feito sobre versão antiga é recusado em vez de apagar o mais novo */
+let VER={};
+const verDe=(mot,k)=>(mot+'|'+k) in VER?VER[mot+'|'+k]:'0';
+const alvo=p=>{const x=/^\/dias\/([^/]+)\/(\d{4}-\d\d-\d\d)(?:\?de=(\d{4}-\d\d-\d\d))?$/.exec(p);return x?{mot:x[1],data:x[2],de:x[3]||'',key:x[1]+'|'+x[2],base:x[1]+'|'+(x[3]||x[2])}:null};
+const comV=x=>x.v==null?x.path:x.path+(x.path.includes('?')?'&':'?')+'v='+encodeURIComponent(x.v);
+/* envios que o servidor não aceitou: ficam guardados até a pessoa decidir o que fazer */
+const RBK='entregas_recusados';
+const recAll=()=>{try{return JSON.parse(localStorage.getItem(RBK)||'[]')}catch(e){return[]}};
+const recSave=l=>{try{localStorage.setItem(RBK,JSON.stringify(l))}catch(e){}};
+const recMeus=()=>recAll().filter(x=>eu&&x.u===eu.id);
+function recusar(item,e){
+  const a=alvo(item.path),d=e.dados||{};
+  recSave([...recAll(),{...item,id:Date.now()+'-'+Math.random().toString(36).slice(2,7),erro:e.codigo,msg:errMsg(e),servidor:d.atual||null,vs:d.v,data:a?a.data:'',mot:a?a.mot:''}]);
+}
+// depois de um envio aceito, o que ainda está na fila para o mesmo dia passa a partir da versão nova
+function aceito(l,item,r){
+  const a=alvo(item.path);if(!a||!r)return;
+  const v=item.method==='DELETE'?'0':r.v;if(v==null)return;
+  VER[a.key]=v;if(a.de)VER[a.mot+'|'+a.de]='0';
+  l.forEach(x=>{const b=alvo(x.path);if(!b||x.u!==item.u)return;if(b.base===a.key)x.v=v;else if(a.de&&b.base===a.mot+'|'+a.de)x.v='0'});
+}
 let flushing=false;
 async function flush(){
   if(flushing||!eu)return 0;flushing=true;let n=0;
   try{
     for(;;){
-      const l=obAll(),i=l.findIndex(x=>x.u===eu.id);if(i<0)break;
-      try{await api(l[i].method,l[i].path,l[i].body);l.splice(i,1);obSave(l);n++}
+      let l=obAll();const i=l.findIndex(x=>x.u===eu.id);if(i<0)break;
+      const item=l[i];
+      try{const r=await api(item.method,comV(item),item.body);l=obAll();l.splice(i,1);aceito(l,item,r);obSave(l);n++}
       catch(e){
         if(e.tipo==='rede'||e.tipo==='sessao')break;
-        l.splice(i,1);obSave(l);aviso('Um envio pendente foi recusado: '+errMsg(e));
+        // recusado: sai da fila e vai para os não aceitos, junto com o que dependia dele
+        const a=alvo(item.path);l=obAll();l.splice(i,1);recusar(item,e);
+        if(a)l=l.filter(x=>{const b=alvo(x.path);if(x.u!==item.u||!b||b.base!==a.key)return true;recusar(x,e);return false});
+        obSave(l);aviso('Um envio não foi aceito e ficou guardado: '+errMsg(e));
       }
     }
   }finally{flushing=false;setSt()}
   return n;
 }
 window.addEventListener('online',async()=>{if(await flush())carregar(true)});
-async function enviar(method,path,body){
-  if(obMeus().length){const l=obAll();l.push({u:eu.id,method,path,body});obSave(l);await flush();return}
-  try{return await api(method,path,body)}
+async function enviar(method,path,body,v){
+  const a=alvo(path),item={u:eu.id,method,path,body,v:v!==undefined?v:a?verDe(a.mot,a.de||a.data):undefined};
+  const guardar=()=>{const l=obAll();l.push(item);obSave(l)};
+  if(obMeus().length){guardar();await flush();return}
+  try{const r=await api(method,comV(item),body),l=obAll();aceito(l,item,r);obSave(l);return r}
   catch(e){
-    if(e.tipo==='rede'||e.tipo==='sessao'){const l=obAll();l.push({u:eu.id,method,path,body});obSave(l);setSt();if(e.tipo==='sessao')showGate('sessao');else aviso(errMsg(e));return}
-    aviso(errMsg(e));await carregar(true);
+    if(e.tipo==='rede'||e.tipo==='sessao'){guardar();setSt();if(e.tipo==='sessao')showGate('sessao');else aviso(errMsg(e));return}
+    recusar(item,e);setSt();aviso(errMsg(e)+' O lançamento ficou guardado em “não aceitos”.');await carregar(true);
   }
 }
+/* ---- tela dos envios não aceitos ---- */
+const recResumo=(m,d)=>m==='DELETE'?'excluir o dia':d?`${num(d.ent,0)} entregues · ${plu(+d.fal||0,'insucesso','insucessos')} · ${brl(+d.gan||0)}`:'sem registro';
+function pintaRec(){
+  const b=$('#rec');if(!b)return;const n=recMeus().length;
+  b.hidden=!n;b.textContent=n?plu(n,'envio não aceito','envios não aceitos')+' · toque para resolver':'';
+  if($('#dlg-rec').open)listaRec();
+}
+function listaRec(){
+  const L=recMeus(),box=$('#rec-l');
+  if(!L.length){$('#dlg-rec').close();return}
+  box.innerHTML=L.map(x=>{const c=x.erro==='conflito',lib=(x.erro==='mes_fechado'||x.erro==='retroativo')&&!isG();
+    return `<div class="card" data-rec="${esc(x.id)}"><b>${x.data?fd(x.data):'Envio'}${isG()&&x.mot?' · '+esc(motNome(x.mot)):''}</b>
+      <div class="mut" style="margin:4px 0">${esc(c?'Este dia foi alterado em outro lugar depois que você o abriu.':x.msg)}</div>
+      <div>Seu: ${recResumo(x.method,x.body)}</div>${c?`<div>No servidor: ${recResumo('PUT',x.servidor)}</div>`:''}
+      <div class="row" style="margin-top:8px">${lib?'<button type="button" data-ra="lib">Pedir liberação</button>':''}<button type="button" class="p" data-ra="env">${c?'Usar o meu':'Tentar de novo'}</button><button type="button" data-ra="del">${c?'Manter o do servidor':'Descartar'}</button></div></div>`}).join('');
+}
+document.addEventListener('click',async ev=>{
+  if(ev.target.closest('#rec')){listaRec();$('#dlg-rec').showModal();return}
+  if(ev.target.closest('#rec-x')){$('#dlg-rec').close();return}
+  const bt=ev.target.closest('[data-ra]');if(!bt)return;
+  const id=bt.closest('[data-rec]').dataset.rec,x=recAll().find(y=>y.id===id);if(!x)return;
+  const tirar=()=>{recSave(recAll().filter(y=>y.id!==id));pintaRec()};
+  if(bt.dataset.ra==='lib'){$('#dlg-rec').close();pedirLib(x.data);return}
+  if(bt.dataset.ra==='del'){
+    if(x.erro!=='conflito'&&!bt.dataset.ok){bt.dataset.ok='1';bt.textContent='Confirmar descarte';return}
+    tirar();return;
+  }
+  const l=obAll();l.push({u:x.u,method:x.method,path:x.path,body:x.body,v:x.erro==='conflito'?x.vs:x.v});obSave(l);tirar();
+  await flush();await carregar(true);
+});
 

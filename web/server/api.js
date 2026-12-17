@@ -2,7 +2,7 @@
 // Autenticação: Cloudflare Access (JWT). Autorização: tabela `usuarios`, gerida pelo gestor no app.
 import CALC from '../public/lib/calc.js'; // o mesmo cálculo do app: o servidor refaz a conta ao salvar
 import { TABELAS, MIGRAR } from './esquema.js';
-import { lerConfig, cmdsConfig, empsDe, mapaEmps, cmdsEmps, cmdsDias, cmdApagarDia, lerDias, lerDia, estavel, blocos } from './repo.js';
+import { lerConfig, cmdsConfig, empsDe, mapaEmps, cmdsEmps, cmdsDias, cmdApagarDia, lerDias, lerDia, estavel, blocos, versaoDe, novaVersao } from './repo.js';
 
 const J = (obj, status = 200) =>
   new Response(JSON.stringify(obj), {
@@ -162,12 +162,17 @@ export function cleanDia(v, u, ctx) {
   const mot = u.id, mn = String(u.nome || u.email || '').slice(0, 40);
   const E = ctx.E && ctx.E.length ? ctx.E : [{ id: 'padrao', nome: 'Padrão', un: 0, fx: 0, regras: [] }];
   const ant = ctx.antigo && Array.isArray(ctx.antigo.rotas) ? ctx.antigo.rotas : [];
-  const rotas = (Array.isArray(v.rotas) ? v.rotas : []).slice(0, 30).map((r, i) => {
+  // casa cada rota com a salva pela empresa e horários (não pela posição: remover uma não passa os valores à seguinte)
+  const usadas = new Set(), lista = (Array.isArray(v.rotas) ? v.rotas : []).slice(0, 30);
+  const igual = (a, r) => String(a.ini || '') === tm(r.ini) && String(a.fim || '') === tm(r.fim) && String(a.nome || '') === String(r.nome || '').slice(0, 40);
+  const par = lista.map((r) => { const x = ant.find((a) => !usadas.has(a) && idc(a.emp) === idc(r && r.emp) && igual(a, r || {})); if (x) usadas.add(x); return x || null; });
+  par.forEach((x, i) => { if (x) return; const y = ant.find((a) => !usadas.has(a) && idc(a.emp) === idc(lista[i] && lista[i].emp)); if (y) { usadas.add(y); par[i] = y; } });
+  const rotas = lista.map((r, i) => {
     r = r || {};
     const emp = idc(r.emp), em = E.find((x) => x.id === emp);
     let un = nn(r.un), fx = nn(r.fx), bex = ctx.restringe ? nn(r.bex) : Math.min(1e6, Math.max(-1e6, n(r.bex)));
     if (ctx.restringe) {
-      const a = ant[i] && idc(ant[i].emp) === emp ? ant[i] : null;
+      const a = par[i];
       un = a ? nn(a.un) : em ? nn(em.un) : 0;
       fx = a ? nn(a.fx) : em ? nn(em.fx) : 0;
       bex = a ? n(a.bex) : 0;
@@ -369,7 +374,7 @@ export async function handle(request, env) {
         pedidos: ped.map((x) => ({ id: x.id, mot: x.mot_id, data: x.data, motivo: x.motivo, criado: x.criado, status: x.status || 'aberto' })),
         eu: uOut(eu, (await mapaEmps(env))[eu.id]), config, usuarios, desde: cut, meses: meses.map((x) => x.m),
         fechamento: { fechados, liberacoes: libs.map((l) => ({ id: l.id, mot: l.mot_id, escopo: l.escopo, ini: l.ini, fim: l.fim, expira: l.expira })) },
-        dias: dias.map((d) => ({ mot: d.mot, data: d.data, dia: d.dia })),
+        dias: dias.map((d) => ({ mot: d.mot, data: d.data, dia: d.dia, v: d.atualizado })),
       });
     }
 
@@ -378,7 +383,7 @@ export async function handle(request, env) {
       const de = url.searchParams.get('de') || '', ate = url.searchParams.get('ate') || '';
       if (!dataReal(de) || !dataReal(ate) || ate < de) return erro(400, 'periodo_invalido');
       if ((dUTC(ate) - dUTC(de)) / 864e5 > 400) return erro(400, 'periodo_grande');
-      return J({ dias: (await lerDias(env, { de, ate, mot: souG ? '' : eu.id })).map((d) => ({ mot: d.mot, data: d.data, dia: d.dia })) });
+      return J({ dias: (await lerDias(env, { de, ate, mot: souG ? '' : eu.id })).map((d) => ({ mot: d.mot, data: d.data, dia: d.dia, v: d.atualizado })) });
     }
 
     // PUT /api/config  (gestor)
@@ -476,19 +481,31 @@ export async function handle(request, env) {
       let antigo = await lerDia(env, mid, data);
       const origem = de ? await lerDia(env, mid, de) : null;
       if (origem && antigo) return erro(409, 'data_ocupada', { data });
+      // ?v=: versão do dia em que o aparelho se baseou ('0' = não existia). Sem ?v (app antigo) segue como antes.
+      const base = url.searchParams.get('v');
+      const atual = base === null ? null : await versaoDe(env, mid, de || data);
+      const mudou = base !== null && base !== atual;
+      const conflito = () => erro(409, 'conflito', { data: de || data, atual: origem || antigo, v: atual });
       if (origem) antigo = origem;
       if (m === 'DELETE') {
+        if (mudou && antigo) return conflito();
         if (antigo) {
           await env.DB.batch([
             ...cmdApagarDia(env, mid, data),
             audCmd(env, eu, { acao: 'dia', alvo: mid, data, resumo: resumoDia(antigo, null), antes: semDesp(antigo) }),
           ]);
         }
-        return J({ ok: true });
+        return J({ ok: true, v: '0' });
       }
       const cfg = await cfgGeral(env);
       const dia = cleanDia(await corpo(request), dono, { data, E: cfg.empresas, antigo, restringe: !souG });
       if (!dia.rotas.length) return erro(400, 'sem_rotas');
+      if (mudou) {
+        // reenvio do que já foi gravado (a resposta se perdeu no caminho): não é conflito
+        const gravado = de ? await lerDia(env, mid, data) : antigo;
+        if (!(gravado && (!de || !origem) && estavel(semDesp(gravado)) === estavel(dia))) return conflito();
+        return J({ ok: true, dia, v: await versaoDe(env, mid, data) });
+      }
       // empresa precisa estar liberada ao motorista (ou já constar no registro salvo)
       const permitidas = await empsDe(env, mid), existentes = cfg.empresas.map((e) => e.id);
       const jaTinha = antigo ? (antigo.rotas || []).map((r) => r.emp) : [];
@@ -496,13 +513,14 @@ export async function handle(request, env) {
         if (!existentes.includes(r.emp) && !jaTinha.includes(r.emp)) return erro(400, 'empresa_invalida', { emp: r.emp });
         if (!permitidas.includes(r.emp) && !jaTinha.includes(r.emp)) return erro(403, 'empresa_nao_liberada', { emp: r.emp });
       }
-      const cmds = [...(origem ? cmdApagarDia(env, mid, de) : []), ...cmdsDias(env, [{ id: mid, data, dia }])];
+      const versao = novaVersao();
+      const cmds = [...(origem ? cmdApagarDia(env, mid, de) : []), ...cmdsDias(env, [{ id: mid, data, dia }], versao)];
       if (origem || estavel(semDesp(antigo)) !== estavel(dia)) {
         const resumo = origem ? `Mudou o dia de ${dbr(de)} para ${dbr(data)}. ${resumoDia(antigo, dia)}` : resumoDia(antigo, dia);
         cmds.push(audCmd(env, eu, { acao: 'dia', alvo: mid, data, resumo, antes: semDesp(antigo), depois: dia }));
       }
       await env.DB.batch(cmds);
-      return J({ ok: true, dia });
+      return J({ ok: true, dia, v: versao });
     }
 
     // ---- fechamento de mês e liberações (gestor) ----

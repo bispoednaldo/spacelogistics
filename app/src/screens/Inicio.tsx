@@ -2,13 +2,16 @@ import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import CALC from '../calc';
-import { useApp } from '../store';
+import { confirmar, useApp } from '../store';
 import { useNav } from '../nav';
 import { Barra, Botao, Card, Chips, Kpi, Linha, SeletorMes, T } from '../ui';
 import { C } from '../theme';
 import { brl, dbr, num, pct, semana, somaMes, ultimoDia } from '../format';
 import { daEmpresa, porEmpresa, porMotorista, somar } from '../stats';
 import type { Registro } from '../types';
+
+const resumo = (metodo: string, d: any) => metodo === 'DELETE' ? 'excluir o dia'
+  : d ? `${num(d.ent)} entregues · ${num(+d.fal || 0)} insucessos · ${brl(+d.gan || 0)}` : 'sem registro';
 
 export default function Inicio() {
   const app = useApp(), nav = useNav(), hoje = app.hoje();
@@ -62,6 +65,17 @@ export default function Inicio() {
   return (
     <>
       <SeletorMes mes={mes} max={hoje.slice(0, 7)} onChange={setMes} />
+      {app.recus.map((x) => (
+        <Card key={x.id} style={{ borderColor: C.warn, backgroundColor: C.warnBg }}>
+          <T v="h2">Envio não aceito{x.data ? ` · ${dbr(x.data)}` : ''}{app.gestor && x.mot ? ` · ${app.nome(x.mot)}` : ''}</T>
+          <T>{x.msg}</T>
+          <T v="mut">Seu: {resumo(x.method, x.body)}</T>
+          {x.erro === 'conflito' ? <T v="mut">No servidor: {resumo('PUT', x.servidor)}</T> : null}
+          <Botao titulo={x.erro === 'conflito' ? 'Usar o meu' : 'Tentar de novo'} onPress={() => app.resolver(x.id, true)} />
+          <Botao tipo="sec" titulo={x.erro === 'conflito' ? 'Manter o do servidor' : 'Descartar'}
+            onPress={() => confirmar('Descartar o seu envio?', 'O que você digitou será apagado deste aparelho.', () => app.resolver(x.id, false))} />
+        </Card>
+      ))}
       {E.length > 1 ? <Chips opcoes={[['', 'Geral'], ...E.slice(0, 5).map((e) => [e.id, e.nome] as [string, string])]} valor={emp} onChange={setEmp} /> : null}
       <Card escuro>
         <T v="mut" cor={C.onDark}>{G || emp ? 'Ganho bruto no mês' : 'Líquido no mês'}</T>

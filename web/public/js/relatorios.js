@@ -263,8 +263,8 @@ async function importar(txt){
     bmsg((r.dias||0)+((r.dias||0)===1?' dia importado.':' dias importados.')+(r.empresas?' '+r.empresas+(r.empresas===1?' empresa importada.':' empresas importadas.'):'')+(r.ignorados?' '+r.ignorados+(r.ignorados===1?' ignorado.':' ignorados.'):'')+nota);
   }catch(e){bmsg(errMsg(e))}
 }
-$('#bk_imp').onclick=()=>{const t=$('#bk_txt').value.trim();if(t)importar(t);else bmsg('Cole o backup na caixa acima, ou escolha o arquivo.')};
-$('#bk_file').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>importar(String(r.result));r.readAsText(f);e.target.value=''};
+$('#bk_imp').onclick=()=>{const t=$('#bk_txt').value.trim();if(t){if(confirm('Importar o backup? Dias com a mesma data e motorista serão substituídos.'))importar(t)}else bmsg('Cole o backup na caixa acima, ou escolha o arquivo.')};
+$('#bk_file').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{if(confirm('Importar o backup? Dias com a mesma data e motorista serão substituídos.'))importar(String(r.result))};r.readAsText(f);e.target.value=''};
 
 const TEMAK='entregas_tema';
 const temaAtual=()=>{try{const t=localStorage.getItem(TEMAK);return t==='claro'||t==='escuro'?t:'auto'}catch(e){return 'auto'}};

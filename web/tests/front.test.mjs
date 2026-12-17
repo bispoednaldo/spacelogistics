@@ -21,6 +21,7 @@ const errs = [];
 
 async function abrir(email, { modo = 'ok', storage } = {}) {
   const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'https://app.exemplo.com/', pretendToBeVisual: true, beforeParse(w) {
+    w.confirm = () => true; // as confirmações são aceitas no teste
     w.addEventListener('error', (e) => errs.push(email + ': ' + e.message));
     w.HTMLDialogElement.prototype.showModal = function () { this.open = true };
     w.HTMLDialogElement.prototype.close = function () { this.open = false };

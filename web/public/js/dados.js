@@ -5,7 +5,10 @@ function aplicarBoot(b){
   lerDesp();bkpAuto();
   meta={empresas:(b.config.empresas||[]).filter(e=>!modoP||!(eu.emps||[]).length||eu.emps.includes(e.id)),
     motoristas:USERS.filter(u=>u.motorista&&(!modoP||u.id===eu.id)).map(u=>({id:u.id,nome:u.nome,veic:u.veic,placa:u.placa,emps:u.emps||[]}))};
-  docs={};(b.dias||[]).forEach(d=>{if(modoP&&d.mot!==eu.id)return;(docs[d.data]||(docs[d.data]={}))[d.mot]=comDesp(d.data,d.mot,d.dia)});
+  docs={};VER={};(b.dias||[]).forEach(d=>{if(modoP&&d.mot!==eu.id)return;VER[d.mot+'|'+d.data]=d.v;(docs[d.data]||(docs[d.data]={}))[d.mot]=comDesp(d.data,d.mot,d.dia)});
+  // o que ainda está na fila continua aparecendo, mesmo reabrindo sem internet
+  obMeus().forEach(x=>{const a=alvo(x.path);if(!a)return;const tira=k=>{if(docs[k]){delete docs[k][a.mot];if(!Object.keys(docs[k]).length)delete docs[k]}};
+    if(a.de)tira(a.de);if(x.method==='DELETE')tira(a.data);else(docs[a.data]||(docs[a.data]={}))[a.mot]=comDesp(a.data,a.mot,x.body)});
   rebuild();
 }
 function mesclar(L){
@@ -40,6 +43,7 @@ function setSt(off){
   const p=(eu.gestor&&eu.motorista)?(modoP?'motorista':'gestor'):[eu.gestor?'gestor':'',eu.motorista?'motorista':''].filter(Boolean).join(' + ');
   const n=obMeus().length;
   const h=new Date().getHours();$('#hi').textContent=isG()?'Gestor':(h<12?'Bom dia':h<18?'Boa tarde':'Boa noite')+',';$('#nm').textContent=eu.nome||eu.email;{const sn=$('#snm');if(sn)sn.textContent=eu.nome||eu.email}
+  pintaRec();
   const st=$('#st');st.textContent=p+(off?' · offline':'')+(n?' · '+n+' aguardando envio'+(off?'':' (toque para enviar)'):'');st.className=(off||n)?'':'vh';
   if(n&&!off){st.setAttribute('role','button');st.tabIndex=0}else{st.removeAttribute('role');st.removeAttribute('tabindex')}
 }
@@ -62,7 +66,7 @@ const hideGate=()=>{$('#gate').hidden=true};
 function sair(){try{localStorage.removeItem(BOOTK)}catch(e){}location.href='/cdn-cgi/access/logout'}
 async function init(){setSt();await carregar();if(eu)urlRestaura()}
 // o servidor refaz as contas; a versão dele (retornada) é a que vale
-async function putDia(k,mot,v,de){
+async function putDia(k,mot,v,de,ver){
   if(de&&docs[de]){delete docs[de][mot];if(!Object.keys(docs[de]).length)delete docs[de]}
   if(de&&!isG()&&mot===eu.id)delete DESPL[de];
   if(!isG()&&mot===eu.id){ // despesas: só neste aparelho
@@ -72,14 +76,14 @@ async function putDia(k,mot,v,de){
   }
   (docs[k]||(docs[k]={}))[mot]=v;rebuild();render();
   const env={...v,desp:[],dep:0}; // o servidor nunca recebe despesas
-  const r=await enviar('PUT','/dias/'+mot+'/'+k+(de?'?de='+de:''),env);
+  const r=await enviar('PUT','/dias/'+mot+'/'+k+(de?'?de='+de:''),env,ver);
   if(r&&r.dia&&docs[k]){docs[k][mot]=comDesp(k,mot,r.dia);rebuild();render()}
 }
 async function delDia(k,mot){
   if(!isG()&&mot===eu.id&&DESPL[k]){delete DESPL[k];gravDesp()}
   if(docs[k]){delete docs[k][mot];if(!Object.keys(docs[k]).length)delete docs[k]}rebuild();render();await enviar('DELETE','/dias/'+mot+'/'+k)
 }
-const saveEntry=(k,v,de)=>putDia(k,formMot,v,de);
+const saveEntry=(k,v,de,ver)=>putDia(k,formMot,v,de,ver);
 const delEntry=k=>delDia(k,formMot);
 
 /* ---------- cálculo ---------- */
@@ -87,10 +91,13 @@ function calc(list){
   const s={dias:list.length,rotas:list.reduce((a,e)=>a+nRotas(e),0),ger:0,ent:0,fal:0,par:0,km:0,hr:0,dep:0};
   list.forEach(e=>{s.ger+=+e.gan||0;s.ent+=+e.ent||0;s.fal+=+e.fal||0;s.par+=+e.par||0;s.km+=+e.km||0;s.hr+=+e.hr||0;s.dep+=+e.dep||0});
   s.liq=s.ger-s.dep; s.tot=s.ent+s.fal;
+  // dia sem paradas (ou sem horas) não entra na conta por parada (ou por hora), para não inflar o resultado
+  const soma=(f,campo)=>list.reduce((a,e)=>a+(+e[f]>0?campo(e):0),0),liqDe=e=>(+e.gan||0)-(+e.dep||0);
+  s.gerPar=soma('par',e=>+e.gan||0);s.hrPar=soma('par',e=>+e.hr||0);s.parHr=list.reduce((a,e)=>a+(+e.hr>0?+e.par||0:0),0);
   s.suc=s.tot?s.ent/s.tot:NaN;
   s.ppp=s.ent?s.ger/s.ent:NaN; s.lpp=s.ent?s.liq/s.ent:NaN;
-  s.rh=s.hr?s.liq/s.hr:NaN; s.rpar=s.par?s.liq/s.par:NaN;
-  s.pph=s.hr?s.ent/s.hr:NaN; s.pd=s.dias?s.ent/s.dias:NaN;
+  s.rh=s.hr?soma('hr',liqDe)/s.hr:NaN; s.rpar=s.par?soma('par',liqDe)/s.par:NaN;
+  s.pph=s.hr?soma('hr',e=>+e.ent||0)/s.hr:NaN; s.pd=s.dias?s.ent/s.dias:NaN;
   return s;
 }
 const inMonth=m=>Object.entries(entries).filter(([k])=>k.startsWith(m)).sort((a,b)=>a[0]<b[0]?1:-1);
@@ -115,7 +122,7 @@ async function garantirMes(m){
   const ult=new Date(+m.slice(0,4),+m.slice(5),0).getDate();
   try{
     const r=await api('GET',`/dias?de=${m}-01&ate=${m}-${String(ult).padStart(2,'0')}`);
-    r.dias.forEach(d=>{if(modoP&&d.mot!==eu.id)return;(docs[d.data]||(docs[d.data]={}))[d.mot]=comDesp(d.data,d.mot,d.dia)});rebuild();mesCarregando.delete(m);return true;
+    r.dias.forEach(d=>{if(modoP&&d.mot!==eu.id)return;VER[d.mot+'|'+d.data]=d.v;(docs[d.data]||(docs[d.data]={}))[d.mot]=comDesp(d.data,d.mot,d.dia)});rebuild();mesCarregando.delete(m);return true;
   }catch(e){carregados.delete(m);mesCarregando.delete(m);mesErro[m]=e.tipo==='rede'?'Sem conexão. Verifique a internet e tente de novo.':errMsg(e);if(['res','mot','emp'].includes(view))render();return false}
 }
 // mês fechado: o motorista só edita o que o gestor liberou (o servidor também confere)

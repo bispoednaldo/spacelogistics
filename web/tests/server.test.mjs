@@ -69,6 +69,16 @@ await T('motorista não grava para outro nem em empresa não liberada', async ()
   assert.equal((await call('joao@x.com', 'DELETE', `/api/dias/${idMaria}/2026-12-01`)).j.erro, 'so_proprios_dados');
 });
 await T('gestor grava dia da Maria', async () => { assert.equal((await call('chefe@x.com', 'PUT', `/api/dias/${idMaria}/2026-12-01`, dia('eb', 60))).s, 200); });
+await T('conflito de versão: 409 sem sobrescrever; reenvio igual e cliente antigo passam', async () => {
+  const p = `/api/dias/${idMaria}/2026-12-08`, c = (ent) => ({ rotas: [{ emp: 'eb', ent, fal: 0 }] });
+  let r = await call('chefe@x.com', 'PUT', p + '?v=0', c(10)); assert.equal(r.s, 200, JSON.stringify(r.j)); const v1 = r.j.v; assert.ok(v1 && v1 !== '0');
+  r = await call('chefe@x.com', 'PUT', p + '?v=' + encodeURIComponent(v1), c(20)); assert.equal(r.s, 200); const v2 = r.j.v; assert.notEqual(v2, v1);
+  r = await call('chefe@x.com', 'PUT', p + '?v=' + encodeURIComponent(v1), c(99)); assert.equal(r.s, 409); assert.equal(r.j.erro, 'conflito'); assert.equal(r.j.atual.ent, 20);
+  assert.equal((await call('chefe@x.com', 'PUT', p + '?v=' + encodeURIComponent(v1), c(20))).s, 200, 'mesmo conteúdo já gravado');
+  assert.equal((await call('chefe@x.com', 'DELETE', p + '?v=' + encodeURIComponent(v1))).s, 409);
+  assert.equal((await call('chefe@x.com', 'PUT', p, c(30))).s, 200, 'sem v (app antigo)');
+  assert.equal((await call('chefe@x.com', 'DELETE', p)).s, 200);
+});
 await T('boot do motorista: só os dele, sem metas, sem e-mails alheios', async () => {
   const r = (await call('joao@x.com', 'GET', '/api/boot')).j;
   assert.equal(r.dias.length, 1); assert.equal(r.dias[0].mot, idJoao);
@@ -93,6 +103,14 @@ await T('gestor pode ajustar preço/bônus manual; motorista depois mantém o pr
   assert.equal(r.j.dia.rotas[0].un, 5); assert.equal(r.j.dia.rotas[0].bex, 20); assert.equal(r.j.dia.gan, 70);
   r = await call('carlos@x.com', 'PUT', `/api/dias/${idCar}/2026-12-04`, { rotas: [{ emp: 'ea', un: 1, bex: 999, ent: 12, fal: 1 }] });
   assert.equal(r.j.dia.rotas[0].un, 5); assert.equal(r.j.dia.rotas[0].bex, 20); assert.equal(r.j.dia.gan, 80);
+});
+await T('remover uma rota não passa preço nem bônus para a seguinte', async () => {
+  const p = `/api/dias/${idCar}/2026-12-22`;
+  const g = { rotas: [{ emp: 'ea', un: 7, bex: 30, ent: 10, fal: 0, ini: '08:00', fim: '10:00' }, { emp: 'ea', un: 3, bex: 0, ent: 10, fal: 0, ini: '11:00', fim: '12:00' }] };
+  assert.equal((await call('chefe@x.com', 'PUT', p, g)).s, 200);
+  const r = await call('carlos@x.com', 'PUT', p, { rotas: [g.rotas[1]] }); assert.equal(r.s, 200);
+  assert.equal(r.j.dia.rotas[0].un, 3); assert.equal(r.j.dia.rotas[0].bex, 0);
+  assert.equal((await call('chefe@x.com', 'DELETE', p)).s, 200);
 });
 await T('boot traz só os últimos 90 dias; meses antigos vêm por /api/dias', async () => {
   assert.equal((await call('chefe@x.com', 'PUT', `/api/dias/${idCar}/2025-01-10`, { rotas: [{ emp: 'ea', ent: 20, fal: 0 }] })).s, 200);

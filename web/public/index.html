@@ -84,6 +84,7 @@
     <button id="cbtn" data-v="conta" aria-label="Conta"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-user"/></svg></button>
   </div>
 
+  <button type="button" id="rec" class="recb" hidden></button>
   <section id="v-res" aria-live="off"></section>
 
   <section id="v-dias" hidden>
@@ -270,6 +271,10 @@
   <div class="row sp foot"><button type="button" id="at-cancel" class="g">Cancelar</button><button type="button" class="p pl" id="at-ok">Salvar</button></div>
 </dialog>
 
+<dialog id="dlg-rec" aria-labelledby="rec-t">
+  <div class="sh" aria-hidden="true"></div><div class="row sp"><b id="rec-t" class="dtt">Envios não aceitos</b><button type="button" class="xb" id="rec-x" aria-label="Fechar"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-x"/></svg></button></div>
+  <div id="rec-l"></div>
+</dialog>
 <dialog id="dlg-pl" aria-labelledby="pl-t">
   <div class="sh" aria-hidden="true"></div><div class="row sp"><b id="pl-t" class="dtt">Pedir liberação</b><button type="button" class="xb" id="pl-x" aria-label="Fechar"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-x"/></svg></button></div>
   <div class="mut" id="pl-txt" style="margin:4px 0 8px"></div>
