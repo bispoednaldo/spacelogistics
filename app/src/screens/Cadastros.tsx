@@ -71,7 +71,7 @@ export function EditarEmpresa({ id }: { id?: string }) {
       <Botao titulo="Salvar empresa" onPress={salvar} />
       {e ? <Botao tipo="sec" titulo="Recalcular bônus dos dias já lançados" onPress={() => confirmar('Recalcular bônus',
         'Aplica as regras salvas a todos os dias já lançados, inclusive de meses fechados.', async () => {
-          try { const r = await api('POST', '/recalcular'); await app.carregar(); avisar(r.alterados ? `Bônus recalculado em ${r.alterados} dia(s).` : 'Nenhum dia precisou de ajuste.'); }
+          try { const r = await api('POST', '/recalcular'); await app.carregar(); avisar(r.alterados ? `Bônus recalculado em ${r.alterados} dia(s).` : 'Nenhum dia precisou de ajuste.', r.preservados ? `${r.preservados} dia(s) de mês fechado não mudaram.` : ''); }
           catch (x) { avisar('Não foi possível recalcular', errMsg(x)); }
         })} /> : null}
       {e ? <T v="mut">Mudar uma regra não altera os dias passados. Salve e use o botão acima para aplicá-la a eles.</T> : null}

@@ -10,7 +10,7 @@ import { brl, dataBR, dbr, deBR, horaValida, mascaraData, mascaraHora, num, pars
 import { api, errMsg } from '../api';
 
 const CATS = ['Combustível', 'Alimentação', 'Manutenção', 'Pedágio / Estacionamento', 'Lavagem', 'Multa', 'Outros'];
-type R = { nome: string; emp: string; ent: string; fal: string; par: string; km: string; ini: string; fim: string; un: string; fx: string; bex: string };
+type R = { i0?: number; nome: string; emp: string; ent: string; fal: string; par: string; km: string; ini: string; fim: string; un: string; fx: string; bex: string };
 const hora = (t: string) => (t.length === 4 ? '0' + t : t);
 const txt = (v?: number) => (v ? String(v).replace('.', ',') : '');
 
@@ -23,7 +23,8 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
   const emps = app.empresas.filter((e) => !dono?.emps.length || dono.emps.includes(e.id));
   const nova = (): R => ({ nome: '', emp: emps[0]?.id || '', ent: '', fal: '', par: '', km: '', ini: '', fim: '', un: txt(emps[0]?.un), fx: txt(emps[0]?.fx), bex: '' });
   const [quando, setQuando] = useState(dataBR(data || app.hoje()));
-  const [rotas, setRotas] = useState<R[]>(() => antigo ? antigo.rotas.map((r) => ({
+  const [rotas, setRotas] = useState<R[]>(() => antigo ? antigo.rotas.map((r, i0) => ({
+    i0,
     nome: r.nome, emp: r.emp, ent: String(r.ent), fal: String(r.fal), par: txt(r.par), km: txt(r.km), ini: r.ini, fim: r.fim, un: txt(r.un), fx: txt(r.fx), bex: txt(r.bex),
   })) : [nova()]);
   const [desp, setDesp] = useState(() => (antigo?.desp || []).map((d) => ({ cat: d.cat, val: txt(d.val) })));
@@ -50,7 +51,7 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
   const montar = () => {
     const E = app.empresas;
     const d = CALC.montarDia(k || app.hoje(), rotas.map((r) => ({
-      nome: r.nome, emp: r.emp, mot: quem, ent: parseBR(r.ent), fal: parseBR(r.fal), par: parseBR(r.par), km: parseBR(r.km), ini: hora(r.ini), fim: hora(r.fim), un: parseBR(r.un), fx: parseBR(r.fx), bex: parseBR(r.bex),
+      i0: r.i0, nome: r.nome, emp: r.emp, mot: quem, ent: parseBR(r.ent), fal: parseBR(r.fal), par: parseBR(r.par), km: parseBR(r.km), ini: hora(r.ini), fim: hora(r.fim), un: parseBR(r.un), fx: parseBR(r.fx), bex: parseBR(r.bex),
     })), desp.map((x) => ({ cat: x.cat, val: parseBR(x.val) })), '', antigo || null,
     { E, mdef: quem, empNome: (id: string) => E.find((e) => e.id === id)?.nome || 'Empresa', motNome: () => dono?.nome || '' });
     delete d.base;

@@ -243,7 +243,7 @@ function openForm(k,mot){
   $('#dwrap').hidden=isG();
   ddraft=(e&&!isG())?despDe(e).map(d=>({...d,mot:formMot})):[];drawDesp();
   rotasDraft=[];
-  rotasDraft=e?rotasDe(e).map(r=>({nome:r.nome||'',emp:r.emp||E[0].id,en:r.en||'',mot:formMot,mn:motNome(formMot),un:r.un==null?'':r.un,fx:r.fx||0,ent:r.ent==null?'':r.ent,fal:r.fal==null?0:r.fal,par:r.par==null?'':r.par,km:r.km||'',bex:r.bex||0,ini:r.ini||'',fim:r.fim||'',hr:r.hr})):[novaRota()];
+  rotasDraft=e?rotasDe(e).map((r,i0)=>({i0,nome:r.nome||'',emp:r.emp||E[0].id,en:r.en||'',mot:formMot,mn:motNome(formMot),un:r.un==null?'':r.un,fx:r.fx||0,ent:r.ent==null?'':r.ent,fal:r.fal==null?0:r.fal,par:r.par==null?'':r.par,km:r.km||'',bex:r.bex||0,ini:r.ini||'',fim:r.fim||'',hr:r.hr})):[novaRota()];
   drawRotas();$('#dbody').hidden=true;$('#dtog').setAttribute('aria-expanded','false');
   $('#del').style.display=k?'':'none';
   $('#frm').dataset.k=k||'';

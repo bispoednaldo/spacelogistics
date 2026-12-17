@@ -55,7 +55,8 @@ async function api(method,path,body){
   try{r=await fetch('/api'+path,{method,headers:{'x-app':'1','content-type':'application/json'},body:body==null?undefined:JSON.stringify(body),credentials:'same-origin',redirect:'manual',cache:'no-store'})}
   catch(e){throw new ApiErr('rede')}
   if(r.type==='opaqueredirect'||r.status===401)throw new ApiErr('sessao');
-  if(r.status===429||r.status>=500)throw new ApiErr('rede'); // limite de envios: o item fica na fila e sai no próximo envio
+  // limite de envios ou falha do servidor: o item fica na fila e sai no próximo envio
+  if(r.status===429||r.status>=500){let c='';try{c=(await r.json()).erro}catch(e){}throw new ApiErr('rede',c)}
   const ct=(r.headers&&r.headers.get('content-type'))||'';
   if(!ct.includes('json'))throw new ApiErr(r.ok?'sessao':'rede'); // página de login do Access no lugar do JSON
   let j={};try{j=await r.json()}catch(e){}
@@ -67,6 +68,7 @@ const MSG={email_invalido:'E-mail inválido.',sem_perfil:'Marque pelo menos um p
   ultimo_gestor:'É preciso manter pelo menos um gestor ativo.',tem_registros:'Este usuário já tem registros lançados. Desative-o em vez de excluir.',
   empresa_nao_liberada:'Esta empresa não está liberada para o motorista.',empresa_invalida:'Empresa inexistente. Atualize a página.',so_gestor:'Apenas gestores podem fazer isso.',
   so_proprios_dados:'Você só pode alterar os seus próprios registros.',sem_rotas:'Inclua ao menos uma rota.',backup_invalido:'Backup inválido.',motorista_inexistente:'Motorista não encontrado.',
+  erro_interno:'O servidor não conseguiu gravar este envio.',config_invalida:'Configuração inválida. Recarregue a página.',
   motivo_obrigatorio:'Informe o motivo do pedido.',mes_fechado:'Este mês está fechado. Peça ao gestor para liberar a edição.',retroativo:'Lançamento retroativo: peça ao gestor para liberar este dia.',periodo_invalido:'Período inválido.',mes_invalido:'Mês inválido.',escopo_invalido:'Escolha dia, semana ou mês.',data_invalida:'Data inválida.',conflito:'Este dia foi alterado em outro lugar.',data_ocupada:'Já existe um registro na nova data. Abra-o para editar.',
   csrf:'Requisição recusada. Atualize a página.',grande:'Arquivo grande demais.'};
 const errMsg=e=>e.tipo==='rede'?'Sem conexão. A alteração fica pendente e é enviada quando a conexão voltar.':e.tipo==='sessao'?'Sua sessão expirou. Recarregue a página para entrar de novo.':(MSG[e.codigo]||'Não foi possível concluir ('+(e.codigo||'erro')+').');
@@ -109,6 +111,8 @@ function aceito(l,item,r){
   l.forEach(x=>{const b=alvo(x.path);if(!b||x.u!==item.u)return;if(b.base===a.key)x.v=v;else if(a.de&&b.base===a.mot+'|'+a.de)x.v='0'});
 }
 let flushing=false;
+const FALHAS_MAX=5;
+// devolve quantos envios saíram da fila (aceitos ou recusados): quem chama precisa reler o servidor
 async function flush(){
   if(flushing||!eu)return 0;flushing=true;let n=0;
   try{
@@ -117,11 +121,15 @@ async function flush(){
       const item=l[i];
       try{const r=await api(item.method,comV(item),item.body);l=obAll();l.splice(i,1);aceito(l,item,r);obSave(l);n++}
       catch(e){
-        if(e.tipo==='rede'||e.tipo==='sessao')break;
+        if(e.codigo==='erro_interno'){ // falha que se repete no mesmo envio não pode travar a fila
+          l=obAll();l[i].falhas=(l[i].falhas||0)+1;obSave(l);
+          if(l[i].falhas<FALHAS_MAX)break;
+          e=new ApiErr('http','erro_interno');
+        }else if(e.tipo==='rede'||e.tipo==='sessao')break;
         // recusado: sai da fila e vai para os não aceitos, junto com o que dependia dele
         const a=alvo(item.path);l=obAll();l.splice(i,1);recusar(item,e);
         if(a)l=l.filter(x=>{const b=alvo(x.path);if(x.u!==item.u||!b||b.base!==a.key)return true;recusar(x,e);return false});
-        obSave(l);aviso('Um envio não foi aceito e ficou guardado: '+errMsg(e));
+        obSave(l);n++;aviso('Um envio não foi aceito e ficou guardado: '+errMsg(e));
       }
     }
   }finally{flushing=false;setSt()}
@@ -131,7 +139,7 @@ window.addEventListener('online',async()=>{if(await flush())carregar(true)});
 async function enviar(method,path,body,v){
   const a=alvo(path),item={u:eu.id,method,path,body,v:v!==undefined?v:a?verDe(a.mot,a.de||a.data):undefined};
   const guardar=()=>{const l=obAll();l.push(item);obSave(l)};
-  if(obMeus().length){guardar();await flush();return}
+  if(obMeus().length){guardar();if(await flush())await carregar(true);return}
   try{const r=await api(method,comV(item),body),l=obAll();aceito(l,item,r);obSave(l);return r}
   catch(e){
     if(e.tipo==='rede'||e.tipo==='sessao'){guardar();setSt();if(e.tipo==='sessao')showGate('sessao');else aviso(errMsg(e));return}

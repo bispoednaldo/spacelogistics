@@ -40,6 +40,7 @@
       var id = r.emp || def, mid = r.mot || mdef;
       var o = { nome: String(r.nome || '').trim().slice(0, 40), emp: id, en: ctx.empNome(id, r).slice(0, 40), mot: mid, mn: ctx.motNome(mid, r).slice(0, 40),
         un: +r.un || 0, fx: +r.fx || 0, ent: +r.ent || 0, fal: +r.fal || 0, par: +r.par || 0, km: +r.km || 0, bex: +r.bex || 0, ini: r.ini || '', fim: r.fim || '' };
+      if (r.i0 != null) o.i0 = r.i0; // posição no registro aberto (o servidor usa para casar o preço)
       o.hr = Math.round(rotaHoras({ ini: o.ini, fim: o.fim, hr: r.hr }) * 100) / 100;
       return o;
     });

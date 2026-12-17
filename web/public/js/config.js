@@ -292,7 +292,7 @@ async function aplicarCfg(){
 document.querySelectorAll('.csave').forEach(b=>b.onclick=async()=>{if(await aplicarCfg()){openCfg();cmsg('Configurações salvas.')}});
 $('#recalc').onclick=async()=>{
   if(!(await aplicarCfg()))return;
-  try{const r=await api('POST','/recalcular');await carregar(true);cmsg(r.alterados?`Bônus recalculado em ${plu(r.alterados,'dia','dias')}.`:'Nenhum dia precisou de ajuste.')}
+  try{const r=await api('POST','/recalcular');await carregar(true);cmsg((r.alterados?`Bônus recalculado em ${plu(r.alterados,'dia','dias')}.`:'Nenhum dia precisou de ajuste.')+(r.preservados?` ${plu(r.preservados,'dia','dias')} de mês fechado não mudou.`:''))}
   catch(e){cmsg(errMsg(e))}
 };
 $('#csv').onclick=async()=>{

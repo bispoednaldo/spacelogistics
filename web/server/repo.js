@@ -100,7 +100,7 @@ export async function lerDias(env, { de, ate: ateD, mot } = {}) {
   const idx = {}, out = D.results.map((d) => {
     const dia = { rotas: [], ent: d.ent, fal: d.fal, par: d.par, km: 0, hr: d.hr, ini: d.ini, fim: d.fim, bex: d.bex, obs: '', desp: [], dep: 0, un: d.un, bon: d.bon, bonE: {}, bonL: [], gan: d.gan };
     const o = { mot: d.usuario_id, data: d.data, dia, atualizado: d.atualizado };
-    idx[d.usuario_id + '|' + d.data] = { dia, mn: d.mn, mot: d.usuario_id };
+    idx[d.usuario_id + '|' + d.data] = { dia, mn: String(d.mn || '').slice(0, 40), mot: d.usuario_id }; // mesmo corte do cálculo
     return o;
   });
   R.results.forEach((r) => { const x = idx[r.usuario_id + '|' + r.data]; if (x) x.dia.rotas.push({ nome: r.nome, emp: r.emp_id, en: r.emp_nome, mot: x.mot, mn: x.mn, un: r.un, fx: r.fx, ent: r.ent, fal: r.fal, par: r.par, km: r.km, bex: r.bex, ini: r.ini, fim: r.fim, hr: r.hr }); });

@@ -165,7 +165,9 @@ export function cleanDia(v, u, ctx) {
   // casa cada rota com a salva pela empresa e horários (não pela posição: remover uma não passa os valores à seguinte)
   const usadas = new Set(), lista = (Array.isArray(v.rotas) ? v.rotas : []).slice(0, 30);
   const igual = (a, r) => String(a.ini || '') === tm(r.ini) && String(a.fim || '') === tm(r.fim) && String(a.nome || '') === String(r.nome || '').slice(0, 40);
-  const par = lista.map((r) => { const x = ant.find((a) => !usadas.has(a) && idc(a.emp) === idc(r && r.emp) && igual(a, r || {})); if (x) usadas.add(x); return x || null; });
+  // i0 = posição que a rota tinha no registro aberto: é a identidade dela, mesmo que mudem horários e nome
+  const par = lista.map((r) => { const x = r && Number.isInteger(r.i0) ? ant[r.i0] : null; if (!x || usadas.has(x) || idc(x.emp) !== idc(r.emp)) return null; usadas.add(x); return x; });
+  par.forEach((p, i) => { if (p) return; const r = lista[i]; const x = ant.find((a) => !usadas.has(a) && idc(a.emp) === idc(r && r.emp) && igual(a, r || {})); if (x) { usadas.add(x); par[i] = x; } });
   par.forEach((x, i) => { if (x) return; const y = ant.find((a) => !usadas.has(a) && idc(a.emp) === idc(lista[i] && lista[i].emp)); if (y) { usadas.add(y); par[i] = y; } });
   const rotas = lista.map((r, i) => {
     r = r || {};
@@ -387,7 +389,10 @@ export async function handle(request, env) {
     // PUT /api/config  (gestor)
     if (seg[0] === 'config' && seg.length === 1 && m === 'PUT') {
       if (!souG) return erro(403, 'so_gestor');
-      const c = cleanConfig(await corpo(request)), antes = await cfgGeral(env);
+      const pedido = await corpo(request);
+      // corpo vazio ou incompleto não pode apagar todas as empresas
+      if (!Array.isArray(pedido.empresas)) return erro(400, 'config_invalida');
+      const c = cleanConfig(pedido), antes = await cfgGeral(env);
       await lote(env, cmdsConfig(env, c));
       const rc = resumoConfig(antes, c);
       if (rc) await aud(env, eu, { acao: 'config', resumo: 'Empresas: ' + rc, antes, depois: c });
@@ -485,13 +490,26 @@ export async function handle(request, env) {
       const mudou = base !== null && base !== atual;
       const conflito = () => erro(409, 'conflito', { data: de || data, atual: origem || antigo, v: atual });
       if (origem) antigo = origem;
+      // a versão é conferida de novo dentro da transação: duas gravações ao mesmo tempo não passam as duas
+      const guarda = (k, v) => env.DB.prepare("SELECT CASE WHEN COALESCE((SELECT atualizado FROM dias WHERE usuario_id=? AND data=?),'0') <> ? THEN json('versao_mudou') END").bind(mid, k, v);
+      const guardas = base === null ? [] : de ? [guarda(de, base), guarda(data, '0')] : [guarda(data, base)];
+      const gravar = async (cmds) => {
+        try { await env.DB.batch([...guardas, ...cmds]); return true; }
+        catch (e) { if (/malformed JSON/i.test(String(e && e.message))) return false; throw e; }
+      };
+      const perdeu = async (dia) => {
+        const agora = await lerDia(env, mid, data), v = await versaoDe(env, mid, data);
+        if (dia && agora && estavel(semDesp(agora)) === estavel(dia)) return J({ ok: true, dia, v });
+        return erro(409, 'conflito', { data: de || data, atual: de ? await lerDia(env, mid, de) : agora, v: de ? await versaoDe(env, mid, de) : v });
+      };
       if (m === 'DELETE') {
         if (mudou && antigo) return conflito();
         if (antigo) {
-          await env.DB.batch([
+          const feito = await gravar([
             ...cmdApagarDia(env, mid, data),
             audCmd(env, eu, { acao: 'dia', alvo: mid, data, resumo: resumoDia(antigo, null), antes: semDesp(antigo) }),
           ]);
+          if (!feito) return perdeu(null);
         }
         return J({ ok: true, v: '0' });
       }
@@ -525,7 +543,7 @@ export async function handle(request, env) {
         const resumo = origem ? `Mudou o dia de ${dbr(de)} para ${dbr(data)}. ${resumoDia(antigo, dia)}` : resumoDia(antigo, dia);
         cmds.push(audCmd(env, eu, { acao: 'dia', alvo: mid, data, resumo, antes: semDesp(antigo), depois: dia }));
       }
-      await env.DB.batch(cmds);
+      if (!(await gravar(cmds))) return perdeu(dia);
       return J({ ok: true, dia, v: versao });
     }
 
@@ -633,17 +651,20 @@ export async function handle(request, env) {
       const cfg = await cfgGeral(env);
       const us = Object.fromEntries((await env.DB.prepare('SELECT id,nome,email FROM usuarios').all()).results.map((u) => [u.id, u]));
       const rows = await lerDias(env), mudados = [], auds = [];
+      const fechados = new Set((await env.DB.prepare('SELECT mes FROM fechamentos').all()).results.map((x) => x.mes));
+      let preservados = 0;
       for (const r of rows) {
         const a = r.dia;
         if (!Array.isArray(a.rotas) || !a.rotas.length) continue;
         const b = cleanDia(a, us[r.mot], { data: r.data, E: cfg.empresas, antigo: a, restringe: false });
         if (Math.abs(b.gan - (+a.gan || 0)) > 0.004 || estavel(b.bonE) !== estavel(a.bonE)) {
+          if (fechados.has(r.data.slice(0, 7))) { preservados++; continue; } // mês fechado não muda em lote
           mudados.push({ id: r.mot, data: r.data, dia: b });
           auds.push(audCmd(env, eu, { acao: 'recalcular', alvo: r.mot, data: r.data, resumo: `Recalculou o bônus: ganho ${brl(a.gan)}→${brl(b.gan)}`, antes: semDesp(a), depois: b }));
         }
       }
       await lote(env, [...cmdsDias(env, mudados), ...auds]);
-      return J({ ok: true, alterados: mudados.length });
+      return J({ ok: true, alterados: mudados.length, preservados });
     }
 
     // /api/backup (gestor)

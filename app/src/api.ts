@@ -25,7 +25,7 @@ export async function api(method: string, path: string, body?: unknown, repetiu 
   } catch { throw new ApiErr('rede'); } finally { clearTimeout(timer); }
   if (r.status === 401) { if (!repetiu && !SEM_LOGIN) return api(method, path, body, true); throw new ApiErr('sessao'); }
   // limite de envios ou falha do servidor: tratados como falta de rede, para nada sair da fila
-  if (r.status === 429 || r.status >= 500) throw new ApiErr('rede', `http_${r.status}`);
+  if (r.status === 429 || r.status >= 500) throw new ApiErr('rede', (await r.json().catch(() => ({}))).erro || `http_${r.status}`);
   if (!(r.headers.get('content-type') || '').includes('json')) throw new ApiErr('sessao');
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new ApiErr('http', j.erro || `http_${r.status}`, j);
@@ -40,6 +40,7 @@ const MSG: Record<string, string> = {
   mes_fechado: 'Mês fechado. Peça ao gestor para liberar.', retroativo: 'Lançamento retroativo: peça ao gestor para liberar este dia.',
   motivo_obrigatorio: 'Informe o motivo.',
   conflito: 'Este dia foi alterado em outro lugar depois que você o abriu.',
+  erro_interno: 'O servidor não conseguiu gravar este envio.', config_invalida: 'Configuração inválida. Atualize os dados.',
   data_ocupada: 'Já existe um registro na nova data. Abra-o para editar.', sem_rotas: 'Inclua ao menos uma rota.',
 };
 export const errMsg = (e: any) => e instanceof ApiErr
@@ -48,7 +49,7 @@ export const errMsg = (e: any) => e instanceof ApiErr
 
 /* fila de envios sem internet, guardada no aparelho e separada por usuário.
    v = versão do dia em que o envio se baseou; o servidor recusa (409) se o dia mudou depois. */
-export type Envio = { u: string; method: string; path: string; body?: any; v?: string };
+export type Envio = { u: string; method: string; path: string; body?: any; v?: string; falhas?: number };
 export type Recusado = Envio & { id: string; erro: string; msg: string; servidor: any; vs?: string; mot: string; data: string };
 const OBK = 'pendentes', RBK = 'recusados';
 const ler = async <X,>(k: string): Promise<X[]> => JSON.parse((await AsyncStorage.getItem(k)) || '[]');
@@ -93,7 +94,13 @@ export const esvaziar = (u: string) => emOrdem(async () => {
         if (!b || x.u !== u) return;
         if (b.base === a.key) x.v = v; else if (a.de && b.base === `${a.mot}|${a.de}`) x.v = '0';
       });
-    } catch (e) {
+    } catch (e0) {
+      let e = e0;
+      if (e instanceof ApiErr && e.codigo === 'erro_interno') { // falha que se repete no mesmo envio não pode travar a fila
+        item.falhas = (item.falhas || 0) + 1; await gravar(OBK, l);
+        if (item.falhas < 5) break;
+        e = new ApiErr('http', 'erro_interno');
+      }
       if (e instanceof ApiErr && e.tipo === 'sessao') sessaoVencida = true;
       if (!(e instanceof ApiErr) || e.tipo !== 'http') break;
       // recusado: sai da fila e fica guardado, junto com o que dependia dele
