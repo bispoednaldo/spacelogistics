@@ -234,6 +234,7 @@ function openForm(k,mot){
   const e=k?(docs[k]&&docs[k][formMot]):null, E=empresas();
   $('#dt').textContent=k?'Editar dia':'Registrar dia';
   $('#f_date').value=k||hoje();
+  $('#f_share').hidden=!e;
   $('#fmsg').textContent='';$('#fmsg').className='neg';
   const fm=$('#f_mot');
   $('#f_motw').hidden=!(isG()&&M.length>0);
@@ -288,14 +289,20 @@ $('#frm').onsubmit=ev=>{
   const prev=docs[old||k]&&docs[old||k][mot];
   const v=montarDia(k,rotasDraft,ddraft,'',prev);
   delete v.base;
-  if(old&&old!==k)delEntry(old);
   lastMot=mot;
-  rasLimpa();saveEntry(k,v); month=k.slice(0,7); $('#dlg').close();
+  rasLimpa();saveEntry(k,v,old&&old!==k?old:''); month=k.slice(0,7); $('#dlg').close();
 };
 $('#del').onclick=()=>{
   const k=$('#frm').dataset.k,mot=formMot,bk=k&&docs[k]&&docs[k][mot]?JSON.parse(JSON.stringify(docs[k][mot])):null;
   if(k)delEntry(k);$('#dlg').close();
   if(bk)avisoAcao('Dia '+fd(k)+' excluído.','Desfazer',()=>{formMot=mot;putDia(k,mot,bk)});
+};
+// resumo do dia salvo, para mandar por mensagem
+$('#f_share').onclick=async()=>{
+  const k=$('#frm').dataset.k,d=k&&docs[k]&&docs[k][formMot];if(!d)return;
+  const t=CALC.resumoTexto(k,d,motNome(formMot));
+  try{if(navigator.share){await navigator.share({text:t});return}await navigator.clipboard.writeText(t);$('#fmsg').textContent='Resumo copiado. Cole na conversa.';$('#fmsg').className='mut'}
+  catch(e){if(e.name!=='AbortError'){$('#fmsg').textContent='Não foi possível compartilhar neste aparelho.';$('#fmsg').className='neg'}}
 };
 $('#x').onclick=()=>$('#dlg').close();
 $('#add').onclick=()=>openForm();

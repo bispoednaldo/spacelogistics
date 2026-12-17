@@ -93,19 +93,37 @@ function metasMot(list){
   list.forEach(e=>rotasDe(e).forEach(r=>{const m=r.mot||motoristas()[0].id,em=E.find(x=>x.id===(r.emp||E[0].id))||{};(w[m]||(w[m]=[])).push({m:+em.metaSuc||0,w:(+r.ent||0)+(+r.fal||0)})}));
   Object.keys(w).forEach(m=>o[m]=metaSucPond(w[m]));return o;
 }
-// Projeção do mês corrente (ritmo médio por dia corrido); só a partir do 3º dia
-function projHtml(ger,mes,mg){
-  const h=hoje();if(mes!==h.slice(0,7)||+h.slice(8)<3||!(ger>0))return '';
-  const ult=new Date(+mes.slice(0,4),+mes.slice(5),0).getDate(),pr=ger/(+h.slice(8))*ult;
+// dias visíveis no formato que o cálculo de ritmo usa; pred filtra por motorista ou empresa
+function itensRitmo(pred){
+  const out=[];
+  Object.keys(docs).forEach(k=>Object.keys(docs[k]).forEach(m=>{
+    if(pred&&pred.mot&&pred.mot!==m)return;
+    const v=pred&&pred.emp?visao(docs[k][m],{emp:pred.emp}):docs[k][m];
+    if(v)out.push({mot:m,data:k,ganho:+v.gan||0});
+  }));
+  return out;
+}
+// Previsão do mês corrente: soma o que já entrou aos dias que o motorista costuma trabalhar até o fim do mês
+function projHtml(pred,mes,mg){
+  const h=hoje();if(mes!==h.slice(0,7))return '';
+  const pr=CALC.projetarMes(itensRitmo(pred),h);if(pr==null)return '';
   return `<div class="hl2">Projeção do mês ${brl(pr)}${mg>0?' · '+pct(pr/mg)+' da meta':''}</div>`;
 }
+// insucessos do mês: o pior dia e quantos dias atingiram a meta de sucesso
+function insucessosHtml(rows,meta){
+  const D=rows.map(([k,e])=>({k,fal:+e.fal||0,tot:(+e.ent||0)+(+e.fal||0),ent:+e.ent||0})).filter(d=>d.tot);
+  const fal=D.reduce((a,d)=>a+d.fal,0);if(!fal)return '';
+  const pior=D.reduce((a,d)=>d.fal/d.tot>a.fal/a.tot?d:a),na=meta>0?D.filter(d=>d.ent/d.tot*100>=meta).length:0;
+  return `<div class="card"><b style="display:block;margin-bottom:8px">Onde estão os insucessos</b><div>Pior dia: <b>${semanaCurta(pior.k)} ${dbr(pior.k)}</b>, ${plu(pior.fal,'insucesso','insucessos')} em ${num(pior.tot,0)} pacotes (${pct(pior.ent/pior.tot)} de sucesso).</div>${meta>0?`<div class="mut" style="margin-top:4px">${na} de ${plu(D.length,'dia','dias')} na meta de ${pf(meta)}%</div>`:''}</div>`;
+}
+const semanaCurta=k=>['dom','seg','ter','qua','qui','sex','sáb'][new Date(k+'T12:00:00').getDay()];
 // itens de aviso (estruturados): m = texto do celular; t/d/a/ak = título, detalhe, ação e atributo do botão (painel desktop)
 function avisosItens(list){
   const out=[],mets=metasMot(list);
   porMotorista(list,false).forEach(o=>{const t=o.ent+o.fal,mt=mets[o.id]||0;if(t>=30&&mt>0&&o.ent/t*100<mt)out.push({tone:'bad',m:`${esc(o.nome)}: taxa ${pct(o.ent/t)} (meta ${pf(mt)}%)`,t:`${esc(o.nome)} com taxa de ${pct(o.ent/t)}`,d:`Meta de ${pf(mt)}% · ${num(o.ent,0)} pacotes no mês`,a:'Ver ficha',ak:`data-dx-mot="${esc(o.id)}"`})});
   const hj=new Date(hoje()+'T12:00:00'),ult={};
   Object.keys(docs).forEach(k=>Object.keys(docs[k]).forEach(m=>{if(!ult[m]||k>ult[m])ult[m]=k}));
-  USERS.filter(u=>u.motorista&&u.ativo&&ult[u.id]).forEach(u=>{const d=Math.floor((hj-new Date(ult[u.id]+'T12:00:00'))/864e5);if(d>=3)out.push({tone:'warn',m:`${esc(u.nome)}: sem registro há ${d} dias`,t:`${esc(u.nome)} sem registro há ${d} dias`,d:`Último dia lançado: ${dbr(ult[u.id])}`,a:'Ver ficha',ak:`data-dx-mot="${esc(u.id)}"`})});
+  USERS.filter(u=>u.motorista&&u.ativo&&ult[u.id]).forEach(u=>{const au=CALC.ausencia(Object.keys(docs).filter(k=>docs[k][u.id]),hoje()),d=au.dias;if(au.alerta)out.push({tone:'warn',m:`${esc(u.nome)}: sem registro há ${d} dias`,t:`${esc(u.nome)} sem registro há ${d} dias`,d:`Último dia lançado: ${dbr(ult[u.id])}`,a:'Ver ficha',ak:`data-dx-mot="${esc(u.id)}"`})});
   // queda de taxa: três últimos dias com registro, todos abaixo da meta do motorista
   const dK=Object.keys(docs).sort().reverse();
   Object.keys(mets).forEach(id=>{const mt=mets[id]||0;if(!(mt>0))return;
@@ -115,9 +133,9 @@ function avisosItens(list){
       const nm=motNome(id);out.push({tone:'bad',m:`${esc(nm)}: taxa abaixo da meta há 3 dias seguidos`,t:`${esc(nm)} abaixo da meta há 3 dias seguidos`,d:`Meta de ${pf(mt)}% · últimos registros: ${ult3.map(dbr).join(', ')}`,a:'Ver ficha',ak:`data-dx-mot="${esc(id)}"`})}});
   // meta de ganhos do mês em risco (só no mês corrente, a partir do dia 8, projeção abaixo de 90% da meta)
   { const h=hoje(),mAtual=(typeof isDesk==='function'&&isDesk()?dkMes:resMes)===h.slice(0,7);
-    if(mAtual&&+h.slice(8)>=8){const ultD=new Date(+h.slice(0,4),+h.slice(5,7),0).getDate();
-      porEmpresa(list,true).forEach(o=>{const mg=+o.metaGanho||0;if(!(mg>0)||!(o.ganho>0))return;const pr=o.ganho/(+h.slice(8))*ultD;
-        if(pr<mg*.9)out.push({tone:'warn',m:`${esc(o.nome)}: projeção de ${brl(pr)} para a meta de ${brl(mg)}`,t:`Meta de ${esc(o.nome)} em risco`,d:`Projeção do mês ${brl(pr)} (${pct(pr/mg)} da meta de ${brl(mg)})`,a:'Ver empresa',ak:`data-dx-emp="${esc(o.id)}"`})})}}
+    if(mAtual&&+h.slice(8)>=8){
+      porEmpresa(list,true).forEach(o=>{const mg=+o.metaGanho||0;if(!(mg>0)||!(o.ganho>0))return;const pr=CALC.projetarMes(itensRitmo({emp:o.id}),h);
+        if(pr!=null&&pr<mg*.9)out.push({tone:'warn',m:`${esc(o.nome)}: projeção de ${brl(pr)} para a meta de ${brl(mg)}`,t:`Meta de ${esc(o.nome)} em risco`,d:`Projeção do mês ${brl(pr)} (${pct(pr/mg)} da meta de ${brl(mg)})`,a:'Ver empresa',ak:`data-dx-emp="${esc(o.id)}"`})})}}
   const pa=(PEDIDOS||[]).filter(p=>p.status==='aberto');
   if(pa.length)out.unshift({tone:'warn',m:`${plu(pa.length,'pedido','pedidos')} de liberação aguardando <button type="button" class="wl" data-ped="1">Ver pedidos</button>`,t:`${plu(pa.length,'pedido','pedidos')} de liberação aguardando`,d:'Motoristas pedindo para editar dias fechados',a:'Ver pedidos',ak:'data-ped="1"'});
   const vence=(fech.liberacoes||[]).filter(l=>{const t=new Date(l.expira.replace(' ','T')+'Z')-Date.now();return t>0&&t<864e5});
@@ -266,7 +284,7 @@ function renderRes(){
   if(G){
     if(!comp)h+=avisosGestor(list);
     const bon=list.reduce((t,e)=>t+(+e.bon||0)+(+e.bex||0),0);
-    h+=`<div class="hero"><div class="hl2">${comp?'Ganho bruto · '+esc(em.nome):'Ganho no mês'}</div><div class="hv">${brl(s.ger)}</div>${compHero(cur,s,comp)}${projHtml(s.ger,cur,comp?(+em.metaGanho||0):0)}${comp&&bon?`<div class="hl2">bônus ${brl(bon)}</div>`:''}</div>`;
+    h+=`<div class="hero"><div class="hl2">${comp?'Ganho bruto · '+esc(em.nome):'Ganho no mês'}</div><div class="hv">${brl(s.ger)}</div>${compHero(cur,s,comp)}${projHtml(comp?{emp:comp}:null,cur,comp?(+em.metaGanho||0):0)}${comp&&bon?`<div class="hl2">bônus ${brl(bon)}</div>`:''}</div>`;
   }else{
     const M=lerMeta(),pm=M.mes>0?Math.min(100,Math.max(0,s.liq/M.mes*100)):0,C=2*Math.PI*40;
     h+=`<div class="hero rg">${M.mes>0?`<svg aria-hidden="true" width="92" height="92" viewBox="0 0 100 100" style="flex:none"><circle cx="50" cy="50" r="40" fill="none" stroke="var(--hero-trk)" stroke-width="12"/><circle cx="50" cy="50" r="40" fill="none" stroke="var(--ring)" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(pm/100*C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 50 50)"/><text x="50" y="55" text-anchor="middle" font-weight="800" font-size="15" fill="#fff">${pf(pm)}%</text></svg>`:''}
@@ -288,6 +306,7 @@ function renderRes(){
     const R=(l,sub,v,cls='')=>`<div class="r"><div><div style="font-weight:600">${l}</div><div class="mut">${sub}</div></div><b class="${cls}">${v}</b></div>`;
     h+=`<div class="card kl">${R('Pacotes entregues',`${num(s.pd,1)}/dia · ${plu(s.fal,'insucesso','insucessos')}`,num(s.ent,0))}${R('Taxa de sucesso',kSuc,pct(s.suc),sucCls)}${R('Líquido por hora',`${isNaN(s.pph)?'—':num(s.pph,0)} pacotes/h`,isNaN(s.rh)?'—':brl(s.rh))}${R('Líquido por parada',`${num(s.par,0)} paradas no mês`,isNaN(s.rpar)?'—':brl(s.rpar))}${R('Horas trabalhadas',`${s.dias?fmtH(s.hr/s.dias):'—'} por dia`,fmtH(s.hr))}</div>`;
   }
+  h+=insucessosHtml(rows,metaSuc);
   if(G)h+=evoHtml(cur,{rows,campo:'ger'});
   if(G){h+=rankingHtml(list,comp);if(!comp&&porEmpresa(list,true).filter(o=>o.rotas>0).length>1)h+=rankingHtml(list,comp,'emp')}
   if(!G&&rows.length)h+=`<div class="card"><b style="display:block;margin-bottom:8px">${(x=>x[0].toUpperCase()+x.slice(1))(mname(cur))} dia a dia</b><div class="mut" style="margin-bottom:8px;font-size:12px">Pacotes e taxa de sucesso${metaSuc>0?' · verde = na meta':''} · toque num dia para ver o ganho</div>${dkCal(rows,cur,metaSuc,eu.id)}</div>`;
@@ -337,7 +356,7 @@ function renderPf(kind){
   let h=titulo+`<div class="card" style="padding:10px 14px"><label for="pf-sel" style="margin:0 0 4px">${isM?'Motorista':'Empresa'}</label><select id="pf-sel">${L.map(x=>`<option value="${esc(x.id)}"${x.id===S.id?' selected':''}>${esc(isM?motNome(x.id):(x.nome||'Empresa'))}</option>`).join('')}</select></div>`;
   h+=mselHtml(mes,'data-pfm');
   { const est=estadoMes(mes);if(est){box.innerHTML=h+est;return} }
-  h+=`<div class="hero"><div class="hl2">Ganho no mês · ${esc(nome)}</div><div class="hv">${brl(s.ger)}</div>${compHero(mes,s,pred,'ger')}${projHtml(s.ger,mes,isM?0:(+em.metaGanho||0))}</div>`;
+  h+=`<div class="hero"><div class="hl2">Ganho no mês · ${esc(nome)}</div><div class="hv">${brl(s.ger)}</div>${compHero(mes,s,pred,'ger')}${projHtml(pred,mes,isM?0:(+em.metaGanho||0))}</div>`;
   const par=s.par?`${brl(s.ger/s.par)} por parada`:'';
   h+=`<div class="card kg">${kc('Pacotes entregues',num(s.ent,0),`${num(s.pd,1)}/dia · ${plu(s.fal,'insucesso','insucessos')}`)}${kc('Taxa de sucesso',pct(s.suc),kSuc,sucCls)}${kc('Ganho por hora',val(s.rh),`${isNaN(s.pph)?'—':num(s.pph,0)} pacotes/h`)}${kc('Ganho por pacote',val(s.ppp),'bruto')}${kc('Paradas',num(s.par,0),par)}${kc('Horas trabalhadas',fmtH(s.hr),s.dias?fmtH(s.hr/s.dias)+' por dia':'')}${bon>0?kc('Bônus',brl(bon),'automático + manual'):''}</div>`;
   if(!isM&&+em.metaGanho>0){const mg=+em.metaGanho;h+=`<div class="card"><div class="row sp"><b>Meta de ganhos do mês</b><b>${pct(s.ger/mg)}</b></div><div class="prog"><i style="width:${Math.min(100,Math.max(0,s.ger/mg*100))}%"></i></div><div class="mut">${brl(s.ger)} de ${brl(mg)} · faltam ${brl(Math.max(0,mg-s.ger))}</div></div>`}

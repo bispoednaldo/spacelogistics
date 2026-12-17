@@ -38,7 +38,8 @@ const MSG: Record<string, string> = {
   ultimo_gestor: 'É preciso manter pelo menos um gestor ativo.', tem_registros: 'Este usuário tem registros. Desative-o em vez de excluir.',
   empresa_nao_liberada: 'Empresa não liberada para o motorista.', empresa_invalida: 'Empresa inexistente. Atualize os dados.', so_gestor: 'Apenas gestores podem fazer isso.',
   mes_fechado: 'Mês fechado. Peça ao gestor para liberar.', retroativo: 'Lançamento retroativo: peça ao gestor para liberar este dia.',
-  motivo_obrigatorio: 'Informe o motivo.', sem_rotas: 'Inclua ao menos uma rota.',
+  motivo_obrigatorio: 'Informe o motivo.',
+  data_ocupada: 'Já existe um registro na nova data. Abra-o para editar.', sem_rotas: 'Inclua ao menos uma rota.',
 };
 export const errMsg = (e: any) => e instanceof ApiErr
   ? e.tipo === 'rede' ? 'Sem conexão com o servidor. Tente de novo.' : e.tipo === 'sessao' ? 'Sua sessão expirou. Entre novamente.' : MSG[e.codigo] || `Não foi possível concluir (${e.codigo}).`

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View } from 'react-native';
+import { Share, View } from 'react-native';
 import CALC from '../calc';
 import { avisar, confirmar, useApp } from '../store';
 import { useNav } from '../nav';
@@ -126,6 +126,9 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
         <T v="mut" cor={C.onDark}>{num(previa.hr, 2)} h · bônus {brl(previa.bon)}{!G && previa.dep ? ` · líquido ${brl(previa.gan - previa.dep)}` : ''}</T>
       </Card>
       <Botao tipo="acao" titulo={indo ? 'Salvando…' : 'Salvar dia'} off={indo || !!travaData} onPress={salvar} />
+      {data && antigo ? <Botao tipo="sec" titulo="Compartilhar resumo do dia" onPress={async () => {
+        try { await Share.share({ message: CALC.resumoTexto(data, antigo, dono?.nome) }); } catch { avisar('Não foi possível compartilhar', 'Tente de novo.'); }
+      }} /> : null}
       {data && antigo && !travaData ? <Botao tipo="perigo" titulo="Excluir dia" onPress={() =>
         confirmar('Excluir dia', `O registro de ${dbr(data)} será apagado.`, async () => { await app.excluirDia(quem, data); nav.voltar(); })} /> : null}
     </>

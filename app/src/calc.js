@@ -70,5 +70,68 @@
     v.gan = base + v.bon + v.bex; v.base = base;
     return v;
   }
-  return { horas: horas, rotaHoras: rotaHoras, valRegra: valRegra, regrasAplicadas: regrasAplicadas, bonusAuto: bonusAuto, montarDia: montarDia };
+  /* ---------- ritmo de trabalho: cada motorista tem os seus dias da semana ---------- */
+  var diaMs = 864e5;
+  var ms = function (k) { return Date.parse(k + 'T12:00:00Z'); };
+  var iso = function (t) { return new Date(t).toISOString().slice(0, 10); };
+  var semanaDe = function (k) { return new Date(k + 'T12:00:00Z').getUTCDay(); };
+  // para cada dia da semana: com que frequência o motorista trabalha e quanto ganha, entre `de` e `ate`
+  function padrao(porData, de, ate) {
+    var P = [0, 1, 2, 3, 4, 5, 6].map(function () { return { vezes: 0, feitos: 0, soma: 0 }; });
+    var total = 0;
+    for (var t = ms(de); t <= ms(ate); t += diaMs) {
+      var k = iso(t), p = P[semanaDe(k)];
+      total++; p.vezes++;
+      if (k in porData) { p.feitos++; p.soma += porData[k]; }
+    }
+    return { dias: total, semana: P.map(function (p) { return { freq: p.vezes ? p.feitos / p.vezes : 0, media: p.feitos ? p.soma / p.feitos : 0 }; }) };
+  }
+  function porMotorista(itens) {
+    var m = {};
+    itens.forEach(function (x) { var d = m[x.mot] || (m[x.mot] = {}); d[x.data] = (d[x.data] || 0) + (+x.ganho || 0); });
+    return m;
+  }
+  // previsão de ganho do mês corrente: o que já entrou + os dias que faltam, no padrão das últimas 8 semanas
+  // itens: [{ mot, data, ganho }]. Devolve null enquanto há menos de uma semana de histórico.
+  function projetarMes(itens, hoje) {
+    var mes = hoje.slice(0, 7), M = porMotorista(itens), feito = 0, falta = 0, houve = false;
+    var fim = iso(Date.UTC(+mes.slice(0, 4), +mes.slice(5, 7), 0, 12));
+    Object.keys(M).forEach(function (id) {
+      var d = M[id], datas = Object.keys(d).sort();
+      datas.forEach(function (k) { if (k.slice(0, 7) === mes && k <= hoje) feito += d[k]; });
+      var de = iso(Math.max(ms(datas[0]), ms(hoje) - 56 * diaMs)), ontem = iso(ms(hoje) - diaMs);
+      if (ms(ontem) - ms(de) < 6 * diaMs) return;
+      var P = padrao(d, de, ontem);
+      houve = true;
+      for (var t = ms(hoje); t <= ms(fim); t += diaMs) {
+        var k = iso(t);
+        if (k in d) { if (k > hoje) falta += d[k]; continue; } // já lançado: vale o lançado
+        var p = P.semana[semanaDe(k)];
+        falta += p.freq * p.media;
+      }
+    });
+    return houve && feito > 0 ? feito + falta : null;
+  }
+  // ausência de um motorista: avisa quando ele deixou passar dias em que costuma trabalhar
+  // datas: dias com registro. Devolve { dias, ultimo, alerta } ou null se nunca registrou.
+  function ausencia(datas, hoje) {
+    if (!datas.length) return null;
+    var L = datas.slice().sort(), ultimo = L[L.length - 1], dias = Math.round((ms(hoje) - ms(ultimo)) / diaMs);
+    var por = {}; L.forEach(function (k) { por[k] = 0; });
+    var de = iso(Math.max(ms(L[0]), ms(ultimo) - 55 * diaMs));
+    if (ms(ultimo) - ms(de) < 6 * diaMs) return { dias: dias, ultimo: ultimo, alerta: dias >= 5 };
+    var P = padrao(por, de, ultimo), perdidos = 0;
+    for (var t = ms(ultimo) + diaMs; t < ms(hoje); t += diaMs) if (P.semana[semanaDe(iso(t))].freq >= 0.5) perdidos++;
+    return { dias: dias, ultimo: ultimo, alerta: perdidos >= 2 || dias >= 14 };
+  }
+  // texto curto do dia, para enviar por mensagem (sem despesas: são só do motorista)
+  function resumoTexto(k, d, nome) {
+    var n = function (x, c) { return (+x || 0).toFixed(c).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.'); };
+    var tot = (+d.ent || 0) + (+d.fal || 0);
+    return ['Space Logistics · ' + k.slice(8, 10) + '/' + k.slice(5, 7) + '/' + k.slice(0, 4) + (nome ? ' · ' + nome : ''),
+      'Entregues: ' + n(d.ent, 0) + ' · Insucessos: ' + n(d.fal, 0) + (tot ? ' · Sucesso: ' + n(d.ent / tot * 100, 1) + '%' : ''),
+      (+d.par ? 'Paradas: ' + n(d.par, 0) + ' · ' : '') + 'Horas: ' + n(d.hr, 2),
+      'Ganho bruto: R$ ' + n(d.gan, 2)].join('\n');
+  }
+  return { projetarMes: projetarMes, ausencia: ausencia, resumoTexto: resumoTexto, horas: horas, rotaHoras: rotaHoras, valRegra: valRegra, regrasAplicadas: regrasAplicadas, bonusAuto: bonusAuto, montarDia: montarDia };
 });

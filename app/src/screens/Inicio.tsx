@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import CALC from '../calc';
 import { useApp } from '../store';
 import { useNav } from '../nav';
 import { Barra, Botao, Card, Chips, Kpi, Linha, SeletorMes, T } from '../ui';
 import { C } from '../theme';
-import { brl, dbr, num, pct, somaMes, ultimoDia } from '../format';
+import { brl, dbr, num, pct, semana, somaMes, ultimoDia } from '../format';
 import { daEmpresa, porEmpresa, porMotorista, somar } from '../stats';
 import type { Registro } from '../types';
 
@@ -37,9 +38,8 @@ export default function Inicio() {
       if (m.ent + m.fal >= 30 && alvo && m.suc * 100 < alvo) avisos.push(`${m.nome}: taxa ${pct(m.suc)} (meta ${num(alvo, 2)}%)`);
     });
     app.boot!.usuarios.filter((u) => u.motorista && u.ativo).forEach((u) => {
-      const ult = app.registros.find((r) => r.mot === u.id)?.data;
-      const d = ult ? Math.floor((Date.parse(hoje) - Date.parse(ult)) / 864e5) : 0;
-      if (d >= 3) avisos.push(`${u.nome}: sem registro há ${d} dias`);
+      const au = CALC.ausencia(app.registros.filter((r) => r.mot === u.id).map((r) => r.data), hoje);
+      if (au?.alerta) avisos.push(`${u.nome}: sem registro há ${au.dias} dias`);
     });
   }
   const abertos = app.boot!.pedidos.filter((p) => p.status === 'aberto');
@@ -49,6 +49,14 @@ export default function Inicio() {
     return { i, v: G || emp ? x.ger : x.liq };
   });
   const mx = Math.max(1, ...semanas.map((x) => x.v));
+  const projecao = mes === hoje.slice(0, 7) ? CALC.projetarMes(recorte(app.registros).map((r) => ({ mot: r.mot, data: r.data, ganho: r.dia.gan })), hoje) : null;
+  // insucessos: o pior dia do mês e quantos dias atingiram a meta
+  const comPacotes = lista.filter((r) => r.dia.ent + r.dia.fal > 0);
+  const pior = comPacotes.reduce<Registro | null>((a, r) => (!a || r.dia.fal / (r.dia.ent + r.dia.fal) > a.dia.fal / (a.dia.ent + a.dia.fal) ? r : a), null);
+  const pesos = porEmpresa(lista, E).filter((x) => x.e.metaSuc > 0);
+  const peso = pesos.reduce((a, x) => a + x.ent + x.fal, 0);
+  const alvoSuc = peso ? pesos.reduce((a, x) => a + x.e.metaSuc * (x.ent + x.fal), 0) / peso : 0;
+  const naMeta = alvoSuc ? comPacotes.filter((r) => (r.dia.ent / (r.dia.ent + r.dia.fal)) * 100 >= alvoSuc).length : 0;
   const corSuc = (suc: number, m: number) => (!m || !isFinite(suc) ? undefined : suc * 100 >= m ? C.okText : C.errText);
 
   return (
@@ -65,7 +73,7 @@ export default function Inicio() {
           <Barra valor={valor / metaGanho} cor={C.orange} fundo="#ffffff33" />
           <T v="mut" cor={C.onDark}>{pct(valor / metaGanho)} da meta de {brl(metaGanho)}</T>
         </> : null}
-        {mes === hoje.slice(0, 7) && +hoje.slice(8) >= 3 && s.ger > 0 ? <T v="mut" cor={C.onDark}>Projeção bruta do mês: {brl(s.ger / +hoje.slice(8) * ultimoDia(mes))}</T> : null}
+        {projecao != null ? <T v="mut" cor={C.onDark}>Projeção bruta do mês: {brl(projecao)}</T> : null}
       </Card>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
         <Kpi l="Taxa de sucesso" v={pct(s.suc)} cor={emp ? corSuc(s.suc, E.find((e) => e.id === emp)?.metaSuc || 0) : undefined} />
@@ -93,6 +101,13 @@ export default function Inicio() {
         </Card>
       ) : null}
 
+      {pior && pior.dia.fal > 0 ? (
+        <Card>
+          <T v="h2">Onde estão os insucessos</T>
+          <T>Pior dia: {semana(pior.data)} {dbr(pior.data)}, {num(pior.dia.fal)} insucessos em {num(pior.dia.ent + pior.dia.fal)} pacotes ({pct(pior.dia.ent / (pior.dia.ent + pior.dia.fal))} de sucesso).</T>
+          {alvoSuc ? <T v="mut">{naMeta} de {comPacotes.length} {comPacotes.length === 1 ? 'dia' : 'dias'} na meta de {num(alvoSuc, 0)}%</T> : null}
+        </Card>
+      ) : null}
       <Card>
         <T v="h2">Evolução por semana</T>
         {semanas.filter((x) => x.i * 7 < ultimoDia(mes)).map((x) => (

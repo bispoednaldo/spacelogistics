@@ -93,8 +93,9 @@ function useStore() {
     const m = new Map<string, Registro>();
     [...boot.dias, ...extras].forEach((r) => m.set(r.data + '|' + r.mot, r));
     pend.forEach((p) => {
-      const x = /^\/dias\/([^/]+)\/(\d{4}-\d\d-\d\d)$/.exec(p.path);
+      const x = /^\/dias\/([^/]+)\/(\d{4}-\d\d-\d\d)(?:\?de=(\d{4}-\d\d-\d\d))?$/.exec(p.path);
       if (!x) return;
+      if (x[3]) m.delete(x[3] + '|' + x[1]);
       if (p.method === 'DELETE') m.delete(x[2] + '|' + x[1]); else m.set(x[2] + '|' + x[1], { mot: x[1], data: x[2], dia: p.body as Dia });
     });
     return [...m.values()]
@@ -140,8 +141,8 @@ function useStore() {
   };
   const salvarDia = async (mot: string, k: string, dia: Dia, despesas: Desp[], antiga?: string) => {
     if (!gestor && mot === eu!.id) await guardarDesp(k, despesas, antiga);
-    if (antiga && antiga !== k) await mandar('DELETE', `/dias/${mot}/${antiga}`);
-    await mandar('PUT', `/dias/${mot}/${k}`, { ...dia, desp: [], dep: 0 }); // despesas nunca vão ao servidor
+    // mudança de data vai num pedido só: o servidor nunca apaga o antigo sem gravar o novo
+    await mandar('PUT', `/dias/${mot}/${k}${antiga && antiga !== k ? `?de=${antiga}` : ''}`, { ...dia, desp: [], dep: 0 }); // despesas nunca vão ao servidor
   };
   const excluirDia = async (mot: string, k: string) => {
     if (!gestor && mot === eu!.id) await guardarDesp(k, []);

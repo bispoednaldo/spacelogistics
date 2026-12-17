@@ -461,14 +461,22 @@ export async function handle(request, env) {
     // /api/dias/:motorista/:data
     if (seg[0] === 'dias' && seg.length === 3 && (m === 'PUT' || m === 'DELETE')) {
       const [, mid, data] = seg;
-      if (!DATA.test(data)) return erro(400, 'data_invalida');
+      if (!dataReal(data)) return erro(400, 'data_invalida');
+      // ?de=AAAA-MM-DD: o dia mudou de data; grava o novo e apaga o antigo na mesma transação
+      const de = m === 'PUT' && url.searchParams.get('de') !== data ? url.searchParams.get('de') || '' : '';
+      if (de && !dataReal(de)) return erro(400, 'data_invalida');
       if (!souG && mid !== eu.id) return erro(403, 'so_proprios_dados');
       const dono = await env.DB.prepare('SELECT * FROM usuarios WHERE id=?').bind(mid).first();
       if (!dono) return erro(404, 'motorista_inexistente');
       if (!dono.motorista) return erro(400, 'usuario_nao_e_motorista');
-      const bl = await bloqueado(env, eu, mid, data);
-      if (bl) return erro(403, bl, { data });
-      const antigo = await lerDia(env, mid, data);
+      for (const k of de ? [data, de] : [data]) {
+        const bl = await bloqueado(env, eu, mid, k);
+        if (bl) return erro(403, bl, { data: k });
+      }
+      let antigo = await lerDia(env, mid, data);
+      const origem = de ? await lerDia(env, mid, de) : null;
+      if (origem && antigo) return erro(409, 'data_ocupada', { data });
+      if (origem) antigo = origem;
       if (m === 'DELETE') {
         if (antigo) {
           await env.DB.batch([
@@ -488,9 +496,10 @@ export async function handle(request, env) {
         if (!existentes.includes(r.emp) && !jaTinha.includes(r.emp)) return erro(400, 'empresa_invalida', { emp: r.emp });
         if (!permitidas.includes(r.emp) && !jaTinha.includes(r.emp)) return erro(403, 'empresa_nao_liberada', { emp: r.emp });
       }
-      const cmds = cmdsDias(env, [{ id: mid, data, dia }]);
-      if (estavel(semDesp(antigo)) !== estavel(dia)) {
-        cmds.push(audCmd(env, eu, { acao: 'dia', alvo: mid, data, resumo: resumoDia(antigo, dia), antes: semDesp(antigo), depois: dia }));
+      const cmds = [...(origem ? cmdApagarDia(env, mid, de) : []), ...cmdsDias(env, [{ id: mid, data, dia }])];
+      if (origem || estavel(semDesp(antigo)) !== estavel(dia)) {
+        const resumo = origem ? `Mudou o dia de ${dbr(de)} para ${dbr(data)}. ${resumoDia(antigo, dia)}` : resumoDia(antigo, dia);
+        cmds.push(audCmd(env, eu, { acao: 'dia', alvo: mid, data, resumo, antes: semDesp(antigo), depois: dia }));
       }
       await env.DB.batch(cmds);
       return J({ ok: true, dia });
@@ -655,7 +664,7 @@ export async function handle(request, env) {
           const lista = []; let ign = 0;
           for (const d of Array.isArray(b.dias) ? b.dias : []) {
             const dono = porEmail[String(d.email || '').toLowerCase()];
-            if (!dono || !DATA.test(d.data || '')) { ign++; continue; }
+            if (!dono || !dataReal(d.data)) { ign++; continue; }
             const dia = cleanDiaBackup(d.dia, dono);
             if (!dia.rotas.length) { ign++; continue; }
             lista.push({ id: dono.id, data: d.data, dia });

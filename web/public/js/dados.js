@@ -62,7 +62,9 @@ const hideGate=()=>{$('#gate').hidden=true};
 function sair(){try{localStorage.removeItem(BOOTK)}catch(e){}location.href='/cdn-cgi/access/logout'}
 async function init(){setSt();await carregar();if(eu)urlRestaura()}
 // o servidor refaz as contas; a versão dele (retornada) é a que vale
-async function putDia(k,mot,v){
+async function putDia(k,mot,v,de){
+  if(de&&docs[de]){delete docs[de][mot];if(!Object.keys(docs[de]).length)delete docs[de]}
+  if(de&&!isG()&&mot===eu.id)delete DESPL[de];
   if(!isG()&&mot===eu.id){ // despesas: só neste aparelho
     const L=(v.desp||[]).filter(d=>+d.val>0).map(d=>({cat:d.cat,val:+d.val}));
     if(L.length)DESPL[k]=L;else delete DESPL[k];
@@ -70,14 +72,14 @@ async function putDia(k,mot,v){
   }
   (docs[k]||(docs[k]={}))[mot]=v;rebuild();render();
   const env={...v,desp:[],dep:0}; // o servidor nunca recebe despesas
-  const r=await enviar('PUT','/dias/'+mot+'/'+k,env);
+  const r=await enviar('PUT','/dias/'+mot+'/'+k+(de?'?de='+de:''),env);
   if(r&&r.dia&&docs[k]){docs[k][mot]=comDesp(k,mot,r.dia);rebuild();render()}
 }
 async function delDia(k,mot){
   if(!isG()&&mot===eu.id&&DESPL[k]){delete DESPL[k];gravDesp()}
   if(docs[k]){delete docs[k][mot];if(!Object.keys(docs[k]).length)delete docs[k]}rebuild();render();await enviar('DELETE','/dias/'+mot+'/'+k)
 }
-const saveEntry=(k,v)=>putDia(k,formMot,v);
+const saveEntry=(k,v,de)=>putDia(k,formMot,v,de);
 const delEntry=k=>delDia(k,formMot);
 
 /* ---------- cálculo ---------- */
