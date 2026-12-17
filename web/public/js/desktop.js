@@ -127,9 +127,9 @@ function dkRes(box,m,comp){
   const list=rows.map(r=>r[1]),s=calc(list),pe=porEmpresa(list,true);
   const metaSuc=comp?(+em.metaSuc||0):metaSucPond(pe.map(o=>({m:+o.metaSuc||0,w:o.ent+o.fal})));
   const sucCls=isNaN(s.suc)||!(metaSuc>0)?'':(s.suc*100>=metaSuc?'pos':'neg'),bon=list.reduce((t,e)=>t+(+e.bon||0)+(+e.bex||0),0);
-  const kSuc=(metaSuc>0?`meta ${pf(metaSuc)}%`:'meta não definida'),vl=x=>isNaN(x)?'—':brl(x);
+  const kSuc=(metaSuc>0?'':'meta não definida'),vl=x=>isNaN(x)?'—':brl(x);
   const hero=`<div class="hero dkh"><div class="hl2">${comp?'Ganho bruto · '+esc(em.nome):'Ganho no mês'}</div><div class="hv">${brl(s.ger)}</div>${compHero(m,s,comp)}${projHtml(s.ger,m,comp?(+em.metaGanho||0):0)}${comp&&bon?`<div class="hl2">bônus ${brl(bon)}</div>`:''}</div>`;
-  const K=[dkKb('','Pacotes entregues',num(s.ent,0),`${num(s.pd,1)}/dia · ${plu(s.fal,'insucesso','insucessos')}`),dkKb(sucCls,'Taxa de sucesso',pct(s.suc),kSuc)];
+  const K=[dkKb('','Pacotes entregues',num(s.ent,0),`${plu(s.fal,'insucesso','insucessos')}`),dkKb(sucCls,'Taxa de sucesso',pct(s.suc),kSuc)];
   if(comp)K.push(dkKb('','Ganho por pacote',vl(s.ppp),'bruto'),dkKb('','Pacotes por hora',isNaN(s.pph)?'—':num(s.pph,0),`${fmtH(s.hr)} trabalhadas`),dkKb('','Paradas',num(s.par,0),s.par?`${brl(s.ger/s.par)} brutos por parada`:''));
   else K.push(dkKb('','Ganho por hora',vl(s.rh),`${isNaN(s.pph)?'—':num(s.pph,0)} pacotes/h`),dkKb('','Ganho por parada',vl(s.rpar),`${num(s.par,0)} paradas no mês`));
   box.innerHTML=`<div class="hy1">${hero}<section class="kbar" style="--n:${K.length===5?5:K.length>4?3:4}" aria-label="Indicadores do mês">${K.join('')}</section></div>
@@ -148,7 +148,7 @@ function dkSel(kind){
 const dkHeroF=(tit,s,m,flt,mg)=>`<div class="hero dkh"><div class="hl2">${tit}</div><div class="hv">${brl(s.ger)}</div>${compHero(m,s,flt,'ger')}${projHtml(s.ger,m,mg||0)}</div>`;
 function dkKbF(s,metaSuc,metaG){
   const sucCls=isNaN(s.suc)||!(metaSuc>0)?'':(s.suc*100>=metaSuc?'pos':'neg'),vl=x=>isNaN(x)?'—':brl(x);
-  const K=[dkKb('','Pacotes entregues',num(s.ent,0),`${num(s.pd,1)}/dia · ${plu(s.fal,'insucesso','insucessos')}`),dkKb(sucCls,'Taxa de sucesso',pct(s.suc),(metaSuc>0?`meta ${pf(metaSuc)}%`:'meta não definida')),
+  const K=[dkKb('','Pacotes entregues',num(s.ent,0),`${plu(s.fal,'insucesso','insucessos')}`),dkKb(sucCls,'Taxa de sucesso',pct(s.suc),(metaSuc>0?'':'meta não definida')),
     dkKb('','Ganho por hora',vl(s.rh),`${isNaN(s.pph)?'—':num(s.pph,0)} pacotes/h`),dkKb('','Ganho por parada',vl(s.rpar),`${num(s.par,0)} paradas no mês`),
     dkKb('','Horas trabalhadas',fmtH(s.hr),s.dias?`${fmtH(s.hr/s.dias)} por dia`:'')];
   if(metaG>0)K.splice(1,0,dkKb(s.ger>=metaG?'pos':'','Meta de ganho',pct(s.ger/metaG),`faltam ${brl(Math.max(0,metaG-s.ger))} de ${brl(metaG)}`));

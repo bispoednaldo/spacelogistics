@@ -173,7 +173,6 @@ button.lnk{background:none;border:0;color:var(--act);font-weight:700;padding:0;w
 
 /* acessibilidade: glifos além da cor, régua e faixa legíveis por toque e teclado */
 .tx.pos::before{content:"\2713\00a0"}.tx.neg::before{content:"\25BC\00a0"}
-.kb.pos .kq::before{content:"\2713\00a0"}.kb.neg .kq::before{content:"\25BC\00a0"}
 .cd.ok .ct::before{content:"\2713\00a0"}.cd.bad .ct::before{content:"\25BC\00a0"}
 .hc[data-hc]{cursor:pointer}
 .hc:focus-visible,.gd:focus-visible,button.cd:focus-visible,.lk-row:focus-visible{outline:2px solid var(--tx);outline-offset:2px}
@@ -198,3 +197,7 @@ button.lnk{background:none;border:0;color:var(--act);font-weight:700;padding:0;w
 .wd .wv,.wd .wt,.wd .wc{text-align:right;white-space:nowrap}
 .cd.out{outline:2px dashed var(--bad);outline-offset:-3px}
 .cd.out .cn::after{content:"\00a0!"; font-weight:700}
+
+/* respiro entre blocos: cada tela empilha os blocos com o mesmo vão, sem margens próprias */
+html[data-layout=desk] :is(#v-res,#v-mot,#v-emp,#dk-dias):not([hidden]){display:flex;flex-direction:column;gap:var(--gap)}
+html[data-layout=desk] :is(#v-res,#v-mot,#v-emp,#dk-dias)>*{margin:0}

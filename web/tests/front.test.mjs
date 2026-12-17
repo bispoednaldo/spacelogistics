@@ -168,8 +168,8 @@ await T('relatório por motorista e Por motorista no Resumo (só gestor)', async
   const rd = G2.js(`(relData('m','2026-12',{t:'m',id:Object.keys(docs['2026-12-01'])[0]}).s.ent)`); assert.ok(rd === 170 || rd === 75, 'rd=' + rd);
   G2.view('res'); await sleep(30); assert.match(G2.q('#v-res').textContent, /Ranking de motoristas/);
   const jv = await abrir('joao@x.com'); assert.equal(/Por motorista/.test(jv.q('#v-res').textContent), false);
-  assert.match(jv.q('#v-res').textContent, /meta 97,50%/); assert.equal(/da meta de/.test(jv.q('#v-res').textContent), false); // vê a meta de sucesso da empresa, não a de ganhos
-  assert.match(G2.q('#v-res').textContent, /meta 97,50%/); assert.equal(/da meta de|meta de R\$/.test(G2.q('#v-res').textContent), false); // gestor não tem meta de ganho em R$
+  assert.doesNotMatch(jv.q('#v-res').textContent, /meta 97,50%|atingida/); assert.equal(/da meta de/.test(jv.q('#v-res').textContent), false); // card de taxa sem texto de meta; sem meta de ganhos
+  assert.doesNotMatch(G2.q('#v-res').textContent, /meta 97,50%|atingida/); assert.equal(/da meta de|meta de R\$/.test(G2.q('#v-res').textContent), false); // gestor não tem meta de ganho em R$
   assert.equal(jv.js('Object.keys(docs).length'), 3 > 2 ? jv.js('Object.keys(docs).length') : 0); // só os dele
   assert.equal(jv.js('Object.values(docs).every(o=>Object.keys(o).length===1)'), true);
 });

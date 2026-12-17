@@ -10,8 +10,8 @@ function dkSemDia(rows){
   return B.map((b,i)=>({n:DK_SEM[i],d:b.dias.size,mg:b.dias.size?b.ger/b.dias.size:NaN,tx:(b.ent+b.fal)?b.ent/(b.ent+b.fal):NaN}));
 }
 function dkSemDiaHtml(rows,metaSuc){
-  const S=dkSemDia(rows),mx=Math.max(1,...S.filter(x=>x.d).map(x=>x.mg)),best=S.reduce((a,x)=>x.d&&(!a||x.mg>a.mg)?x:a,null);
-  const linhas=S.map(x=>`<div class="wd${best&&x===best?' best':''}"><span class="wn">${x.n}</span><span class="wb" aria-hidden="true"><i style="width:${x.d?(x.mg/mx*100).toFixed(1):0}%"></i></span><span class="wv">${x.d?brl(x.mg):'—'}</span><span class="wt ${x.d&&metaSuc>0?(x.tx*100>=metaSuc?'tx pos':'tx neg'):''}">${x.d?pct(x.tx):''}</span><span class="wc mut">${x.d?x.d+(x.d===1?' dia':' dias'):'sem dados'}</span></div>`).join('');
+  const S=dkSemDia(rows).filter(x=>x.d),mx=Math.max(1,...S.map(x=>x.mg)),best=S.reduce((a,x)=>!a||x.mg>a.mg?x:a,null);
+  const linhas=S.map(x=>`<div class="wd${best&&x===best?' best':''}"><span class="wn">${x.n}</span><span class="wb" aria-hidden="true"><i style="width:${(x.mg/mx*100).toFixed(1)}%"></i></span><span class="wv">${brl(x.mg)}</span><span class="wt ${metaSuc>0?(x.tx*100>=metaSuc?'tx pos':'tx neg'):''}">${pct(x.tx)}</span><span class="wc mut">${x.d+(x.d===1?' dia':' dias')}</span></div>`).join('')||'<p class="mut">Sem lançamentos neste mês.</p>';
   return `<section class="pn"><header class="ph"><h3>Por dia da semana</h3><span class="mut sm">Ganho médio por dia trabalhado${best?' · melhor: '+best.n:''}</span></header><div class="wdl" role="table" aria-label="Ganho médio e taxa por dia da semana">${linhas}</div></section>`;
 }
 
