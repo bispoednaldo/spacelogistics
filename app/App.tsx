@@ -7,21 +7,34 @@ import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold } from '@expo-goog
 import { SpaceGrotesk_500Medium, SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk';
 import { IBMPlexMono_500Medium } from '@expo-google-fonts/ibm-plex-mono';
 import { StoreProvider, useApp } from './src/store';
-import { C, E, F } from './src/theme';
-import { Botao, Campo, Icone, Simbolo, T, s } from './src/ui';
+import { C, E, F, aplicarTema, escuro, type Tema } from './src/theme';
+import { TemaCtx, useTema } from './src/tema';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Botao, Campo, Folha, Icone, Simbolo, T, recriarEstilos, s } from './src/ui';
+import { nomeMes, somaMes } from './src/format';
 import { Nav, Rota } from './src/nav';
 import Inicio from './src/screens/Inicio';
 import Dias from './src/screens/Dias';
 import Registro from './src/screens/Registro';
 import Metas from './src/screens/Metas';
 import Relatorios from './src/screens/Relatorios';
-import { Empresas, EditarEmpresa, Usuarios, EditarUsuario } from './src/screens/Cadastros';
-import { Mais, Fechamento, Historico } from './src/screens/Mais';
+import Config from './src/screens/Config';
+import { EditarEmpresa, EditarUsuario } from './src/screens/Cadastros';
+import { Empresas, Motorista } from './src/screens/Desempenho';
+import { Conta, Mais } from './src/screens/Mais';
 
 export default function App() {
   const [ok] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, SpaceGrotesk_500Medium, SpaceGrotesk_700Bold, IBMPlexMono_500Medium });
-  if (!ok) return <View style={{ flex: 1, backgroundColor: C.deep }} />;
-  return <SafeAreaProvider><StoreProvider><Raiz /></StoreProvider></SafeAreaProvider>;
+  const [tema, setTema] = useState<Tema | null>(null);
+  const usar = (v: Tema) => { aplicarTema(v); recriarEstilos(); setTema(v); };
+  useEffect(() => { AsyncStorage.getItem('tema').then((v) => usar((v as Tema) || 'auto')); }, []);
+  if (!ok || !tema) return <View style={{ flex: 1, backgroundColor: C.deep }} />;
+  const mudar = (v: Tema) => { AsyncStorage.setItem('tema', v); usar(v); };
+  return (
+    <TemaCtx.Provider value={{ tema, mudar }}>
+      <SafeAreaProvider><StoreProvider><Raiz /></StoreProvider></SafeAreaProvider>
+    </TemaCtx.Provider>
+  );
 }
 
 function Entrada() {
@@ -62,8 +75,10 @@ function Entrada() {
 }
 
 function Raiz() {
-  const app = useApp();
+  const app = useApp(), { tema } = useTema();
   const [pilha, setPilha] = useState<Rota[]>([{ tela: 'inicio' }]);
+  const [mesInicio, setMesInicio] = useState('');
+  const [escolhendo, setEscolhendo] = useState(false);
   const nav = {
     ir: (r: Rota) => setPilha((p) => [...p, r]),
     aba: (tela: Rota['tela']) => setPilha([{ tela }]),
@@ -75,15 +90,15 @@ function Raiz() {
   }, [pilha.length]);
   useEffect(() => { setPilha([{ tela: 'inicio' }]); }, [app.gestor, app.fase]);
 
-  if (app.fase !== 'pronto') return <Entrada />;
+  if (app.fase !== 'pronto') return <Entrada key={tema} />;
   const r = pilha[pilha.length - 1];
-  const telas = { inicio: Inicio, dias: Dias, registro: Registro, metas: Metas, relatorios: Relatorios, empresas: Empresas, empresa: EditarEmpresa,
-    usuarios: Usuarios, usuario: EditarUsuario, mais: Mais, fechamento: Fechamento, historico: Historico };
-  const Tela = telas[r.tela];
+  const telas = { inicio: Inicio, dias: Dias, registro: Registro, metas: Metas, relatorios: Relatorios, motorista: Motorista, empresas: Empresas,
+    empresa: EditarEmpresa, usuario: EditarUsuario, mais: Mais, config: Config, conta: Conta };
+  const Tela = telas[r.tela] as React.ComponentType<any>;
   // mesmos itens, ícones e ordem do menu da versão web (contorno; preenchido quando ativo)
   type Aba = [Rota['tela'], string, React.ComponentProps<typeof Icone>['n'], React.ComponentProps<typeof Icone>['n']];
   const abas: Aba[] = app.gestor
-    ? [['inicio', 'Início', 'casa', 'casa_f'], ['dias', 'Dias', 'dias', 'dias'], ['empresas', 'Empresas', 'empresas', 'empresas_f'], ['mais', 'Mais', 'mais', 'mais']]
+    ? [['inicio', 'Início', 'casa', 'casa_f'], ['motorista', 'Motorista', 'foguete', 'foguete_f'], ['empresas', 'Empresas', 'empresas', 'empresas_f'], ['mais', 'Mais', 'mais', 'mais']]
     : [['inicio', 'Início', 'casa', 'casa_f'], ['dias', 'Dias', 'dias', 'dias'], ['relatorios', 'Relatórios', 'relatorios', 'relatorios'], ['metas', 'Meta', 'destino', 'destino_f']];
   const aba = ([tela, rotulo, ic, cheio]: Aba) => {
     const on = pilha[0].tela === tela;
@@ -96,10 +111,13 @@ function Raiz() {
   };
   const hora = new Date().getHours();
   const saudacao = app.gestor ? 'Gestor' : hora < 12 ? 'Bom dia,' : hora < 18 ? 'Boa tarde,' : 'Boa noite,';
+  const atual = app.hoje().slice(0, 7), mes = mesInicio || atual;
+  const rotuloMes = `${nomeMes(mes)[0].toUpperCase()}${nomeMes(mes).slice(1, 3)} ${mes.slice(0, 4)}`;
+  const meses = [...new Set([atual, somaMes(atual, -1), mes, ...app.boot!.meses])].sort().reverse();
   const redondo = { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: '#FFFFFF33', alignItems: 'center', justifyContent: 'center' } as const;
   return (
     <Nav.Provider value={nav}>
-      <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <View key={tema} style={{ flex: 1, backgroundColor: C.bg }}>
         <StatusBar style="light" />
         <SafeAreaView edges={['top', 'left', 'right']} style={{ backgroundColor: C.deep, borderBottomLeftRadius: 16, borderBottomRightRadius: 16 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: E.s3, paddingHorizontal: E.s4, paddingVertical: E.s3 }}>
@@ -113,13 +131,18 @@ function Raiz() {
                 {[app.offline ? 'offline' : '', app.pend.length ? `${app.pend.length} aguardando envio` : ''].filter(Boolean).join(' · ')}
               </Text> : null}
             </View>
-            {!app.gestor ? <Pressable accessibilityRole="button" accessibilityLabel="Conta" onPress={() => nav.ir({ tela: 'mais' })} style={redondo}><Icone n="usuario" cor={C.white} /></Pressable> : null}
+            {app.gestor && r.tela === 'inicio' ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Mês exibido" onPress={() => setEscolhendo(true)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1, borderColor: '#FFFFFF33' }}>
+                <Text style={{ fontFamily: F.tb, fontSize: 13, color: C.white }}>{rotuloMes}</Text><Icone n="abaixo" size={13} cor={C.white} />
+              </Pressable>
+            ) : null}
+            {!app.gestor ? <Pressable accessibilityRole="button" accessibilityLabel="Conta" onPress={() => nav.ir({ tela: 'conta' })} style={redondo}><Icone n="usuario" cor={C.white} /></Pressable> : null}
           </View>
         </SafeAreaView>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <ScrollView key={pilha.length + r.tela} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: E.s4, gap: E.s4, paddingBottom: 40 }}
             refreshControl={<RefreshControl refreshing={false} onRefresh={app.carregar} colors={[C.btn]} tintColor={C.act} />}>
-            <Tela {...(r as any)} />
+            <Tela {...(r as any)} {...(r.tela === 'inicio' ? { mes, onMes: setMesInicio } : {})} />
           </ScrollView>
         </KeyboardAvoidingView>
         <SafeAreaView edges={['bottom', 'left', 'right']} style={{ backgroundColor: C.card }}>
@@ -132,6 +155,13 @@ function Raiz() {
             {abas.slice(2).map(aba)}
           </View>
         </SafeAreaView>
+        <Folha aberta={escolhendo} fechar={() => setEscolhendo(false)} titulo="Mês exibido">
+          {meses.map((m) => (
+            <Pressable key={m} accessibilityRole="button" onPress={() => { setMesInicio(m); setEscolhendo(false); }} style={s.linha}>
+              <Text style={{ fontFamily: m === mes ? F.tb : F.t, fontSize: 16, color: m === mes ? C.act : C.tx }}>{nomeMes(m)}</Text>
+            </Pressable>
+          ))}
+        </Folha>
       </View>
     </Nav.Provider>
   );

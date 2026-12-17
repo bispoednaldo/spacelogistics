@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { Share, View } from 'react-native';
+import { Pressable, Share, View } from 'react-native';
 import CALC from '../calc';
 import { avisar, confirmar, useApp } from '../store';
 import { useNav } from '../nav';
-import { Botao, Campo, Card, Chips, T, s } from '../ui';
+import { Botao, Campo, Card, Chips, Par, T, s } from '../ui';
 import { C } from '../theme';
 import { brl, dataBR, dbr, deBR, horaValida, mascaraData, mascaraHora, num, parseBR } from '../format';
 import { api, errMsg } from '../api';
@@ -26,6 +26,7 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
   })) : [nova()]);
   const [desp, setDesp] = useState(() => (antigo?.desp || []).map((d) => ({ cat: d.cat, val: txt(d.val) })));
   const [marcar, setMarcar] = useState(false);
+  const [aberta, setAberta] = useState<number | null>(null);
   const [motivo, setMotivo] = useState('');
   const [indo, setIndo] = useState(false);
   // versão do dia no momento em que o formulário abriu
@@ -83,23 +84,28 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
         <Card key={i}>
           <T v="h2">Rota {i + 1}</T>
           <Chips opcoes={emps.map((e) => [e.id, e.nome] as [string, string])} valor={r.emp} onChange={(v) => { const e = emps.find((x) => x.id === v)!; muda(i, { emp: v, un: txt(e.un), fx: txt(e.fx) }); }} />
-          <View style={s.row}>
+          <Par>
             <Campo rotulo="Entregues *" value={r.ent} onChangeText={(t) => muda(i, { ent: t.replace(/\D/g, '') })} keyboardType="number-pad" erro={marcar && r.ent === ''} />
             <Campo rotulo="Insucessos *" value={r.fal} onChangeText={(t) => muda(i, { fal: t.replace(/\D/g, '') })} keyboardType="number-pad" erro={marcar && r.fal === ''} />
-          </View>
-          <View style={s.row}>
+          </Par>
+          <Par>
             <Campo rotulo="Início *" value={r.ini} placeholder="08:00" onChangeText={(t) => muda(i, { ini: mascaraHora(t) })} keyboardType="number-pad" erro={marcar && (!r.ini || !horaValida(r.ini))} />
             <Campo rotulo="Término *" value={r.fim} placeholder="17:00" onChangeText={(t) => muda(i, { fim: mascaraHora(t) })} keyboardType="number-pad" erro={marcar && (!r.fim || !horaValida(r.fim))} />
-          </View>
-          <View style={s.row}>
             <Campo rotulo="Paradas" value={r.par} onChangeText={(t) => muda(i, { par: t.replace(/\D/g, '') })} keyboardType="number-pad" />
+          </Par>
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: aberta === i }} onPress={() => setAberta(aberta === i ? null : i)} style={{ minHeight: 44, justifyContent: 'center' }}>
+            <T v="b" cor={C.act}>{aberta === i ? '▾' : '▸'} {G ? 'Valor por pacote e detalhes da rota' : 'Detalhes da rota'}</T>
+          </Pressable>
+          {aberta === i ? <>
             <Campo rotulo="Nome da rota" value={r.nome} onChangeText={(t) => muda(i, { nome: t })} maxLength={40} />
-          </View>
-          {G ? <View style={s.row}>
-            <Campo rotulo="R$ por pacote" value={r.un} onChangeText={(t) => muda(i, { un: t })} keyboardType="decimal-pad" />
-            <Campo rotulo="Fixo (R$)" value={r.fx} onChangeText={(t) => muda(i, { fx: t })} keyboardType="decimal-pad" />
-            <Campo rotulo="Bônus manual (R$)" value={r.bex} onChangeText={(t) => muda(i, { bex: t })} keyboardType="numbers-and-punctuation" />
-          </View> : null}
+            {G ? <>
+              <Par>
+                <Campo rotulo="R$ por pacote" value={r.un} onChangeText={(t) => muda(i, { un: t })} keyboardType="decimal-pad" />
+                <Campo rotulo="Fixo (R$)" value={r.fx} onChangeText={(t) => muda(i, { fx: t })} keyboardType="decimal-pad" />
+              </Par>
+              <Campo rotulo="Bônus manual (R$)" value={r.bex} onChangeText={(t) => muda(i, { bex: t })} keyboardType="numbers-and-punctuation" />
+            </> : null}
+          </> : null}
           {rotas.length > 1 ? <Botao tipo="perigo" titulo="Remover rota" onPress={() => setRotas((L) => L.filter((_, j) => j !== i))} /> : null}
         </Card>
       ))}
@@ -112,8 +118,8 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
           {desp.map((d, i) => (
             <View key={i} style={{ gap: 8 }}>
               <Chips opcoes={CATS.map((c) => [c, c] as [string, string])} valor={d.cat} onChange={(v) => setDesp((L) => L.map((x, j) => (j === i ? { ...x, cat: v } : x)))} />
-              <View style={[s.row, { alignItems: 'flex-end' }]}>
-                <Campo rotulo="Valor (R$)" value={d.val} keyboardType="decimal-pad" onChangeText={(t) => setDesp((L) => L.map((x, j) => (j === i ? { ...x, val: t } : x)))} />
+              <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
+                <Campo rotulo="Valor (R$)" style={{ flex: 1 }} value={d.val} keyboardType="decimal-pad" onChangeText={(t) => setDesp((L) => L.map((x, j) => (j === i ? { ...x, val: t } : x)))} />
                 <Botao tipo="perigo" titulo="Remover" onPress={() => setDesp((L) => L.filter((_, j) => j !== i))} />
               </View>
             </View>

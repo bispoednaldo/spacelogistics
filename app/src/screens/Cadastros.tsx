@@ -2,26 +2,12 @@ import React, { useState } from 'react';
 import { Switch, View } from 'react-native';
 import { avisar, confirmar, useApp } from '../store';
 import { useNav } from '../nav';
-import { Botao, Campo, Card, Chips, Linha, T, s } from '../ui';
+import { api, errMsg } from '../api';
+import { Botao, Campo, Card, Chips, Par, T, s } from '../ui';
 import { brl, dataBR, deBR, mascaraData, num, parseBR } from '../format';
 import type { Empresa, Regra } from '../types';
 
 const txt = (v?: number) => (v ? String(v).replace('.', ',') : '');
-
-export function Empresas() {
-  const app = useApp(), nav = useNav();
-  return (
-    <>
-      <T v="h1">Empresas</T>
-      <Card>
-        {app.empresas.map((e) => <Linha key={e.id} titulo={e.nome} sub={`${brl(e.un)} por pacote · fixo ${brl(e.fx)} · ${e.regras.length} bônus`}
-          direita="›" onPress={() => nav.ir({ tela: 'empresa', id: e.id })} />)}
-        {!app.empresas.length ? <T v="mut">Nenhuma empresa cadastrada.</T> : null}
-      </Card>
-      <Botao titulo="+ Nova empresa" onPress={() => nav.ir({ tela: 'empresa' })} />
-    </>
-  );
-}
 
 type Rg = { nome: string; dia: string; min: string; tipo: Regra['tipo']; val: string; modo: Regra['modo']; ini: string; fim: string };
 export function EditarEmpresa({ id }: { id?: string }) {
@@ -54,14 +40,14 @@ export function EditarEmpresa({ id }: { id?: string }) {
       <T v="h1">{e ? e.nome : 'Nova empresa'}</T>
       <Card>
         <Campo rotulo="Nome" value={nome} onChangeText={setNome} maxLength={40} />
-        <View style={s.row}>
+        <Par>
           <Campo rotulo="R$ por pacote" value={un} onChangeText={setUn} keyboardType="decimal-pad" />
           <Campo rotulo="Fixo por rota (R$)" value={fx} onChangeText={setFx} keyboardType="decimal-pad" />
-        </View>
-        <View style={s.row}>
+        </Par>
+        <Par>
           <Campo rotulo="Meta de ganhos (R$)" value={mg} onChangeText={setMg} keyboardType="decimal-pad" />
           <Campo rotulo="Meta de sucesso (%)" value={ms} onChangeText={setMs} keyboardType="decimal-pad" />
-        </View>
+        </Par>
       </Card>
       {regras.map((r, i) => (
         <Card key={i}>
@@ -69,36 +55,28 @@ export function EditarEmpresa({ id }: { id?: string }) {
           <Campo rotulo="Nome" value={r.nome} onChangeText={(v) => muda(i, { nome: v })} />
           <Chips opcoes={[['-1', 'Todo dia'], ['0', 'dom'], ['1', 'seg'], ['2', 'ter'], ['3', 'qua'], ['4', 'qui'], ['5', 'sex'], ['6', 'sáb']]} valor={r.dia} onChange={(v) => muda(i, { dia: v })} />
           <Chips opcoes={[['fixo', 'Valor fixo'], ['todos', 'Por pacote (todos)'], ['pkg', 'Por pacote (a partir da faixa)']]} valor={r.tipo} onChange={(v) => muda(i, { tipo: v })} />
-          <View style={s.row}>
+          <Par>
             <Campo rotulo="A partir de (pacotes)" value={r.min} onChangeText={(v) => muda(i, { min: v.replace(/\D/g, '') })} keyboardType="number-pad" />
             <Campo rotulo="Valor (R$)" value={r.val} onChangeText={(v) => muda(i, { val: v })} keyboardType="decimal-pad" />
-          </View>
+          </Par>
           <Chips opcoes={[['acum', 'Acumula'], ['cond', 'Só a maior faixa']]} valor={r.modo} onChange={(v) => muda(i, { modo: v })} />
-          <View style={s.row}>
+          <Par>
             <Campo rotulo="Vale de (opcional)" value={r.ini} onChangeText={(v) => muda(i, { ini: mascaraData(v) })} keyboardType="number-pad" />
             <Campo rotulo="Até" value={r.fim} onChangeText={(v) => muda(i, { fim: mascaraData(v) })} keyboardType="number-pad" />
-          </View>
+          </Par>
           <Botao tipo="perigo" titulo="Remover bônus" onPress={() => setRegras((L) => L.filter((_, j) => j !== i))} />
         </Card>
       ))}
       <Botao tipo="sec" titulo="+ Adicionar bônus" onPress={() => setRegras((L) => [...L, { nome: '', dia: '-1', min: '0', tipo: 'fixo', val: '', modo: 'acum', ini: '', fim: '' }])} />
       <Botao titulo="Salvar empresa" onPress={salvar} />
+      {e ? <Botao tipo="sec" titulo="Recalcular bônus dos dias já lançados" onPress={() => confirmar('Recalcular bônus',
+        'Aplica as regras salvas a todos os dias já lançados, inclusive de meses fechados.', async () => {
+          try { const r = await api('POST', '/recalcular'); await app.carregar(); avisar(r.alterados ? `Bônus recalculado em ${r.alterados} dia(s).` : 'Nenhum dia precisou de ajuste.'); }
+          catch (x) { avisar('Não foi possível recalcular', errMsg(x)); }
+        })} /> : null}
+      {e ? <T v="mut">Mudar uma regra não altera os dias passados. Salve e use o botão acima para aplicá-la a eles.</T> : null}
       {e ? <Botao tipo="perigo" titulo="Excluir empresa" onPress={() => confirmar('Excluir empresa', `${e.nome} será removida dos cadastros e dos acessos dos motoristas.`,
         () => gravar(app.empresas.filter((x) => x.id !== e.id)))} /> : null}
-    </>
-  );
-}
-
-export function Usuarios() {
-  const app = useApp(), nav = useNav();
-  return (
-    <>
-      <T v="h1">Usuários</T>
-      <Card>
-        {app.boot!.usuarios.map((u) => <Linha key={u.id} titulo={u.nome} direita="›" onPress={() => nav.ir({ tela: 'usuario', id: u.id })}
-          sub={`${u.email} · ${[u.gestor && 'gestor', u.motorista && 'motorista'].filter(Boolean).join(' e ')}${u.ativo ? '' : ' · desativado'}`} />)}
-      </Card>
-      <Botao titulo="+ Novo usuário" onPress={() => nav.ir({ tela: 'usuario' })} />
     </>
   );
 }
@@ -122,10 +100,10 @@ export function EditarUsuario({ id }: { id?: string }) {
       </Card>
       {f.motorista ? (
         <Card>
-          <View style={s.row}>
+          <Par>
             <Campo rotulo="Veículo" value={f.veic} onChangeText={(veic) => set({ ...f, veic })} />
             <Campo rotulo="Placa" value={f.placa} onChangeText={(placa) => set({ ...f, placa })} autoCapitalize="characters" />
-          </View>
+          </Par>
           <T v="b">Empresas liberadas</T>
           {app.empresas.map((e) => <Chave key={e.id} l={e.nome} v={f.emps.includes(e.id)}
             set={(on) => set({ ...f, emps: on ? [...f.emps, e.id] : f.emps.filter((x) => x !== e.id) })} />)}

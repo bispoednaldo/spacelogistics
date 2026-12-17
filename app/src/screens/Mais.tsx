@@ -1,16 +1,45 @@
-import React, { useEffect, useState } from 'react';
-import { View } from 'react-native';
+// Menu "Mais" (gestor) e "Conta", como na versão web
+import React from 'react';
+import { Pressable, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import { avisar, confirmar, useApp } from '../store';
-import { useNav } from '../nav';
-import { Botao, Campo, Card, Chips, Linha, SeletorMes, T, s } from '../ui';
-import { dataBR, dbr, deBR, mascaraData, nomeMes } from '../format';
-import { api, errMsg } from '../api';
+import { useNav, type Rota } from '../nav';
+import { Abas, Botao, Card, Icone, T, s } from '../ui';
+import { C, type Tema } from '../theme';
+import { useTema } from '../tema';
 import { compartilharTexto } from '../arquivos';
+import { dataBR } from '../format';
+import { ICONES } from '../icones';
 
 export function Mais() {
-  const app = useApp(), nav = useNav();
+  const nav = useNav();
+  const itens: [Rota['tela'], keyof typeof ICONES, string, string][] = [
+    ['dias', 'dias', 'Dias', 'Registros do mês: abrir, editar e excluir'],
+    ['relatorios', 'relatorios', 'Relatórios', 'PDF, Excel e planilha do período'],
+    ['config', 'engrenagem', 'Configurações', 'Empresas, usuários, fechamento, histórico e backup'],
+    ['conta', 'conta', 'Conta', 'Tema, perfil e sair'],
+  ];
+  return (
+    <>
+      <T v="h1">Mais</T>
+      <Card>
+        <View>
+          {itens.map(([tela, ic, t, sub], i) => (
+            <Pressable key={tela} accessibilityRole="button" onPress={() => nav.ir({ tela })} style={({ pressed }) => [s.linha, i === itens.length - 1 && { borderBottomWidth: 0 }, pressed && { opacity: 0.6 }]}>
+              <Icone n={ic} />
+              <View style={{ flex: 1 }}><T v="b">{t}</T><T v="mut">{sub}</T></View>
+              <Icone n="avancar" size={14} cor={C.mut} />
+            </Pressable>
+          ))}
+        </View>
+      </Card>
+    </>
+  );
+}
+
+export function Conta() {
+  const app = useApp(), { tema, mudar } = useTema(), u = app.eu;
   const importar = async () => {
     const r = await DocumentPicker.getDocumentAsync({ type: ['application/json', '*/*'], copyToCacheDirectory: true });
     if (r.canceled) return;
@@ -20,100 +49,43 @@ export function Mais() {
       if (j.t !== 'despesas' || !j.d || typeof j.d !== 'object') throw new Error();
       const d: any = {};
       for (const [k, v] of Object.entries(j.d)) if (/^\d{4}-\d\d-\d\d$/.test(k) && Array.isArray(v)) d[k] = v.filter((x) => +x.val > 0).map((x) => ({ cat: String(x.cat), val: +x.val }));
-      await app.restaurarDesp(d);
-      avisar('Despesas restauradas', `${Object.keys(d).length} dia(s).`);
+      confirmar('Restaurar despesas', `${Object.keys(d).length} dia(s) do arquivo substituem os do aparelho.`, async () => { await app.restaurarDesp(d); avisar('Despesas restauradas'); });
     } catch { avisar('Arquivo inválido', 'Escolha um backup de despesas.'); }
   };
-  const item = (titulo: string, tela: Parameters<typeof nav.ir>[0]['tela'], sub?: string) => <Linha titulo={titulo} sub={sub} direita="›" onPress={() => nav.ir({ tela })} />;
+  const nDias = Object.keys(app.desp).length;
   return (
     <>
-      <T v="h1">Mais</T>
+      <T v="h1">Conta</T>
       <Card>
-        {item('Relatórios', 'relatorios', 'PDF e CSV')}
-        {app.gestor ? <>
-          {item('Usuários', 'usuarios')}
-          {item('Fechamento e liberações', 'fechamento')}
-          {item('Histórico de alterações', 'historico')}
-          <Linha titulo="Baixar backup" direita="›" onPress={async () => {
-            try { await compartilharTexto(`backup-spacelogistics-${app.hoje()}.json`, JSON.stringify(await api('GET', '/backup')), 'application/json'); }
-            catch (e) { avisar('Backup não gerado', errMsg(e)); }
+        <T v="b">{u.nome}</T>
+        {u.email ? <T v="mut">{u.email}</T> : null}
+        <T v="mut">Perfil: {[u.gestor && 'Gestor', u.motorista && 'Motorista'].filter(Boolean).join(' e ')}</T>
+      </Card>
+      {u.gestor && u.motorista ? (
+        <Card><T v="b">Modo de uso</T>
+          <Abas opcoes={[['g', 'Gestor'], ['m', 'Motorista']]} valor={app.modoMot ? 'm' : 'g'} onChange={(v) => app.trocarModo(v === 'm')} />
+        </Card>
+      ) : null}
+      {!app.gestor ? (
+        <Card>
+          <T v="b">Despesas deste aparelho</T>
+          <T v="mut">Suas despesas ficam só neste aparelho: não vão para o servidor e o gestor não as vê. Para não perder tudo se trocar de aparelho, guarde um arquivo de backup de vez em quando.</T>
+          <T v="mut">{nDias ? `${nDias} dia(s) com despesas guardadas.` : 'Nenhuma despesa guardada ainda.'}</T>
+          <Botao tipo="sec" titulo="Baixar backup" onPress={() => compartilharTexto(`despesas-${app.hoje()}.json`, JSON.stringify({ v: 1, t: 'despesas', d: app.desp }), 'application/json')} />
+          <Botao tipo="sec" titulo="Restaurar backup" onPress={importar} />
+          <Botao tipo="sec" titulo="Restaurar cópia automática" onPress={async () => {
+            const c = await app.copiaDesp();
+            if (!c) return avisar('Ainda não há cópia automática', 'Ela é feita uma vez por semana, quando as despesas mudam.');
+            confirmar('Restaurar cópia automática', `Cópia de ${dataBR(c.em)}, com ${Object.keys(c.d).length} dia(s). Ela substitui os dias correspondentes.`, async () => { await app.restaurarDesp(c.d); avisar('Despesas restauradas'); });
           }} />
-        </> : <>
-          <Linha titulo="Guardar backup das despesas" direita="›" onPress={() => compartilharTexto(`despesas-${app.hoje()}.json`, JSON.stringify({ v: 1, t: 'despesas', d: app.desp }), 'application/json')} />
-          <Linha titulo="Restaurar despesas" sub="Também lê o backup feito na versão web" direita="›" onPress={importar} />
-        </>}
+        </Card>
+      ) : null}
+      <Card>
+        <T v="b">Tema</T>
+        <Abas<Tema> opcoes={[['claro', 'Claro'], ['escuro', 'Escuro'], ['auto', 'Automático']]} valor={tema} onChange={mudar} />
+        <T v="mut">Automático segue o tema do seu aparelho. A escolha vale neste aparelho.</T>
       </Card>
-      {app.eu.gestor && app.eu.motorista ? <Card><T v="b">Modo de uso</T>
-        <Chips opcoes={[['g', 'Gestor'], ['m', 'Motorista']]} valor={app.modoMot ? 'm' : 'g'} onChange={(v) => app.trocarModo(v === 'm')} /></Card> : null}
       <Botao tipo="perigo" titulo="Sair" onPress={() => confirmar('Sair', app.pend.length ? 'Há envios pendentes. Eles ficam guardados neste aparelho.' : 'Você precisará entrar de novo.', app.sair)} />
-    </>
-  );
-}
-
-export function Fechamento() {
-  const app = useApp(), hoje = app.hoje();
-  const [mes, setMes] = useState(hoje.slice(0, 7));
-  const [mot, setMot] = useState('*');
-  const [escopo, setEscopo] = useState<'dia' | 'semana' | 'mes'>('dia');
-  const [data, setData] = useState(dataBR(app.ontem()));
-  const F = app.boot!.fechamento, fechado = F.fechados.includes(mes);
-  const abertos = app.boot!.pedidos.filter((p) => p.status === 'aberto');
-  useEffect(() => { app.garantirMes(mes); }, [mes, app.boot]);
-  // conferência antes de fechar
-  const L = app.registros.filter((r) => r.data.startsWith(mes));
-  const semReg = app.boot!.usuarios.filter((u) => u.motorista && u.ativo && !L.some((r) => r.mot === u.id)).map((u) => u.nome);
-  const fechar = () => confirmar(fechado ? 'Reabrir mês' : 'Fechar mês',
-    fechado ? nomeMes(mes) : `${nomeMes(mes)}: ${L.length} registros, ${L.reduce((a, r) => a + r.dia.fal, 0)} insucessos, ${abertos.filter((p) => p.data.startsWith(mes)).length} pedidos pendentes.${semReg.length ? ' Sem registro: ' + semReg.join(', ') + '.' : ''}`,
-    () => app.acao('PUT', `/fechamento/${mes}`, { fechado: !fechado }));
-  return (
-    <>
-      <T v="h1">Fechamento</T>
-      {abertos.length ? <Card><T v="h2">Pedidos de liberação</T>{abertos.map((p) => (
-        <View key={p.id} style={[s.linha, { flexDirection: 'column', alignItems: 'stretch' }]}>
-          <T v="b">{app.nome(p.mot)} · {dbr(p.data)}</T><T v="mut">{p.motivo}</T>
-          <View style={s.row}>
-            <Botao titulo="Liberar" onPress={() => app.acao('POST', `/pedidos/${p.id}`, { acao: 'liberar' })} />
-            <Botao tipo="perigo" titulo="Recusar" onPress={() => app.acao('POST', `/pedidos/${p.id}`, { acao: 'recusar' })} />
-          </View>
-        </View>))}</Card> : null}
-      <Card>
-        <SeletorMes mes={mes} max={hoje.slice(0, 7)} onChange={setMes} />
-        <T>{fechado ? 'Mês fechado para os motoristas.' : 'Mês aberto.'}</T>
-        <Botao titulo={fechado ? 'Reabrir mês' : 'Fechar mês'} onPress={fechar} />
-      </Card>
-      <Card>
-        <T v="h2">Liberar edição (vale 7 dias)</T>
-        <Chips opcoes={[['*', 'Todos'], ...app.boot!.usuarios.filter((u) => u.motorista).map((u) => [u.id, u.nome] as [string, string])]} valor={mot} onChange={setMot} />
-        <Chips opcoes={[['dia', 'Dia'], ['semana', 'Semana'], ['mes', 'Mês']]} valor={escopo} onChange={setEscopo} />
-        <Campo rotulo="Data de referência" value={data} onChangeText={(t) => setData(mascaraData(t))} keyboardType="number-pad" />
-        <Botao titulo="Liberar" off={!deBR(data)} onPress={() => app.acao('POST', '/liberacoes', { mot, escopo, data: deBR(data) })} />
-        {F.liberacoes.map((l) => <Linha key={l.id} titulo={l.mot === '*' ? 'Todos' : app.nome(l.mot)} sub={l.ini === l.fim ? dbr(l.ini) : `${dbr(l.ini)} a ${dbr(l.fim)}`}
-          direita="Revogar" onPress={() => confirmar('Revogar liberação', 'O período volta a ficar bloqueado.', () => app.acao('DELETE', `/liberacoes/${l.id}`))} />)}
-      </Card>
-    </>
-  );
-}
-
-export function Historico() {
-  const [itens, setItens] = useState<any[]>([]);
-  const [mais, setMais] = useState(false);
-  const [msg, setMsg] = useState('Carregando…');
-  const ler = async (antes?: number) => {
-    try {
-      const r = await api('GET', `/auditoria?limite=30${antes ? '&antes=' + antes : ''}`);
-      setItens((x) => (antes ? [...x, ...r.itens] : r.itens)); setMais(r.mais); setMsg(r.itens.length || antes ? '' : 'Sem alterações registradas.');
-    } catch (e) { setMsg(errMsg(e)); }
-  };
-  useEffect(() => { ler(); }, []);
-  const quando = (t: string) => { const d = new Date(Date.parse(t.replace(' ', 'T') + 'Z') - 3 * 3600e3).toISOString(); return `${dbr(d)} ${d.slice(11, 16)}`; };
-  return (
-    <>
-      <T v="h1">Histórico</T>
-      <Card>
-        {itens.map((i) => <Linha key={i.id} titulo={i.resumo} sub={`${i.por_nome} · ${quando(i.em)}`} />)}
-        {msg ? <T v="mut">{msg}</T> : null}
-      </Card>
-      {mais ? <Botao tipo="sec" titulo="Carregar mais" onPress={() => ler(itens[itens.length - 1].id)} /> : null}
     </>
   );
 }

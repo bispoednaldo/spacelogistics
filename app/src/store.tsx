@@ -121,15 +121,26 @@ function useStore() {
     } catch (e) { carregados.current.delete(mes); avisar('Não foi possível carregar o mês', errMsg(e)); }
   }, [boot]);
 
+  // cópia de segurança das despesas: no máximo uma por semana, guarda as 4 últimas (só neste aparelho)
+  const copiaSemanal = async (id: string, atual: Record<string, Desp[]>) => {
+    if (!Object.keys(atual).length) return;
+    const L: { em: string; d: Record<string, Desp[]> }[] = JSON.parse((await AsyncStorage.getItem('despcopias_' + id)) || '[]');
+    const agora = hoje();
+    if (L[0] && Date.parse(agora) - Date.parse(L[0].em) < 7 * 864e5) return;
+    await AsyncStorage.setItem('despcopias_' + id, JSON.stringify([{ em: agora, d: atual }, ...L].slice(0, 4)));
+  };
+  const copiaDesp = async () => (JSON.parse((await AsyncStorage.getItem('despcopias_' + eu!.id)) || '[]') as { em: string; d: Record<string, Desp[]> }[])[0];
   const nome = (id: string) => boot?.usuarios.find((u) => u.id === id)?.nome || 'Motorista';
   const guardarDesp = async (k: string, L: Desp[], antiga?: string) => {
     if (!eu) return;
+    await copiaSemanal(eu.id, desp);
     const n = { ...desp };
     if (antiga && antiga !== k) delete n[antiga];
     if (L.length) n[k] = L; else delete n[k];
     await AsyncStorage.setItem('desp_' + eu.id, JSON.stringify(n)); setDesp(n);
   };
   const restaurarDesp = async (d: Record<string, Desp[]>) => {
+    await copiaSemanal(eu!.id, desp);
     const n = { ...desp, ...d };
     await AsyncStorage.setItem('desp_' + eu!.id, JSON.stringify(n)); setDesp(n);
   };
@@ -177,7 +188,7 @@ function useStore() {
   };
   const trocarModo = async (mot: boolean) => { await AsyncStorage.setItem('modo', mot ? 'motorista' : 'gestor'); setModoMot(mot); };
 
-  return { fase, erro, boot, eu: eu!, gestor, modoMot, trocarModo, empresas, registros, desp, restaurarDesp, pend, recus, resolver, versao, offline, base, login, sair, carregar,
+  return { fase, erro, boot, eu: eu!, gestor, modoMot, trocarModo, empresas, registros, desp, restaurarDesp, copiaDesp, pend, recus, resolver, versao, offline, base, login, sair, carregar,
     hoje, garantirMes, nome, salvarDia, excluirDia, travado, acao, ontem: () => somaDia(hoje(), -1) };
 }
 const Ctx = createContext<ReturnType<typeof useStore>>(null as any);

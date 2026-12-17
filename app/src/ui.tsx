@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, TextInput, TextInputProps, View, ViewStyle, StyleProp } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, TextInputProps, View, ViewStyle, StyleProp } from 'react-native';
 import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 import { C, E, F } from './theme';
 import { FOGUETE, ICONES } from './icones';
@@ -42,7 +42,7 @@ export function Botao({ titulo, onPress, tipo = 'primario', off, style }: { titu
 }
 export function Campo({ rotulo, erro, style, ...p }: TextInputProps & { rotulo: string; erro?: boolean }) {
   return (
-    <View style={[{ flex: 1, minWidth: 110 }, style as any]}>
+    <View style={[{ flexShrink: 0 }, style as any]}>
       <Text style={s.rot}>{rotulo}</Text>
       <TextInput placeholderTextColor={C.mut} accessibilityLabel={rotulo} {...p}
         style={[s.input, erro && { borderColor: C.err, borderWidth: 2 }, p.editable === false && { backgroundColor: C.bg, color: C.mut }]} />
@@ -78,13 +78,62 @@ export const Barra = ({ valor, cor = C.btn, fundo = C.track }: { valor: number; 
     <View style={{ height: 8, width: `${Math.max(0, Math.min(1, valor || 0)) * 100}%`, backgroundColor: cor }} />
   </View>
 );
-export const Linha = ({ titulo, sub, direita, subDireita, onPress }: { titulo: string; sub?: string; direita?: string; subDireita?: string; onPress?: () => void }) => (
-  <Pressable disabled={!onPress} onPress={onPress} style={({ pressed }) => [s.linha, pressed && { opacity: 0.6 }]}>
+// duas ou três colunas iguais (campos lado a lado)
+export const Par = ({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) => (
+  <View style={[s.row, style]}>{React.Children.toArray(children).map((c, i) => <View key={i} style={{ flex: 1, minWidth: 96 }}>{c}</View>)}</View>
+);
+// lista sem divisória depois do último item
+export const Lista = ({ children }: { children: React.ReactNode }) => {
+  const l = React.Children.toArray(children).filter(React.isValidElement) as React.ReactElement<any>[];
+  return <View>{l.map((c, i) => (i === l.length - 1 ? React.cloneElement(c, { ultima: true }) : c))}</View>;
+};
+export function Abas<V extends string>({ opcoes, valor, onChange }: { opcoes: [V, string][]; valor: V; onChange: (v: V) => void }) {
+  return (
+    <View style={s.abas}>
+      {opcoes.map(([v, l]) => (
+        <Pressable key={v} accessibilityRole="button" accessibilityState={{ selected: v === valor }} onPress={() => onChange(v)} style={[s.aba, v === valor && s.abaOn]}>
+          <Text style={{ fontFamily: F.tb, fontSize: 13, color: v === valor ? C.tx : C.mut }}>{l}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+// lista suspensa (como o <select> da web)
+export function Seletor<V extends string>({ rotulo, opcoes, valor, onChange }: { rotulo: string; opcoes: [V, string][]; valor: V; onChange: (v: V) => void }) {
+  const [aberto, setAberto] = React.useState(false);
+  return (
+    <View>
+      <Text style={s.rot}>{rotulo}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel={rotulo} onPress={() => setAberto(true)} style={[s.input, s.sel]}>
+        <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.t, fontSize: 16, color: C.tx }}>{opcoes.find(([v]) => v === valor)?.[1] || '—'}</Text>
+        <Icone n="abaixo" size={14} cor={C.mut} />
+      </Pressable>
+      <Folha aberta={aberto} fechar={() => setAberto(false)} titulo={rotulo}>
+        {opcoes.map(([v, l]) => (
+          <Pressable key={v} accessibilityRole="button" accessibilityState={{ selected: v === valor }} onPress={() => { onChange(v); setAberto(false); }} style={s.linha}>
+            <Text style={{ fontFamily: v === valor ? F.tb : F.t, fontSize: 16, color: v === valor ? C.act : C.tx }}>{l}</Text>
+          </Pressable>
+        ))}
+      </Folha>
+    </View>
+  );
+}
+export const Folha = ({ aberta, fechar, titulo, children }: { aberta: boolean; fechar: () => void; titulo: string; children: React.ReactNode }) => (
+  <Modal visible={aberta} transparent animationType="slide" onRequestClose={fechar}>
+    <Pressable accessibilityLabel="Fechar" style={{ flex: 1, backgroundColor: '#0008' }} onPress={fechar} />
+    <View style={s.folha}>
+      <T v="h2">{titulo}</T>
+      <ScrollView keyboardShouldPersistTaps="handled">{children}</ScrollView>
+    </View>
+  </Modal>
+);
+export const Linha = ({ titulo, sub, direita, subDireita, onPress, ultima }: { titulo: string; sub?: string; direita?: string; subDireita?: string; onPress?: () => void; ultima?: boolean }) => (
+  <Pressable disabled={!onPress} onPress={onPress} style={({ pressed }) => [s.linha, ultima && { borderBottomWidth: 0 }, pressed && { opacity: 0.6 }]}>
     <View style={{ flex: 1 }}><Text style={s.b}>{titulo}</Text>{sub ? <Text style={s.mut}>{sub}</Text> : null}</View>
     <View style={{ alignItems: 'flex-end' }}>{direita ? <Text style={s.b}>{direita}</Text> : null}{subDireita ? <Text style={s.mut}>{subDireita}</Text> : null}</View>
   </Pressable>
 );
-export const s = StyleSheet.create({
+const estilos = () => StyleSheet.create({
   card: { backgroundColor: C.card, borderRadius: 14, borderWidth: 1, borderColor: C.line, padding: E.s4, gap: E.s3 },
   h1: { fontFamily: F.h, fontSize: 24, color: C.tx },
   h2: { fontFamily: F.h, fontSize: 18, color: C.tx },
@@ -99,6 +148,13 @@ export const s = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: E.s2 },
   chip: { minHeight: 44, paddingHorizontal: E.s4, justifyContent: 'center', borderRadius: 999, borderWidth: 1, borderColor: C.ctl, backgroundColor: C.card },
   mes: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 14, paddingHorizontal: 4 },
+  abas: { flexDirection: 'row', flexWrap: 'wrap', backgroundColor: C.seg, borderRadius: 12, padding: 3 },
+  aba: { flexGrow: 1, flexBasis: '28%', minHeight: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 10, paddingHorizontal: 4 },
+  abaOn: { backgroundColor: C.card },
+  sel: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  folha: { backgroundColor: C.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: E.s5, gap: E.s3, maxHeight: '70%' },
   seta: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   linha: { flexDirection: 'row', alignItems: 'center', gap: E.s3, minHeight: 56, borderBottomWidth: 1, borderBottomColor: C.line, paddingVertical: E.s3 },
 });
+export const s = estilos();
+export const recriarEstilos = () => { Object.assign(s, estilos()); };
