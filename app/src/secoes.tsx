@@ -37,9 +37,9 @@ export function Destaque({ rotulo, mes, atual, anteriores, campo = 'ger', extra,
       ) : null}
       <View style={{ flex: 1, gap: E.s1 }}>
         <T v="mut" cor={C.onDark}>{rotulo}</T>
-        <T v="big" cor={C.white}>{brl(v)}</T>
+        <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.h, fontSize: 36, color: C.white }}>{brl(v)}</Text>
         {isFinite(dif) ? <>
-          <T v="b" cor={dif >= 0 ? C.cyan : C.orange}>{dif >= 0 ? '↑ +' : '↓ −'}{num(Math.abs(dif) * 100, 2)}% vs mesmo período de {nm}</T>
+          <T v="b" cor={dif >= 0 ? C.cyan : '#FF9457'}>{dif >= 0 ? '↑ +' : '↓ −'}{num(Math.abs(dif) * 100, 2)}% vs mesmo período de {nm}</T>
           <T v="mut" cor={C.onDark}>1 a {d} de {nm}: {brl(base)}</T>
         </> : <T v="mut" cor={C.onDark}>Sem registros de 1 a {d} de {nm} para comparar.</T>}
         {extra ? <T v="mut" cor={C.onDark}>{extra}</T> : null}
@@ -89,6 +89,7 @@ export function Evolucao({ L, mes, campo = 'ger' }: { L: Registro[]; mes: string
   const app = useApp(), hoje = app.hoje();
   const [modo, setModo] = useState<'dia' | 'sem'>('dia');
   const [sel, setSel] = useState<number | null>(null);
+  const [larg, setLarg] = useState(0);
   useEffect(() => { AsyncStorage.getItem('evo').then((v) => v === 'sem' && setModo('sem')); }, []);
   useEffect(() => setSel(null), [mes, modo]);
   const ult = ultimoDia(mes), pd = (n: number) => `${mes}-${String(n).padStart(2, '0')}`;
@@ -104,13 +105,20 @@ export function Evolucao({ L, mes, campo = 'ger' }: { L: Registro[]; mes: string
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><T v="b">Evolução</T><T v="mut">{campo === 'liq' ? 'líquido' : 'ganho'} · {nomeMes(mes).split(' ')[0]}</T></View>
       <Abas opcoes={[['dia', 'Diário'], ['sem', 'Semanal']]} valor={modo} onChange={(v) => { setModo(v); AsyncStorage.setItem('evo', v); }} />
       {sel != null && V[sel] ? <T v="b" style={{ textAlign: 'center' }}>{nome(V[sel])} · {brl(V[sel].v)}</T> : <T v="mut" style={{ textAlign: 'center' }}>Toque numa barra para ver o valor</T>}
-      <View style={{ flexDirection: 'row', alignItems: 'flex-end', height: 110, gap: modo === 'dia' ? 2 : 10 }}>
+      <Pressable accessibilityLabel="Gráfico de evolução" onLayout={(e) => setLarg(e.nativeEvent.layout.width)} onPress={(e) => {
+        const n = e.nativeEvent as any, px = n.locationX ?? n.offsetX;
+        if (!larg || !isFinite(px)) return;
+        const i = Math.max(0, Math.min(V.length - 1, Math.floor((px / larg) * V.length)));
+        // dia sem valor: pega a barra com valor mais próxima
+        const perto = V.map((x, j) => ({ j, v: x.v })).filter((x) => x.v > 0).sort((a, b) => Math.abs(a.j - i) - Math.abs(b.j - i))[0];
+        if (perto) setSel(perto.j);
+      }} style={{ flexDirection: 'row', alignItems: 'flex-end', height: 110, gap: modo === 'dia' ? 2 : 10 }}>
         {V.map((x, i) => (
-          <Pressable key={x.a} accessibilityRole="button" accessibilityLabel={`${nome(x)}: ${brl(x.v)}`} onPress={() => x.v > 0 && setSel(i)} style={{ flex: 1, height: '100%', justifyContent: 'flex-end' }}>
+          <View key={x.a} pointerEvents="none" style={{ flex: 1, height: '100%', justifyContent: 'flex-end' }}>
             <View style={{ height: x.v > 0 ? Math.max(3, (x.v / mx) * 108) : 0, borderRadius: 3, backgroundColor: i === sel || (hoje >= pd(x.a) && hoje <= pd(x.b)) ? C.btn : C.act, opacity: i === sel ? 1 : 0.75 }} />
-          </Pressable>
+          </View>
         ))}
-      </View>
+      </Pressable>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><T v="m">1</T><T v="m">{Math.ceil(ult / 2)}</T><T v="m">{ult}</T></View>
       {melhor ? <View style={{ gap: 2 }}>
         <T v="mut">{modo === 'dia' ? 'Melhor dia' : 'Melhor semana'} <T v="b">{nome(melhor)}</T> · {brl(melhor.v)}</T>
@@ -139,7 +147,7 @@ export function Ranking({ L, tipo = 'mot', emp, onNome }: { L: Registro[]; tipo?
       {linhas.map((o, i) => (
         <Pressable key={o.id} disabled={!onNome} onPress={() => onNome?.(o.id)} style={{ gap: 6, paddingVertical: E.s1, minHeight: onNome ? 44 : undefined, justifyContent: 'center' }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <T v="b" cor={onNome ? C.act : undefined}>{i + 1}. {o.nome}</T>
+            <T v="b" style={{ flex: 1 }} cor={onNome ? C.act : undefined}>{i + 1}. {o.nome}</T>
             <T v="b">{crit === 'taxa' ? pct(o.tx) : num(crit === 'pac' ? o.ent : o.fal)}</T>
           </View>
           <Barra valor={crit === 'taxa' ? o.tx : (crit === 'pac' ? o.ent : o.fal) / mx} cor={cores()[i]} />
@@ -172,8 +180,8 @@ export function Calendario({ L, mes, meta }: { L: Registro[]; mes: string; meta:
             borderColor: k === hoje ? C.tx : k === sel ? C.act : ruim || (o && o.fal > media) ? C.err : C.line,
             borderStyle: !o && k > hoje ? 'dashed' : 'solid', backgroundColor: bom ? C.okBg : ruim ? C.errBg : o ? C.seg : 'transparent',
           }}>
-          <Text style={{ fontFamily: F.t, fontSize: 10, color: C.mut }}>{n}{o && o.fal > media ? ' !' : ''}</Text>
-          {o ? <Text adjustsFontSizeToFit numberOfLines={1} style={{ fontFamily: F.h, fontSize: 15, color: C.tx }}>{num(o.ent)}</Text> : null}
+          <Text maxFontSizeMultiplier={1.2} style={{ fontFamily: F.t, fontSize: 10, color: C.mut }}>{n}{o && o.fal > media ? ' !' : ''}</Text>
+          {o ? <Text adjustsFontSizeToFit numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontFamily: F.h, fontSize: 15, color: C.tx }}>{num(o.ent)}</Text> : null}
         </Pressable>
       </View>,
     );
@@ -210,7 +218,7 @@ export function ContribuicaoEmpresas({ L, liq, texto }: { L: Registro[]; liq?: n
           : [`${num(o.ent)} entregues`, plural(o.rotas, 'rota', 'rotas'), `taxa ${pct(o.suc)}`, o.bon ? `bônus ${brl(o.bon)}` : '', mg ? `${pct(o.ger / mg)} da meta de ${brl(mg)}` : ''].filter(Boolean).join(' · ');
         return (
           <View key={o.id} style={{ gap: 4 }}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><T v="b">{o.nome}</T><T>{brl(o.ger)}</T></View>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><T v="b" style={{ flex: 1 }}>{o.nome}</T><T>{brl(o.ger)}</T></View>
             {uma ? null : <><Barra valor={sh} cor={C.ok} /><T v="mut"><T v="b">{pct(sh)}</T> {texto}{liq != null ? ' · ' + brl(liq * sh) : ''}</T></>}
             {det ? <T v="mut">{det}</T> : null}
           </View>
@@ -259,7 +267,7 @@ export function ComparacaoEquipe({ L, id }: { L: Registro[]; id: string }) {
         const med = vals.reduce((a, b) => a + b, 0) / vals.length, dp = med > 0 ? (v - med) / med : NaN;
         return (
           <View key={l} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <View><T v="b">{l}</T><T v="mut">equipe {fm(med)} · {vals.filter((x) => x > v).length + 1}º de {vals.length}</T></View>
+            <View style={{ flex: 1 }}><T v="b">{l}</T><T v="mut">equipe {fm(med)} · {vals.filter((x) => x > v).length + 1}º de {vals.length}</T></View>
             <View style={{ alignItems: 'flex-end' }}><T v="b">{fm(v)}</T>{isNaN(dp) ? null : <T v="mut" cor={dp >= 0 ? C.okText : C.errText}>{dp >= 0 ? '↑' : '↓'} {num(Math.abs(dp) * 100, 2)}%</T>}</View>
           </View>
         );

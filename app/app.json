@@ -32,7 +32,15 @@
       "expo-secure-store",
       "expo-sharing",
       "expo-font",
-      "expo-system-ui"
+      "expo-system-ui",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#0B1F3A",
+          "image": "./assets/android-icon-foreground.png",
+          "imageWidth": 200
+        }
+      ]
     ],
     "scheme": "gestaoentregas",
     "extra": {

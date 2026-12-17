@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { sujo } from '../lembrar';
 import { Pressable, Share, View } from 'react-native';
 import CALC from '../calc';
 import { avisar, confirmar, useApp } from '../store';
@@ -10,6 +11,7 @@ import { api, errMsg } from '../api';
 
 const CATS = ['Combustível', 'Alimentação', 'Manutenção', 'Pedágio / Estacionamento', 'Lavagem', 'Multa', 'Outros'];
 type R = { nome: string; emp: string; ent: string; fal: string; par: string; km: string; ini: string; fim: string; un: string; fx: string; bex: string };
+const hora = (t: string) => (t.length === 4 ? '0' + t : t);
 const txt = (v?: number) => (v ? String(v).replace('.', ',') : '');
 
 export default function Registro({ data, mot }: { data?: string; mot?: string }) {
@@ -32,6 +34,14 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
   // versão do dia no momento em que o formulário abriu
   const [vAberto] = useState(() => (data ? app.versao(quem, data) : undefined));
 
+  // alterou algo desde que abriu? então pergunta antes de descartar
+  const agora = JSON.stringify([quando, rotas, desp]);
+  const [aoAbrir] = useState(agora);
+  sujo.v = agora !== aoAbrir;
+  useEffect(() => () => { sujo.v = false; }, []);
+  const mesDigitado = deBR(quando)?.slice(0, 7);
+  useEffect(() => { if (mesDigitado) app.garantirMes(mesDigitado); }, [mesDigitado]);
+
   if (!emps.length) return <Card><T>{G ? 'Cadastre uma empresa e um motorista antes de registrar.' : 'Nenhuma empresa liberada para você. Fale com o gestor.'}</T></Card>;
   if (!quem) return <Card><T>Cadastre um motorista antes de registrar.</T></Card>;
 
@@ -40,7 +50,7 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
   const montar = () => {
     const E = app.empresas;
     const d = CALC.montarDia(k || app.hoje(), rotas.map((r) => ({
-      nome: r.nome, emp: r.emp, mot: quem, ent: parseBR(r.ent), fal: parseBR(r.fal), par: parseBR(r.par), km: parseBR(r.km), ini: r.ini, fim: r.fim, un: parseBR(r.un), fx: parseBR(r.fx), bex: parseBR(r.bex),
+      nome: r.nome, emp: r.emp, mot: quem, ent: parseBR(r.ent), fal: parseBR(r.fal), par: parseBR(r.par), km: parseBR(r.km), ini: hora(r.ini), fim: hora(r.fim), un: parseBR(r.un), fx: parseBR(r.fx), bex: parseBR(r.bex),
     })), desp.map((x) => ({ cat: x.cat, val: parseBR(x.val) })), '', antigo || null,
     { E, mdef: quem, empNome: (id: string) => E.find((e) => e.id === id)?.nome || 'Empresa', motNome: () => dono?.nome || '' });
     delete d.base;
@@ -56,15 +66,27 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
     if (rotas.some((r) => r.ent.trim() === '' || r.fal.trim() === '' || !r.ini || !r.fim)) return avisar('Campos obrigatórios', 'Preencha entregues, insucessos, início e término.');
     if (rotas.some((r) => !horaValida(r.ini) || !horaValida(r.fim))) return avisar('Horário inválido', 'Use o formato 08:30.');
     if (k !== data && app.registros.some((r) => r.data === k && r.mot === quem)) return avisar('Já existe registro nesta data', 'Abra o dia pela lista para editar.');
-    setIndo(true);
-    await app.salvarDia(quem, k, previa, previa.desp.map((x: any) => ({ cat: x.cat, val: x.val })), data, vAberto);
-    nav.voltar();
+    const gravar = async () => {
+      setIndo(true);
+      sujo.v = false;
+      await app.salvarDia(quem, k, previa, previa.desp.map((x: any) => ({ cat: x.cat, val: x.val })), data, vAberto);
+      sujo.v = false;
+      nav.voltar();
+    };
+    if (k > app.hoje()) return confirmar('Data no futuro', `${dbr(k)} ainda não chegou. Salvar mesmo assim?`, gravar);
+    await gravar();
   };
 
   return (
     <>
       <T v="h1">{data ? 'Editar dia' : 'Registrar dia'}</T>
-      {G && !data ? <Chips opcoes={motoristas.map((u) => [u.id, u.nome] as [string, string])} valor={quem} onChange={(v) => { setQuem(v); setRotas([nova()]); }} /> : null}
+      {G && !data ? <Chips opcoes={motoristas.map((u) => [u.id, u.nome] as [string, string])} valor={quem} onChange={(v) => {
+        // mantém o que foi digitado; só troca a empresa que o novo motorista não atende
+        const d = app.boot!.usuarios.find((u) => u.id === v);
+        const ok = app.empresas.filter((e) => !d?.emps.length || d.emps.includes(e.id));
+        setQuem(v);
+        setRotas((L) => L.map((r) => ok.some((e) => e.id === r.emp) ? r : { ...r, emp: ok[0]?.id || '', un: txt(ok[0]?.un), fx: txt(ok[0]?.fx) }));
+      }} /> : null}
       <Campo rotulo="Data" value={quando} onChangeText={(t) => setQuando(mascaraData(t))} keyboardType="number-pad" erro={marcar && !k} />
 
       {travaData ? (
@@ -103,7 +125,7 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
                 <Campo rotulo="R$ por pacote" value={r.un} onChangeText={(t) => muda(i, { un: t })} keyboardType="decimal-pad" />
                 <Campo rotulo="Fixo (R$)" value={r.fx} onChangeText={(t) => muda(i, { fx: t })} keyboardType="decimal-pad" />
               </Par>
-              <Campo rotulo="Bônus manual (R$)" value={r.bex} onChangeText={(t) => muda(i, { bex: t })} keyboardType="numbers-and-punctuation" />
+              <Campo rotulo="Bônus manual (R$)" value={r.bex} onChangeText={(t) => muda(i, { bex: t })} keyboardType="numeric" />
             </> : null}
           </> : null}
           {rotas.length > 1 ? <Botao tipo="perigo" titulo="Remover rota" onPress={() => setRotas((L) => L.filter((_, j) => j !== i))} /> : null}
@@ -130,7 +152,7 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
 
       <Card escuro>
         <T v="mut" cor={C.onDark}>Ganho do dia</T>
-        <T v="big" cor={C.white}>{brl(previa.gan)}</T>
+        <T v="big" cor={C.white} style={{ fontSize: previa.gan >= 10000 ? 28 : 36 }}>{brl(previa.gan)}</T>
         <T v="mut" cor={C.onDark}>{num(previa.hr, 2)} h · bônus {brl(previa.bon)}{!G && previa.dep ? ` · líquido ${brl(previa.gan - previa.dep)}` : ''}</T>
       </Card>
       <Botao tipo="acao" titulo={indo ? 'Salvando…' : 'Salvar dia'} off={indo || !!travaData} onPress={salvar} />
@@ -138,7 +160,7 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
         try { await Share.share({ message: CALC.resumoTexto(data, antigo, dono?.nome) }); } catch { avisar('Não foi possível compartilhar', 'Tente de novo.'); }
       }} /> : null}
       {data && antigo && !travaData ? <Botao tipo="perigo" titulo="Excluir dia" onPress={() =>
-        confirmar('Excluir dia', `O registro de ${dbr(data)} será apagado.`, async () => { await app.excluirDia(quem, data, vAberto); nav.voltar(); })} /> : null}
+        confirmar('Excluir dia', `O registro de ${dbr(data)} será apagado.`, async () => { sujo.v = false; await app.excluirDia(quem, data, vAberto); nav.voltar(); })} /> : null}
     </>
   );
 }

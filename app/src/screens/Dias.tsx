@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useLembrado } from '../lembrar';
 import { Pressable, View } from 'react-native';
 import { useApp } from '../store';
 import { useNav } from '../nav';
@@ -11,9 +12,9 @@ const semAcento = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, 
 
 export default function Dias() {
   const app = useApp(), nav = useNav(), hoje = app.hoje(), G = app.gestor;
-  const [mes, setMes] = useState(hoje.slice(0, 7));
-  const [mot, setMot] = useState('');
-  const [q, setQ] = useState('');
+  const [mes, setMes] = useLembrado('dias.mes', hoje.slice(0, 7));
+  const [mot, setMot] = useLembrado('dias.mot', '');
+  const [q, setQ] = useLembrado('dias.q', '');
   useEffect(() => { app.garantirMes(mes); }, [mes, app.boot]);
   const todas = app.registros.filter((r) => r.data.startsWith(mes));
   const L = todas.filter((r) => (!mot || r.mot === mot) && (!q.trim() || semAcento(`${semana(r.data)} ${dbr(r.data)} ${app.nome(r.mot)}`).includes(semAcento(q.trim()))));

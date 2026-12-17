@@ -75,7 +75,8 @@ export const reenviar = (id: string) => emOrdem(async () => {
 });
 
 export const esvaziar = (u: string) => emOrdem(async () => {
-  let enviados = 0, naoAceitos = 0;
+  let enviados = 0, naoAceitos = 0, sessaoVencida = false;
+  const feitos: { method: string; path: string; body?: any; v?: string }[] = [];
   for (;;) {
     let l = await fila();
     const i = l.findIndex((x) => x.u === u);
@@ -84,6 +85,7 @@ export const esvaziar = (u: string) => emOrdem(async () => {
     try {
       const r = await api(item.method, comV(item), item.body);
       enviados++; l.splice(i, 1);
+      feitos.push({ method: item.method, path: item.path, body: item.body, v: r?.v });
       // o que ainda está na fila para o mesmo dia passa a partir da versão nova
       const v: string | undefined = item.method === 'DELETE' ? '0' : r?.v;
       if (a && v != null) l.forEach((x) => {
@@ -92,6 +94,7 @@ export const esvaziar = (u: string) => emOrdem(async () => {
         if (b.base === a.key) x.v = v; else if (a.de && b.base === `${a.mot}|${a.de}`) x.v = '0';
       });
     } catch (e) {
+      if (e instanceof ApiErr && e.tipo === 'sessao') sessaoVencida = true;
       if (!(e instanceof ApiErr) || e.tipo !== 'http') break;
       // recusado: sai da fila e fica guardado, junto com o que dependia dele
       const erro = e;
@@ -107,5 +110,5 @@ export const esvaziar = (u: string) => emOrdem(async () => {
     }
     await gravar(OBK, l);
   }
-  return { enviados, naoAceitos };
+  return { enviados, naoAceitos, sessaoVencida, feitos };
 });

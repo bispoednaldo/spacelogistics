@@ -1,5 +1,6 @@
 // Configurações do gestor: Empresas, Usuários, Fechamento, Histórico e Backup (mesmas abas da web)
 import React, { useEffect, useState } from 'react';
+import { useLembrado } from '../lembrar';
 import { View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import * as DocumentPicker from 'expo-document-picker';
@@ -13,7 +14,7 @@ import { compartilharTexto } from '../arquivos';
 
 type Aba = 'emp' | 'usu' | 'fech' | 'hist' | 'bkp';
 export default function Config({ id }: { id?: string }) {
-  const [aba, setAba] = useState<Aba>((id as Aba) || 'emp');
+  const [aba, setAba] = useLembrado<Aba>('config.aba' + (id || ''), (id as Aba) || 'emp');
   return (
     <>
       <T v="h1">Configurações</T>

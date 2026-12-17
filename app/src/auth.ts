@@ -39,7 +39,7 @@ export const redirectUri = () => AuthSession.makeRedirectUri({ scheme: 'gestaoen
 
 async function descobrir(base: string) {
   const r = await fetch(`${base}/.well-known/oauth-authorization-server`);
-  if (!r.ok) throw new Error('O servidor não oferece login para aplicativos. Ative o Managed OAuth no Cloudflare Access.');
+  if (!r.ok) throw new Error('O login pelo aplicativo não está disponível. Avise o gestor.');
   return r.json() as Promise<{ authorization_endpoint: string; token_endpoint: string; registration_endpoint: string }>;
 }
 
@@ -50,7 +50,7 @@ export async function entrar(base: string) {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ client_name: 'Space Logistics (app)', redirect_uris: [uri], token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'] }),
   });
-  if (!reg.ok) throw new Error(`O Access recusou o registro do app (${reg.status}). Confira se ${uri} está nas URIs permitidas.`);
+  if (!reg.ok) throw new Error(`O servidor recusou o acesso do aplicativo (código ${reg.status}). Avise o gestor.`);
   const { client_id } = await reg.json();
   const req = new AuthSession.AuthRequest({ clientId: client_id, redirectUri: uri, usePKCE: true, scopes: [], extraParams: { resource: base } });
   const res = await req.promptAsync({ authorizationEndpoint: meta.authorization_endpoint });
@@ -61,7 +61,17 @@ export async function entrar(base: string) {
   await salvar({ base, clientId: client_id, token: tk.getRequestConfig(), tokenEndpoint: meta.token_endpoint });
 }
 const salvar = (s: Sessao) => gravar(K, JSON.stringify(s));
-export const sair = () => apagar(K);
+export async function sair() {
+  await renovando?.catch(() => null); // senão uma renovação em curso regravaria a sessão apagada
+  await apagar(K);
+}
+// O Access também guarda um cookie no navegador; sem encerrá-lo, o próximo login volta com o mesmo e-mail
+const EQUIPE = 'https://space-logistics.cloudflareaccess.com';
+export async function encerrarNavegador(base: string) {
+  if (web) return;
+  const noApp = `${base}/cdn-cgi/access/logout`;
+  await WebBrowser.openAuthSessionAsync(`${EQUIPE}/cdn-cgi/access/logout?returnTo=${encodeURIComponent(noApp)}`, redirectUri());
+}
 
 let renovando: Promise<string | null> | null = null;
 export async function accessToken(forcar = false): Promise<string | null> {
@@ -79,7 +89,7 @@ export async function accessToken(forcar = false): Promise<string | null> {
       await salvar({ ...s, token: { ...cfg, refreshToken: cfg.refreshToken || t.refreshToken } });
       return n.accessToken;
     } catch (e: any) {
-      if (e?.name === 'TokenError' || e?.code === 'invalid_grant') return null; // sessão vencida
+      if (e instanceof AuthSession.TokenError || e?.name === 'TokenError' || e?.code === 'invalid_grant') return null; // sessão vencida
       throw e; // sem rede
     } finally { renovando = null; }
   })();

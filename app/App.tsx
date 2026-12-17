@@ -1,14 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, BackHandler, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, BackHandler, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, View, Appearance } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold } from '@expo-google-fonts/inter';
 import { SpaceGrotesk_500Medium, SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk';
 import { IBMPlexMono_500Medium } from '@expo-google-fonts/ibm-plex-mono';
-import { StoreProvider, useApp } from './src/store';
+import { StoreProvider, useApp, confirmar } from './src/store';
 import { C, E, F, aplicarTema, escuro, type Tema } from './src/theme';
 import { TemaCtx, useTema } from './src/tema';
+import { sujo } from './src/lembrar';
+import { API_PADRAO } from './src/config';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Botao, Campo, Folha, Icone, Simbolo, T, recriarEstilos, s } from './src/ui';
 import { nomeMes, somaMes } from './src/format';
@@ -26,8 +28,14 @@ import { Conta, Mais } from './src/screens/Mais';
 export default function App() {
   const [ok] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, SpaceGrotesk_500Medium, SpaceGrotesk_700Bold, IBMPlexMono_500Medium });
   const [tema, setTema] = useState<Tema | null>(null);
-  const usar = (v: Tema) => { aplicarTema(v); recriarEstilos(); setTema(v); };
+  const usar = (v: Tema) => { Appearance.setColorScheme?.(v === 'auto' ? 'unspecified' : v === 'escuro' ? 'dark' : 'light'); aplicarTema(v); recriarEstilos(); setTema(v); };
   useEffect(() => { AsyncStorage.getItem('tema').then((v) => usar((v as Tema) || 'auto')); }, []);
+  // "Automático" acompanha a troca de tema do aparelho com o app aberto
+  useEffect(() => {
+    if (tema !== 'auto') return;
+    const s = Appearance.addChangeListener(() => usar('auto'));
+    return () => s.remove();
+  }, [tema]);
   if (!ok || !tema) return <View style={{ flex: 1, backgroundColor: C.deep }} />;
   const mudar = (v: Tema) => { AsyncStorage.setItem('tema', v); usar(v); };
   return (
@@ -38,11 +46,12 @@ export default function App() {
 }
 
 function Entrada() {
-  const { fase, erro, base, login, sair, carregar } = useApp();
-  const [url, setUrl] = useState(base || 'https://');
+  const { fase, erro, base, login, sair, trocarConta, carregar } = useApp();
+  // o endereço é informação interna: só é pedido se o app foi compilado sem um (desenvolvimento)
+  const [url, setUrl] = useState(API_PADRAO || base || 'https://');
   const [msg, setMsg] = useState('');
   const [indo, setIndo] = useState(false);
-  useEffect(() => { if (base) setUrl(base); }, [base]);
+  useEffect(() => { if (base && !API_PADRAO) setUrl(base); }, [base]);
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.deep, justifyContent: 'center', padding: 24, gap: 16 }}>
       <StatusBar style="light" />
@@ -59,11 +68,16 @@ function Entrada() {
             <Botao titulo="Tentar de novo" onPress={carregar} />
             <Botao titulo="Sair" tipo="sec" onPress={sair} />
           </> : <>
-            <Campo rotulo="Endereço do app" value={url} onChangeText={setUrl} autoCapitalize="none" autoCorrect={false} keyboardType="url" />
+            {API_PADRAO ? null : <Campo rotulo="Endereço do servidor" value={url} onChangeText={setUrl} autoCapitalize="none" autoCorrect={false} keyboardType="url" />}
             {msg ? <T cor={C.errText}>{msg}</T> : null}
             <Botao titulo={indo ? 'Abrindo…' : 'Entrar com e-mail'} off={indo} onPress={async () => {
               setMsg(''); setIndo(true);
               try { await login(url); } catch (e: any) { setMsg(e.message || 'Não foi possível entrar.'); }
+              setIndo(false);
+            }} />
+            <Botao titulo="Entrar com outro e-mail" tipo="sec" off={indo} onPress={async () => {
+              setMsg(''); setIndo(true);
+              try { await trocarConta(url); } catch (e: any) { setMsg(e.message || 'Não foi possível entrar.'); }
               setIndo(false);
             }} />
             <T v="mut">Você receberá um código no e-mail cadastrado pelo gestor.</T>
@@ -79,15 +93,23 @@ function Raiz() {
   const [pilha, setPilha] = useState<Rota[]>([{ tela: 'inicio' }]);
   const [mesInicio, setMesInicio] = useState('');
   const [escolhendo, setEscolhendo] = useState(false);
+  const [atualizando, setAtualizando] = useState(false);
+  // com formulário alterado, pergunta antes de sair dele
+  const seguir = (f: () => void) => sujo.v
+    ? confirmar('Descartar o que você digitou?', 'As alterações desta tela não foram salvas.', () => { sujo.v = false; f(); }) : f();
   const nav = {
-    ir: (r: Rota) => setPilha((p) => [...p, r]),
-    aba: (tela: Rota['tela']) => setPilha([{ tela }]),
-    voltar: () => setPilha((p) => (p.length > 1 ? p.slice(0, -1) : p)),
+    ir: (r: Rota) => seguir(() => setPilha((p) => [...p, r])),
+    aba: (tela: Rota['tela']) => seguir(() => setPilha([{ tela }])),
+    voltar: () => seguir(() => setPilha((p) => (p.length > 1 ? p.slice(0, -1) : p))),
   };
   useEffect(() => {
-    const h = BackHandler.addEventListener('hardwareBackPress', () => { if (pilha.length > 1) { nav.voltar(); return true; } return false; });
+    const h = BackHandler.addEventListener('hardwareBackPress', () => { 
+      if (pilha.length > 1) { nav.voltar(); return true; }
+      if (pilha[0].tela !== 'inicio') { nav.aba('inicio'); return true; }
+      return false;
+    });
     return () => h.remove();
-  }, [pilha.length]);
+  }, [pilha]);
   useEffect(() => { setPilha([{ tela: 'inicio' }]); }, [app.gestor, app.fase]);
 
   if (app.fase !== 'pronto') return <Entrada key={tema} />;
@@ -105,7 +127,7 @@ function Raiz() {
     return (
       <Pressable key={tela} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => nav.aba(tela)} style={{ flex: 1, alignItems: 'center', gap: E.s1, paddingVertical: E.s3 }}>
         <Icone n={on ? cheio : ic} cor={on ? C.act : C.mut} />
-        <Text style={{ fontFamily: on ? F.tb : F.tm, fontSize: 12, color: on ? C.act : C.mut }}>{rotulo}</Text>
+        <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontFamily: on ? F.tb : F.tm, fontSize: 12, color: on ? C.act : C.mut }}>{rotulo}</Text>
       </Pressable>
     );
   };
@@ -122,7 +144,7 @@ function Raiz() {
         <SafeAreaView edges={['top', 'left', 'right']} style={{ backgroundColor: C.deep, borderBottomLeftRadius: 16, borderBottomRightRadius: 16 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: E.s3, paddingHorizontal: E.s4, paddingVertical: E.s3 }}>
             {pilha.length > 1
-              ? <Pressable accessibilityRole="button" accessibilityLabel="Voltar" onPress={nav.voltar} style={{ width: 34, height: 44, justifyContent: 'center' }}><Icone n="voltar" cor={C.white} /></Pressable>
+              ? <Pressable accessibilityRole="button" accessibilityLabel="Voltar" onPress={nav.voltar} style={{ width: 44, height: 44, justifyContent: 'center' }}><Icone n="voltar" cor={C.white} /></Pressable>
               : <Simbolo size={34} neg />}
             <View style={{ flex: 1 }}>
               <Text style={{ fontFamily: F.t, color: C.onDark, fontSize: 13 }}>{saudacao}</Text>
@@ -139,9 +161,9 @@ function Raiz() {
             {!app.gestor ? <Pressable accessibilityRole="button" accessibilityLabel="Conta" onPress={() => nav.ir({ tela: 'conta' })} style={redondo}><Icone n="usuario" cor={C.white} /></Pressable> : null}
           </View>
         </SafeAreaView>
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
           <ScrollView key={pilha.length + r.tela} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: E.s4, gap: E.s4, paddingBottom: 40 }}
-            refreshControl={<RefreshControl refreshing={false} onRefresh={app.carregar} colors={[C.btn]} tintColor={C.act} />}>
+            refreshControl={<RefreshControl refreshing={atualizando} onRefresh={async () => { setAtualizando(true); await app.carregar(); setAtualizando(false); }} colors={[C.btn]} tintColor={C.act} />}>
             <Tela {...(r as any)} {...(r.tela === 'inicio' ? { mes, onMes: setMesInicio } : {})} />
           </ScrollView>
         </KeyboardAvoidingView>

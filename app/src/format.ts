@@ -12,6 +12,7 @@ export const parseBR = (x: string) => {
   let t = String(x || '').replace(/[\sR$%]/g, '');
   if (!t) return 0;
   if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, ''); // 1.500 é mil e quinhentos
   const v = parseFloat(t);
   return isFinite(v) ? v : 0;
 };

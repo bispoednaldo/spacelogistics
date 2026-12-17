@@ -72,6 +72,7 @@ export default function Inicio({ mes: m, onMes }: { mes?: string; onMes?: (m: st
           <T>{r.msg}</T>
           <T v="mut">Seu: {resumo(r.method, r.body)}</T>
           {r.erro === 'conflito' ? <T v="mut">No servidor: {resumo('PUT', r.servidor)}</T> : null}
+          {(r.erro === 'mes_fechado' || r.erro === 'retroativo') && r.data ? <Botao tipo="sec" titulo="Pedir liberação" onPress={() => nav.ir({ tela: 'registro', data: r.data, mot: r.mot })} /> : null}
           <Botao titulo={r.erro === 'conflito' ? 'Usar o meu' : 'Tentar de novo'} onPress={() => app.resolver(r.id, true)} />
           <Botao tipo="sec" titulo={r.erro === 'conflito' ? 'Manter o do servidor' : 'Descartar'}
             onPress={() => confirmar('Descartar o seu envio?', 'O que você digitou será apagado deste aparelho.', () => app.resolver(r.id, false))} />
@@ -88,7 +89,7 @@ export default function Inicio({ mes: m, onMes }: { mes?: string; onMes?: (m: st
       <Folha aberta={editando} fechar={() => setEditando(false)} titulo="Acesso rápido">
         <T v="mut">{ids.length} de 5 empresas escolhidas.</T>
         {E.map((e) => (
-          <View key={e.id} style={[s.linha, { justifyContent: 'space-between' }]}><T>{e.nome}</T>
+          <View key={e.id} style={[s.linha, { justifyContent: 'space-between' }]}><T style={{ flex: 1 }}>{e.nome}</T>
             <Switch accessibilityLabel={e.nome} value={ids.includes(e.id)} disabled={!ids.includes(e.id) && ids.length >= 5} onValueChange={(on) => {
               const n = on ? [...ids, e.id] : ids.filter((i) => i !== e.id);
               setAtalhos(n); AsyncStorage.setItem('atalhos_' + app.eu.id, JSON.stringify(n));

@@ -9,7 +9,7 @@ import { compartilharPdf, compartilharTexto } from '../arquivos';
 import { htmlRelatorio } from '../relatorio';
 
 // evita que um texto digitado vire fórmula na planilha
-const seguro = (v: string) => (/^[=+\-@]/.test(v) ? "'" + v : v);
+const seguro = (v: string) => (/^[=+\-@]/.test(v) && !/^-[\d.,]+$/.test(v) ? "'" + v : v);
 const cel = (v: string) => '"' + seguro(v).replace(/"/g, '""') + '"';
 const sinal = (x: number, suf: string) => (isNaN(x) ? 'sem base' : (x >= 0 ? '+' : '-') + num(Math.abs(x), 2).replace(/,00$/, '') + suf);
 

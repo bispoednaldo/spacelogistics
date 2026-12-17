@@ -1,4 +1,5 @@
-import React from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import React, { useRef } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, TextInputProps, View, ViewStyle, StyleProp } from 'react-native';
 import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 import { C, E, F } from './theme';
@@ -30,13 +31,19 @@ export const Card = ({ children, escuro, style }: { children: React.ReactNode; e
 export const T = ({ children, v = 't', cor, style }: { children: React.ReactNode; v?: 'h1' | 'h2' | 't' | 'b' | 'm' | 'mut' | 'big'; cor?: string; style?: any }) =>
   <Text style={[s[v], cor ? { color: cor } : null, style]}>{children}</Text>;
 
-export function Botao({ titulo, onPress, tipo = 'primario', off, style }: { titulo: string; onPress: () => void; tipo?: 'primario' | 'acao' | 'sec' | 'perigo'; off?: boolean; style?: StyleProp<ViewStyle> }) {
+export function Botao({ titulo, onPress, tipo = 'primario', off, style }: { titulo: string; onPress: () => unknown; tipo?: 'primario' | 'acao' | 'sec' | 'perigo'; off?: boolean; style?: StyleProp<ViewStyle> }) {
   const bg = { primario: C.btn, acao: C.orange, sec: C.card, perigo: C.card }[tipo];
   const fg = { primario: C.white, acao: C.deep, sec: C.tx, perigo: C.errText }[tipo];
+  const ocupado = useRef(false);
+  const tocar = () => {
+    if (ocupado.current) return;
+    const r = onPress() as any;
+    if (r && typeof r.then === 'function') { ocupado.current = true; r.finally(() => { ocupado.current = false; }); }
+  };
   return (
-    <Pressable accessibilityRole="button" disabled={off} onPress={onPress}
+    <Pressable accessibilityRole="button" disabled={off} onPress={tocar}
       style={({ pressed }) => [s.btn, { backgroundColor: bg, borderColor: tipo === 'sec' || tipo === 'perigo' ? C.ctl : bg, opacity: off ? 0.5 : pressed ? 0.8 : 1 }, style]}>
-      <Text style={{ fontFamily: F.tb, fontSize: 15, color: fg }}>{titulo}</Text>
+      <Text maxFontSizeMultiplier={1.4} style={{ fontFamily: F.tb, fontSize: 15, color: fg, textAlign: 'center' }}>{titulo}</Text>
     </Pressable>
   );
 }
@@ -80,7 +87,7 @@ export const Barra = ({ valor, cor = C.btn, fundo = C.track }: { valor: number; 
 );
 // duas ou três colunas iguais (campos lado a lado)
 export const Par = ({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) => (
-  <View style={[s.row, style]}>{React.Children.toArray(children).map((c, i) => <View key={i} style={{ flex: 1, minWidth: 96 }}>{c}</View>)}</View>
+  <View style={[s.row, style]}>{React.Children.toArray(children).map((c, i) => <View key={i} style={{ flex: 1, minWidth: 80 }}>{c}</View>)}</View>
 );
 // lista sem divisória depois do último item
 export const Lista = ({ children }: { children: React.ReactNode }) => {
@@ -92,7 +99,7 @@ export function Abas<V extends string>({ opcoes, valor, onChange }: { opcoes: [V
     <View style={s.abas}>
       {opcoes.map(([v, l]) => (
         <Pressable key={v} accessibilityRole="button" accessibilityState={{ selected: v === valor }} onPress={() => onChange(v)} style={[s.aba, v === valor && s.abaOn]}>
-          <Text style={{ fontFamily: F.tb, fontSize: 13, color: v === valor ? C.tx : C.mut }}>{l}</Text>
+          <Text maxFontSizeMultiplier={1.3} style={{ fontFamily: F.tb, fontSize: 13, color: v === valor ? C.tx : C.mut, textAlign: 'center' }}>{l}</Text>
         </Pressable>
       ))}
     </View>
@@ -118,15 +125,18 @@ export function Seletor<V extends string>({ rotulo, opcoes, valor, onChange }: {
     </View>
   );
 }
-export const Folha = ({ aberta, fechar, titulo, children }: { aberta: boolean; fechar: () => void; titulo: string; children: React.ReactNode }) => (
+export const Folha = ({ aberta, fechar, titulo, children }: { aberta: boolean; fechar: () => void; titulo: string; children: React.ReactNode }) => {
+  const margem = useSafeAreaInsets().bottom; // o modal vai até atrás da barra de navegação
+  return (
   <Modal visible={aberta} transparent animationType="slide" onRequestClose={fechar}>
     <Pressable accessibilityLabel="Fechar" style={{ flex: 1, backgroundColor: '#0008' }} onPress={fechar} />
-    <View style={s.folha}>
+    <View style={[s.folha, { paddingBottom: E.s5 + margem }]}>
       <T v="h2">{titulo}</T>
       <ScrollView keyboardShouldPersistTaps="handled">{children}</ScrollView>
     </View>
   </Modal>
-);
+  );
+};
 export const Linha = ({ titulo, sub, direita, subDireita, onPress, ultima }: { titulo: string; sub?: string; direita?: string; subDireita?: string; onPress?: () => void; ultima?: boolean }) => (
   <Pressable disabled={!onPress} onPress={onPress} style={({ pressed }) => [s.linha, ultima && { borderBottomWidth: 0 }, pressed && { opacity: 0.6 }]}>
     <View style={{ flex: 1 }}><Text style={s.b}>{titulo}</Text>{sub ? <Text style={s.mut}>{sub}</Text> : null}</View>
@@ -144,12 +154,12 @@ const estilos = () => StyleSheet.create({
   mut: { fontFamily: F.t, fontSize: 13, color: C.mut },
   rot: { fontFamily: F.tm, fontSize: 13, color: C.mut, marginBottom: E.s1 },
   input: { minHeight: 48, borderWidth: 1, borderColor: C.ctl, borderRadius: 10, paddingHorizontal: 12, fontFamily: F.t, fontSize: 16, color: C.tx, backgroundColor: C.card },
-  btn: { minHeight: 48, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: E.s4 },
+  btn: { minHeight: 48, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: E.s4, paddingVertical: 10 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: E.s2 },
   chip: { minHeight: 44, paddingHorizontal: E.s4, justifyContent: 'center', borderRadius: 999, borderWidth: 1, borderColor: C.ctl, backgroundColor: C.card },
   mes: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 14, paddingHorizontal: 4 },
   abas: { flexDirection: 'row', flexWrap: 'wrap', backgroundColor: C.seg, borderRadius: 12, padding: 3 },
-  aba: { flexGrow: 1, flexBasis: '28%', minHeight: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 10, paddingHorizontal: 4 },
+  aba: { flexGrow: 1, flexBasis: '28%', minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 10, paddingHorizontal: 4 },
   abaOn: { backgroundColor: C.card },
   sel: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   folha: { backgroundColor: C.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: E.s5, gap: E.s3, maxHeight: '70%' },

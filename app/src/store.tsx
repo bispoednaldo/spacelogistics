@@ -6,12 +6,21 @@ import * as auth from './auth';
 import { API_PADRAO, SEM_LOGIN } from './config';
 import type { Boot, Desp, Dia, Registro } from './types';
 import { somaDia, ultimoDia } from './format';
+import { esquecer, sujo } from './lembrar';
 
 export const avisar = (titulo: string, texto = '') =>
   Platform.OS === 'web' ? globalThis.alert([titulo, texto].filter(Boolean).join('\n')) : Alert.alert(titulo, texto);
 export const confirmar = (titulo: string, texto: string, ok: () => void) =>
   Platform.OS === 'web' ? (globalThis.confirm(`${titulo}\n${texto}`) && ok())
     : Alert.alert(titulo, texto, [{ text: 'Cancelar', style: 'cancel' }, { text: 'Confirmar', style: 'destructive', onPress: ok }]);
+
+type Feito = { method: string; path: string; body?: any; v?: string };
+const aplicarEnvios = (dias: Registro[], feitos: Feito[]) => feitos.reduce((L, f) => {
+  const a = alvo(f.path);
+  if (!a) return L;
+  const resto = L.filter((r) => !(r.mot === a.mot && (r.data === a.data || r.data === a.de)));
+  return f.method === 'DELETE' ? resto : [...resto, { mot: a.mot, data: a.data, dia: f.body as Dia, v: f.v } as Registro];
+}, dias);
 
 type Fase = 'abrindo' | 'login' | 'pronto' | 'erro';
 function useStore() {
@@ -27,6 +36,8 @@ function useStore() {
   const [base, setBaseState] = useState(API_PADRAO);
   const skew = useRef(0);
   const carregados = useRef(new Set<string>());
+  const epoca = useRef(0); // muda ao sair: cargas em andamento são ignoradas
+  const carregando = useRef(0);
 
   const lerPend = async (u: string) => {
     setPend((await fila()).filter((x) => x.u === u));
@@ -34,21 +45,28 @@ function useStore() {
   };
   const aplicar = useCallback(async (b: Boot) => {
     setDesp(JSON.parse((await AsyncStorage.getItem('desp_' + b.eu.id)) || '{}'));
-    setModoMot(b.eu.gestor && b.eu.motorista && (await AsyncStorage.getItem('modo')) === 'motorista');
+    setModoMot(b.eu.gestor && b.eu.motorista && (await AsyncStorage.getItem('modo_' + b.eu.id)) === 'motorista');
     await lerPend(b.eu.id);
     setBoot(b); setExtras([]); carregados.current = new Set(); setFase('pronto');
   }, []);
 
   const carregar = useCallback(async () => {
+    const e0 = epoca.current, saiu = () => e0 !== epoca.current;
+    carregando.current++;
     try {
       let b: Boot = await api('GET', '/boot');
+      if (saiu()) return;
       const r = await esvaziar(b.eu.id);
+      if (r.sessaoVencida) { setFase('login'); return; }
       if (r.naoAceitos) avisar('Um envio não foi aceito', 'Ele ficou guardado. Resolva na tela Início.');
-      if (r.enviados) b = await api('GET', '/boot');
+      // se a segunda leitura falhar, o que acabou de ser enviado não pode sumir da tela
+      if (r.enviados) b = await api('GET', '/boot').catch(() => ({ ...b, dias: aplicarEnvios(b.dias, r.feitos) }));
+      if (saiu()) return;
       skew.current = b.agora - Date.now();
       await AsyncStorage.setItem('boot', JSON.stringify(b));
       setOffline(false); await aplicar(b);
     } catch (e) {
+      if (saiu()) return;
       if (e instanceof ApiErr && e.tipo === 'sessao') { setFase('login'); return; }
       if (e instanceof ApiErr && e.tipo === 'rede') {
         const c = await AsyncStorage.getItem('boot');
@@ -59,7 +77,7 @@ function useStore() {
       setErro(c === 'sem_acesso' ? `Acesso não liberado para ${(e as ApiErr).dados.email}. Peça ao gestor para cadastrar este e-mail.`
         : c === 'inativo' ? 'Seu acesso está desativado. Fale com o gestor.' : errMsg(e));
       setFase('erro');
-    }
+    } finally { carregando.current--; }
   }, [aplicar]);
 
   useEffect(() => {
@@ -70,21 +88,37 @@ function useStore() {
     })();
   }, [carregar]);
   useEffect(() => {
-    const s = AppState.addEventListener('change', (st) => { if (st === 'active' && fase === 'pronto') carregar(); });
+    const s = AppState.addEventListener('change', (st) => { if (st === 'active' && fase === 'pronto' && !sujo.v && !carregando.current) carregar(); });
     return () => s.remove();
   }, [fase, carregar]);
+
+  // sem internet: tenta reenviar sozinho enquanto houver envio guardado
+  useEffect(() => {
+    if (fase !== 'pronto' || !pend.length) return;
+    const t = setInterval(() => { if (AppState.currentState === 'active' && !sujo.v && !carregando.current) carregar(); }, 30000);
+    return () => clearInterval(t);
+  }, [fase, pend.length, carregar]);
 
   const login = async (url: string) => {
     const b = url.trim().replace(/\/+$/, '');
     if (!/^https:\/\/[^\s/]+$/.test(b)) throw new Error('Informe o endereço completo, começando com https://');
-    await auth.entrar(b);
+    try { await auth.entrar(b); }
+    catch (e: any) { throw /network|fetch/i.test(String(e?.message)) ? new Error('Sem conexão. Verifique a internet e tente de novo.') : e; }
+    await AsyncStorage.removeItem('boot'); // nunca mostrar os dados de outra pessoa
     await AsyncStorage.setItem('base', b); setBase(b); setBaseState(b);
     setFase('abrindo'); await carregar();
   };
   const sair = async () => {
-    await auth.sair(); await AsyncStorage.removeItem('boot');
-    setBoot(null); setFase('login');
+    epoca.current++;
+    await auth.sair();
+    await AsyncStorage.multiRemove(['boot', 'modo']);
+    esquecer();
+    setBoot(null); setExtras([]); setDesp({}); setPend([]); setRecus([]);
+    setModoMot(false); setOffline(false); setErro(''); carregados.current = new Set();
+    setFase('login');
+    await auth.encerrarNavegador(base).catch(() => avisar('A sessão do navegador continua aberta', 'Toque em "Entrar com outro e-mail".'));
   };
+  const trocarConta = async (url: string) => { await auth.encerrarNavegador(base || url).catch(() => {}); await login(url); };
 
   const hoje = () => new Date(Date.now() + skew.current - 3 * 3600e3).toISOString().slice(0, 10);
   const eu = boot?.eu;
@@ -160,6 +194,7 @@ function useStore() {
     if (r.naoAceitos) avisar('O servidor não aceitou o envio', 'Ele ficou guardado. Resolva na tela Início.');
     if ((await fila()).some((x) => x.u === eu!.id)) { setOffline(true); await lerPend(eu!.id); avisar('Guardado no aparelho', 'Será enviado quando a conexão voltar.'); }
     else await carregar();
+    return !r.naoAceitos;
   };
   const salvarDia = async (mot: string, k: string, dia: Dia, despesas: Desp[], antiga?: string, v?: string) => {
     if (!gestor && mot === eu!.id) await guardarDesp(k, despesas, antiga);
@@ -167,8 +202,9 @@ function useStore() {
     await mandar('PUT', `/dias/${mot}/${k}${antiga && antiga !== k ? `?de=${antiga}` : ''}`, { ...dia, desp: [], dep: 0 }, v ?? versao(mot, antiga || k)); // despesas nunca vão ao servidor
   };
   const excluirDia = async (mot: string, k: string, v?: string) => {
-    if (!gestor && mot === eu!.id) await guardarDesp(k, []);
-    await mandar('DELETE', `/dias/${mot}/${k}`, undefined, v ?? versao(mot, k));
+    // as despesas só saem do aparelho se o servidor não recusar a exclusão
+    const ok = await mandar('DELETE', `/dias/${mot}/${k}`, undefined, v ?? versao(mot, k));
+    if (ok && !gestor && mot === eu!.id) await guardarDesp(k, []);
   };
 
   const resolver = async (id: string, usar: boolean) => {
@@ -186,9 +222,9 @@ function useStore() {
     try { const r = await api(method, path, body); await carregar(); return r; }
     catch (e) { avisar('Não foi possível concluir', errMsg(e)); return null; }
   };
-  const trocarModo = async (mot: boolean) => { await AsyncStorage.setItem('modo', mot ? 'motorista' : 'gestor'); setModoMot(mot); };
+  const trocarModo = async (mot: boolean) => { await AsyncStorage.setItem('modo_' + eu!.id, mot ? 'motorista' : 'gestor'); setModoMot(mot); };
 
-  return { fase, erro, boot, eu: eu!, gestor, modoMot, trocarModo, empresas, registros, desp, restaurarDesp, copiaDesp, pend, recus, resolver, versao, offline, base, login, sair, carregar,
+  return { fase, erro, boot, eu: eu!, gestor, modoMot, trocarModo, empresas, registros, desp, restaurarDesp, copiaDesp, pend, recus, resolver, versao, offline, base, login, sair, trocarConta, carregar,
     hoje, garantirMes, nome, salvarDia, excluirDia, travado, acao, ontem: () => somaDia(hoje(), -1) };
 }
 const Ctx = createContext<ReturnType<typeof useStore>>(null as any);

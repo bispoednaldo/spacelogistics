@@ -1,10 +1,12 @@
 // Seções do gestor: Motorista e Empresas (indicadores e desempenho da pessoa/empresa escolhida)
 import React, { useEffect, useState } from 'react';
+import { useLembrado } from '../lembrar';
 import { Pressable, View } from 'react-native';
 import { useApp } from '../store';
 import { useNav } from '../nav';
 import { Barra, Card, Icone, Seletor, SeletorMes, T } from '../ui';
 import { brl, nomeMes, num, pct, somaMes, ultimoDia } from '../format';
+import { C } from '../theme';
 import { fmtH, metaSucesso, plural, porMotorista, recorte, somar } from '../stats';
 import { Calendario, ComparacaoEquipe, ContribuicaoEmpresas, Destaque, DestaquesMes, Indicadores, Ranking, corSucesso, porParada, projecao, type Item } from '../secoes';
 
@@ -21,9 +23,10 @@ function diasParados(datas: string[], mes: string, hoje: string) {
 function Desempenho({ tipo, mot, data }: { tipo: 'mot' | 'emp'; mot?: string; data?: string }) {
   const app = useApp(), nav = useNav(), hoje = app.hoje(), M = tipo === 'mot';
   const opcoes: [string, string][] = M ? app.boot!.usuarios.filter((u) => u.motorista).map((u) => [u.id, u.nome]) : app.empresas.map((e) => [e.id, e.nome]);
-  const [id, setId] = useState(mot || '');
-  const [mes, setMes] = useState(data || hoje.slice(0, 7));
+  const [id, setId] = useLembrado(tipo + '.id', mot || '');
+  const [mes, setMes] = useLembrado(tipo + '.mes', data || hoje.slice(0, 7));
   const [dm, setDm] = useState('');
+  useEffect(() => { if (mot) setId(mot); if (data) setMes(data); }, [mot, data]);
   useEffect(() => { app.garantirMes(mes); app.garantirMes(somaMes(mes, -1)); setDm(''); }, [mes, app.boot, id]);
   const titulo = <T v="h1">{M ? 'Motorista' : 'Empresas'}</T>;
   if (!opcoes.length) return <>{titulo}<Card><T v="mut">{M ? 'Nenhum motorista cadastrado. Cadastre em Mais › Configurações › Usuários.' : 'Nenhuma empresa cadastrada. Cadastre em Mais › Configurações › Empresas.'}</T></Card></>;
@@ -36,7 +39,7 @@ function Desempenho({ tipo, mot, data }: { tipo: 'mot' | 'emp'; mot?: string; da
   const dp = M ? diasParados(L.map((r) => r.data), mes, hoje) : null;
   const itens: Item[] = [
     { l: 'Pacotes entregues', v: num(x.ent) },
-    { l: 'Insucessos', v: num(x.fal), cor: '#E5484D' },
+    { l: 'Insucessos', v: num(x.fal), cor: C.errText },
     { l: 'Taxa de sucesso', v: pct(x.suc), cor: corSucesso(x.suc, meta) },
     { l: 'Ganho por hora', v: isNaN(x.rh) ? '—' : brl(x.rh), s: `${isNaN(x.pph) ? '—' : num(x.pph)} pacotes/h` },
     { l: 'Ganho por pacote', v: isNaN(x.ppp) ? '—' : brl(x.ppp), s: 'bruto' },
@@ -71,10 +74,10 @@ function Desempenho({ tipo, mot, data }: { tipo: 'mot' | 'emp'; mot?: string; da
             <T v="b">Desempenho por motorista</T>
             <Pressable accessibilityRole="button" accessibilityLabel="Fechar desempenho do motorista" onPress={() => setDm('')} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Icone n="x" size={18} /></Pressable>
           </View>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><T v="b">{sel.nome}</T><T v="b">{brl(sel.ger)}</T></View>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><T v="b" style={{ flex: 1 }}>{sel.nome}</T><T v="b">{brl(sel.ger)}</T></View>
           <Indicadores itens={[{ l: 'Entregues', v: num(sel.ent) }, { l: 'Insucessos', v: num(sel.fal) }, { l: 'Taxa de sucesso', v: pct(sel.suc), cor: corSucesso(sel.suc, meta) },
             { l: 'Rotas', v: num(sel.rotas) }, { l: 'Horas', v: fmtH(sel.hr) }, ...(sel.bon > 0 ? [{ l: 'Bônus', v: brl(sel.bon) }] : [])]} />
-          <Pressable accessibilityRole="button" onPress={() => nav.ir({ tela: 'motorista', mot: sel.id, data: mes })} style={{ minHeight: 44, justifyContent: 'center' }}><T v="b" cor="#4C7DF0">Ver ficha do motorista</T></Pressable>
+          <Pressable accessibilityRole="button" onPress={() => nav.ir({ tela: 'motorista', mot: sel.id, data: mes })} style={{ minHeight: 44, justifyContent: 'center' }}><T v="b" cor={C.act}>Ver ficha do motorista</T></Pressable>
         </Card>
       ) : null}
       {L.length ? <DestaquesMes L={L} /> : <Card><T v="mut">Sem registros de {nome} em {nomeMes(mes)}.</T></Card>}

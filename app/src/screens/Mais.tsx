@@ -85,7 +85,7 @@ export function Conta() {
         <Abas<Tema> opcoes={[['claro', 'Claro'], ['escuro', 'Escuro'], ['auto', 'Automático']]} valor={tema} onChange={mudar} />
         <T v="mut">Automático segue o tema do seu aparelho. A escolha vale neste aparelho.</T>
       </Card>
-      <Botao tipo="perigo" titulo="Sair" onPress={() => confirmar('Sair', app.pend.length ? 'Há envios pendentes. Eles ficam guardados neste aparelho.' : 'Você precisará entrar de novo.', app.sair)} />
+      <Botao tipo="perigo" titulo="Sair" onPress={() => confirmar('Sair', (app.pend.length ? 'Há envios pendentes, que ficam guardados neste aparelho. ' : '') + 'Vai abrir uma página para encerrar a sessão (também na web); depois toque no X para voltar.', app.sair)} />
     </>
   );
 }
