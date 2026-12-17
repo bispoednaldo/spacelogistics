@@ -9,6 +9,11 @@ on:
 permissions:
   contents: write
 
+# uma publicação por vez, para o "latest" ser sempre o número mais alto
+concurrency:
+  group: apk
+  cancel-in-progress: false
+
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -26,18 +31,44 @@ jobs:
       - name: Instalar dependências
         working-directory: app
         run: npm ci
+      - name: Conferir tipos
+        working-directory: app
+        run: npx tsc --noEmit
+      - name: Numerar a versão
+        working-directory: app
+        run: |
+          # o app só oferece a atualização se o número subir: 100 + número do build
+          node -e 'const fs=require("fs"),j=require("./app.json");j.expo.android.versionCode=100+Number(process.env.GITHUB_RUN_NUMBER);fs.writeFileSync("app.json",JSON.stringify(j,null,2))'
       - name: Gerar o projeto Android
         working-directory: app
         run: npx expo prebuild -p android --no-install
       - name: Compilar o APK
         working-directory: app/android
         run: ./gradlew assembleRelease --no-daemon
+      - name: Conferir assinatura e descrever o APK
+        run: |
+          cp app/android/app/build/outputs/apk/release/app-release.apk gestao-de-entregas.apk
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/apksigner
+          # se a chave de assinatura mudar, o Android recusa instalar por cima: não publica
+          "$APKSIGNER" verify --print-certs gestao-de-entregas.apk | tee certs.txt
+          grep -qi "SHA-256 digest: fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c" certs.txt
+          node -e '
+            const fs = require("fs"), apk = fs.readFileSync("gestao-de-entregas.apk");
+            const { GITHUB_REPOSITORY: repo, GITHUB_RUN_NUMBER: n } = process.env, app = require("./app/app.json").expo;
+            fs.writeFileSync("version.json", JSON.stringify({
+              versionCode: app.android.versionCode,
+              versionName: `${app.version} (${app.android.versionCode})`,
+              url: `https://github.com/${repo}/releases/download/apk-${n}/gestao-de-entregas.apk`,
+              size: apk.length,
+              md5: require("crypto").createHash("md5").update(apk).digest("hex"),
+            }));
+          '
       - name: Publicar o APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/android/app/build/outputs/apk/release/app-release.apk gestao-de-entregas.apk
-          gh release create "apk-${{ github.run_number }}" gestao-de-entregas.apk \
+          gh release create "apk-${{ github.run_number }}" gestao-de-entregas.apk version.json \
             --target "$GITHUB_SHA" \
-            --title "Gestão de Entregas para Android (build ${{ github.run_number }})" \
+            --latest \
+            --title "Space Logistics para Android (build ${{ github.run_number }})" \
             --notes "APK para instalação direta, para testes internos (assinado com a chave de depuração)."

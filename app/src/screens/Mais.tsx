@@ -1,4 +1,5 @@
 // Menu "Mais" (gestor) e "Conta", como na versão web
+import { versaoInstalada } from '../atualizacao';
 import React from 'react';
 import { Pressable, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
@@ -86,6 +87,7 @@ export function Conta() {
         <T v="mut">Automático segue o tema do seu aparelho. A escolha vale neste aparelho.</T>
       </Card>
       <Botao tipo="perigo" titulo="Sair" onPress={() => confirmar('Sair', (app.pend.length ? 'Há envios pendentes, que ficam guardados neste aparelho. ' : '') + 'Vai abrir uma página para encerrar a sessão (também na web); depois toque no X para voltar.', app.sair)} />
+      {versaoInstalada() ? <T v="mut" style={{ textAlign: 'center' }}>Versão {versaoInstalada()}</T> : null}
     </>
   );
 }

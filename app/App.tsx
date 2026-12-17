@@ -7,6 +7,7 @@ import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold } from '@expo-goog
 import { SpaceGrotesk_500Medium, SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk';
 import { IBMPlexMono_500Medium } from '@expo-google-fonts/ibm-plex-mono';
 import { StoreProvider, useApp, confirmar } from './src/store';
+import Atualizacao from './src/atualizacao';
 import { C, E, F, aplicarTema, escuro, type Tema } from './src/theme';
 import { TemaCtx, useTema } from './src/tema';
 import { sujo } from './src/lembrar';
@@ -40,7 +41,7 @@ export default function App() {
   const mudar = (v: Tema) => { AsyncStorage.setItem('tema', v); usar(v); };
   return (
     <TemaCtx.Provider value={{ tema, mudar }}>
-      <SafeAreaProvider><StoreProvider><Raiz /></StoreProvider></SafeAreaProvider>
+      <SafeAreaProvider><StoreProvider><Raiz /><Atualizacao /></StoreProvider></SafeAreaProvider>
     </TemaCtx.Provider>
   );
 }
