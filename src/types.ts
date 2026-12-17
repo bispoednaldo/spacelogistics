@@ -1,0 +1,13 @@
+export type Regra = { nome: string; dia: number; min: number; tipo: 'fixo' | 'todos' | 'pkg'; val: number; modo: 'acum' | 'cond'; ini?: string; fim?: string };
+export type Empresa = { id: string; nome: string; un: number; fx: number; metaGanho: number; metaSuc: number; regras: Regra[] };
+export type Usuario = { id: string; email?: string; nome: string; gestor: boolean; motorista: boolean; veic: string; placa: string; emps: string[]; ativo: boolean };
+export type Rota = { nome: string; emp: string; en?: string; mot?: string; mn?: string; un: number; fx: number; ent: number; fal: number; par: number; km: number; bex: number; ini: string; fim: string; hr?: number };
+export type Desp = { cat: string; val: number };
+export type Dia = { rotas: Rota[]; ent: number; fal: number; par: number; km: number; hr: number; ini: string; fim: string; bex: number; bon: number; gan: number; bonE: Record<string, number>; bonL: { m: string; e: string; v: number }[]; desp?: Desp[]; dep?: number; un?: number };
+export type Registro = { mot: string; data: string; dia: Dia };
+export type Pedido = { id: string; mot: string; data: string; motivo: string; status: string };
+export type Liberacao = { id: string; mot: string; escopo: string; ini: string; fim: string; expira: string };
+export type Boot = {
+  hoje: string; agora: number; eu: Usuario; config: { empresas: Empresa[] }; usuarios: Usuario[]; desde: string; meses: string[];
+  fechamento: { fechados: string[]; liberacoes: Liberacao[] }; pedidos: Pedido[]; dias: Registro[];
+};

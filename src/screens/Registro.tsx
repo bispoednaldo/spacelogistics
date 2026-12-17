@@ -1,0 +1,133 @@
+import React, { useState } from 'react';
+import { View } from 'react-native';
+import CALC from '../calc';
+import { avisar, confirmar, useApp } from '../store';
+import { useNav } from '../nav';
+import { Botao, Campo, Card, Chips, T, s } from '../ui';
+import { C } from '../theme';
+import { brl, dataBR, dbr, deBR, horaValida, mascaraData, mascaraHora, num, parseBR } from '../format';
+import { api, errMsg } from '../api';
+
+const CATS = ['Combustível', 'Alimentação', 'Manutenção', 'Pedágio / Estacionamento', 'Lavagem', 'Multa', 'Outros'];
+type R = { nome: string; emp: string; ent: string; fal: string; par: string; km: string; ini: string; fim: string; un: string; fx: string; bex: string };
+const txt = (v?: number) => (v ? String(v).replace('.', ',') : '');
+
+export default function Registro({ data, mot }: { data?: string; mot?: string }) {
+  const app = useApp(), nav = useNav(), G = app.gestor;
+  const motoristas = app.boot!.usuarios.filter((u) => u.motorista && u.ativo);
+  const [quem, setQuem] = useState(mot || (G ? motoristas[0]?.id || '' : app.eu.id));
+  const antigo = data ? app.registros.find((r) => r.data === data && r.mot === quem)?.dia : undefined;
+  const dono = app.boot!.usuarios.find((u) => u.id === quem);
+  const emps = app.empresas.filter((e) => !dono?.emps.length || dono.emps.includes(e.id));
+  const nova = (): R => ({ nome: '', emp: emps[0]?.id || '', ent: '', fal: '', par: '', km: '', ini: '', fim: '', un: txt(emps[0]?.un), fx: txt(emps[0]?.fx), bex: '' });
+  const [quando, setQuando] = useState(dataBR(data || app.hoje()));
+  const [rotas, setRotas] = useState<R[]>(() => antigo ? antigo.rotas.map((r) => ({
+    nome: r.nome, emp: r.emp, ent: String(r.ent), fal: String(r.fal), par: txt(r.par), km: txt(r.km), ini: r.ini, fim: r.fim, un: txt(r.un), fx: txt(r.fx), bex: txt(r.bex),
+  })) : [nova()]);
+  const [desp, setDesp] = useState(() => (antigo?.desp || []).map((d) => ({ cat: d.cat, val: txt(d.val) })));
+  const [marcar, setMarcar] = useState(false);
+  const [motivo, setMotivo] = useState('');
+  const [indo, setIndo] = useState(false);
+
+  if (!emps.length) return <Card><T>{G ? 'Cadastre uma empresa e um motorista antes de registrar.' : 'Nenhuma empresa liberada para você. Fale com o gestor.'}</T></Card>;
+  if (!quem) return <Card><T>Cadastre um motorista antes de registrar.</T></Card>;
+
+  const k = deBR(quando);
+  const muda = (i: number, p: Partial<R>) => setRotas((L) => L.map((r, j) => (j === i ? { ...r, ...p } : r)));
+  const montar = () => {
+    const E = app.empresas;
+    const d = CALC.montarDia(k || app.hoje(), rotas.map((r) => ({
+      nome: r.nome, emp: r.emp, mot: quem, ent: parseBR(r.ent), fal: parseBR(r.fal), par: parseBR(r.par), km: parseBR(r.km), ini: r.ini, fim: r.fim, un: parseBR(r.un), fx: parseBR(r.fx), bex: parseBR(r.bex),
+    })), desp.map((x) => ({ cat: x.cat, val: parseBR(x.val) })), '', antigo || null,
+    { E, mdef: quem, empNome: (id: string) => E.find((e) => e.id === id)?.nome || 'Empresa', motNome: () => dono?.nome || '' });
+    delete d.base;
+    return d;
+  };
+  const previa = montar();
+  const travaData = k && app.travado(k, quem) ? k : data && app.travado(data, quem) ? data : null;
+  const pedido = travaData ? app.boot!.pedidos.find((p) => p.data === travaData && p.mot === app.eu.id) : null;
+
+  const salvar = async () => {
+    setMarcar(true);
+    if (!k) return avisar('Data inválida', 'Use o formato dia/mês/ano.');
+    if (rotas.some((r) => r.ent.trim() === '' || r.fal.trim() === '' || !r.ini || !r.fim)) return avisar('Campos obrigatórios', 'Preencha entregues, insucessos, início e término.');
+    if (rotas.some((r) => !horaValida(r.ini) || !horaValida(r.fim))) return avisar('Horário inválido', 'Use o formato 08:30.');
+    if (k !== data && app.registros.some((r) => r.data === k && r.mot === quem)) return avisar('Já existe registro nesta data', 'Abra o dia pela lista para editar.');
+    setIndo(true);
+    await app.salvarDia(quem, k, previa, previa.desp.map((x: any) => ({ cat: x.cat, val: x.val })), data);
+    nav.voltar();
+  };
+
+  return (
+    <>
+      <T v="h1">{data ? 'Editar dia' : 'Registrar dia'}</T>
+      {G && !data ? <Chips opcoes={motoristas.map((u) => [u.id, u.nome] as [string, string])} valor={quem} onChange={(v) => { setQuem(v); setRotas([nova()]); }} /> : null}
+      <Campo rotulo="Data" value={quando} onChangeText={(t) => setQuando(mascaraData(t))} keyboardType="number-pad" erro={marcar && !k} />
+
+      {travaData ? (
+        <Card style={{ borderColor: C.warn, backgroundColor: '#FFF8E6' }}>
+          <T v="b">O dia {dbr(travaData)} está bloqueado.</T>
+          {pedido?.status === 'aberto' ? <T>Pedido enviado. Aguarde o gestor.</T> : <>
+            {pedido?.status === 'recusado' ? <T cor={C.errText}>O último pedido foi recusado.</T> : null}
+            <Campo rotulo="Motivo do pedido" value={motivo} onChangeText={setMotivo} />
+            <Botao titulo="Pedir liberação" off={motivo.trim().length < 3} onPress={async () => {
+              try { await api('POST', '/pedidos', { data: travaData, motivo: motivo.trim() }); await app.carregar(); } catch (e) { avisar('Pedido não enviado', errMsg(e)); }
+            }} />
+          </>}
+        </Card>
+      ) : null}
+
+      {rotas.map((r, i) => (
+        <Card key={i}>
+          <T v="h2">Rota {i + 1}</T>
+          <Chips opcoes={emps.map((e) => [e.id, e.nome] as [string, string])} valor={r.emp} onChange={(v) => { const e = emps.find((x) => x.id === v)!; muda(i, { emp: v, un: txt(e.un), fx: txt(e.fx) }); }} />
+          <View style={s.row}>
+            <Campo rotulo="Entregues *" value={r.ent} onChangeText={(t) => muda(i, { ent: t.replace(/\D/g, '') })} keyboardType="number-pad" erro={marcar && r.ent === ''} />
+            <Campo rotulo="Insucessos *" value={r.fal} onChangeText={(t) => muda(i, { fal: t.replace(/\D/g, '') })} keyboardType="number-pad" erro={marcar && r.fal === ''} />
+          </View>
+          <View style={s.row}>
+            <Campo rotulo="Início *" value={r.ini} placeholder="08:00" onChangeText={(t) => muda(i, { ini: mascaraHora(t) })} keyboardType="number-pad" erro={marcar && (!r.ini || !horaValida(r.ini))} />
+            <Campo rotulo="Término *" value={r.fim} placeholder="17:00" onChangeText={(t) => muda(i, { fim: mascaraHora(t) })} keyboardType="number-pad" erro={marcar && (!r.fim || !horaValida(r.fim))} />
+          </View>
+          <View style={s.row}>
+            <Campo rotulo="Paradas" value={r.par} onChangeText={(t) => muda(i, { par: t.replace(/\D/g, '') })} keyboardType="number-pad" />
+            <Campo rotulo="Nome da rota" value={r.nome} onChangeText={(t) => muda(i, { nome: t })} maxLength={40} />
+          </View>
+          {G ? <View style={s.row}>
+            <Campo rotulo="R$ por pacote" value={r.un} onChangeText={(t) => muda(i, { un: t })} keyboardType="decimal-pad" />
+            <Campo rotulo="Fixo (R$)" value={r.fx} onChangeText={(t) => muda(i, { fx: t })} keyboardType="decimal-pad" />
+            <Campo rotulo="Bônus manual (R$)" value={r.bex} onChangeText={(t) => muda(i, { bex: t })} keyboardType="numbers-and-punctuation" />
+          </View> : null}
+          {rotas.length > 1 ? <Botao tipo="perigo" titulo="Remover rota" onPress={() => setRotas((L) => L.filter((_, j) => j !== i))} /> : null}
+        </Card>
+      ))}
+      <Botao tipo="sec" titulo="+ Adicionar rota" onPress={() => setRotas((L) => [...L, nova()])} />
+
+      {!G && quem === app.eu.id ? (
+        <Card>
+          <T v="h2">Despesas</T>
+          <T v="mut">Ficam só neste aparelho. O gestor não vê.</T>
+          {desp.map((d, i) => (
+            <View key={i} style={{ gap: 8 }}>
+              <Chips opcoes={CATS.map((c) => [c, c] as [string, string])} valor={d.cat} onChange={(v) => setDesp((L) => L.map((x, j) => (j === i ? { ...x, cat: v } : x)))} />
+              <View style={[s.row, { alignItems: 'flex-end' }]}>
+                <Campo rotulo="Valor (R$)" value={d.val} keyboardType="decimal-pad" onChangeText={(t) => setDesp((L) => L.map((x, j) => (j === i ? { ...x, val: t } : x)))} />
+                <Botao tipo="perigo" titulo="Remover" onPress={() => setDesp((L) => L.filter((_, j) => j !== i))} />
+              </View>
+            </View>
+          ))}
+          <Botao tipo="sec" titulo="+ Adicionar despesa" onPress={() => setDesp((L) => [...L, { cat: CATS[0], val: '' }])} />
+        </Card>
+      ) : null}
+
+      <Card escuro>
+        <T v="mut" cor={C.onDark}>Ganho do dia</T>
+        <T v="big" cor={C.white}>{brl(previa.gan)}</T>
+        <T v="mut" cor={C.onDark}>{num(previa.hr, 2)} h · bônus {brl(previa.bon)}{!G && previa.dep ? ` · líquido ${brl(previa.gan - previa.dep)}` : ''}</T>
+      </Card>
+      <Botao tipo="acao" titulo={indo ? 'Salvando…' : 'Salvar dia'} off={indo || !!travaData} onPress={salvar} />
+      {data && antigo && !travaData ? <Botao tipo="perigo" titulo="Excluir dia" onPress={() =>
+        confirmar('Excluir dia', `O registro de ${dbr(data)} será apagado.`, async () => { await app.excluirDia(quem, data); nav.voltar(); })} /> : null}
+    </>
+  );
+}

@@ -1,0 +1,122 @@
+import React, { useEffect, useState } from 'react';
+import { View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useApp } from '../store';
+import { useNav } from '../nav';
+import { Barra, Botao, Card, Chips, Kpi, Linha, SeletorMes, T } from '../ui';
+import { C } from '../theme';
+import { brl, dbr, num, pct, somaMes, ultimoDia } from '../format';
+import { daEmpresa, porEmpresa, porMotorista, somar } from '../stats';
+import type { Registro } from '../types';
+
+export default function Inicio() {
+  const app = useApp(), nav = useNav(), hoje = app.hoje();
+  const [mes, setMes] = useState(hoje.slice(0, 7));
+  const [emp, setEmp] = useState('');
+  const [meta, setMeta] = useState({ mes: 0 });
+  useEffect(() => { app.garantirMes(mes); app.garantirMes(somaMes(mes, -1)); }, [mes, app.boot]);
+  useEffect(() => { AsyncStorage.getItem('meta_' + app.eu.id).then((t) => t && setMeta(JSON.parse(t))); }, []);
+
+  const recorte = (L: Registro[]) => !emp ? L : L.flatMap((r) => { const d = daEmpresa(r.dia, emp); return d ? [{ ...r, dia: d }] : []; });
+  const lista = recorte(app.registros.filter((r) => r.data.startsWith(mes)));
+  const s = somar(lista);
+  // comparativo com o mesmo período do mês anterior
+  const ant = somaMes(mes, -1), lim = ant + '-' + String(Math.min(mes === hoje.slice(0, 7) ? +hoje.slice(8) : 31, ultimoDia(ant))).padStart(2, '0');
+  const sa = somar(recorte(app.registros.filter((r) => r.data.startsWith(ant) && r.data <= lim)));
+  const G = app.gestor, valor = G || emp ? s.ger : s.liq, base = G || emp ? sa.ger : sa.liq;
+  const dif = base > 0 ? (valor - base) / base : NaN;
+  const E = app.empresas;
+  const metaGanho = G ? (emp ? E.find((e) => e.id === emp)?.metaGanho || 0 : E.reduce((a, e) => a + e.metaGanho, 0)) : meta.mes;
+
+  const avisos: string[] = [];
+  if (G) {
+    porMotorista(lista, app.nome).forEach((m) => {
+      const metas = porEmpresa(lista.filter((r) => r.mot === m.id), E).filter((x) => x.e.metaSuc > 0);
+      const w = metas.reduce((a, x) => a + x.ent + x.fal, 0);
+      const alvo = w ? metas.reduce((a, x) => a + x.e.metaSuc * (x.ent + x.fal), 0) / w : 0;
+      if (m.ent + m.fal >= 30 && alvo && m.suc * 100 < alvo) avisos.push(`${m.nome}: taxa ${pct(m.suc)} (meta ${num(alvo, 2)}%)`);
+    });
+    app.boot!.usuarios.filter((u) => u.motorista && u.ativo).forEach((u) => {
+      const ult = app.registros.find((r) => r.mot === u.id)?.data;
+      const d = ult ? Math.floor((Date.parse(hoje) - Date.parse(ult)) / 864e5) : 0;
+      if (d >= 3) avisos.push(`${u.nome}: sem registro há ${d} dias`);
+    });
+  }
+  const abertos = app.boot!.pedidos.filter((p) => p.status === 'aberto');
+  const doHoje = app.registros.filter((r) => r.data === hoje);
+  const semanas = [0, 1, 2, 3, 4].map((i) => {
+    const L = lista.filter((r) => Math.min(4, Math.floor((+r.data.slice(8) - 1) / 7)) === i), x = somar(L);
+    return { i, v: G || emp ? x.ger : x.liq };
+  });
+  const mx = Math.max(1, ...semanas.map((x) => x.v));
+  const corSuc = (suc: number, m: number) => (!m || !isFinite(suc) ? undefined : suc * 100 >= m ? C.okText : C.errText);
+
+  return (
+    <>
+      <SeletorMes mes={mes} max={hoje.slice(0, 7)} onChange={setMes} />
+      {E.length > 1 ? <Chips opcoes={[['', 'Geral'], ...E.slice(0, 5).map((e) => [e.id, e.nome] as [string, string])]} valor={emp} onChange={setEmp} /> : null}
+      <Card escuro>
+        <T v="mut" cor={C.onDark}>{G || emp ? 'Ganho bruto no mês' : 'Líquido no mês'}</T>
+        <T v="big" cor={C.white}>{brl(valor)}</T>
+        {isFinite(dif) ? <T v="b" cor={dif >= 0 ? C.cyan : C.orange}>{dif >= 0 ? '↑ +' : '↓ −'}{num(Math.abs(dif) * 100, 2)}% vs mesmo período anterior</T>
+          : <T v="mut" cor={C.onDark}>Sem registros no período anterior para comparar.</T>}
+        {!G && !emp ? <T v="mut" cor={C.onDark}>Bruto {brl(s.ger)} − despesas {brl(s.dep)}</T> : null}
+        {metaGanho > 0 ? <>
+          <Barra valor={valor / metaGanho} cor={C.orange} fundo="#ffffff33" />
+          <T v="mut" cor={C.onDark}>{pct(valor / metaGanho)} da meta de {brl(metaGanho)}</T>
+        </> : null}
+        {mes === hoje.slice(0, 7) && +hoje.slice(8) >= 3 && s.ger > 0 ? <T v="mut" cor={C.onDark}>Projeção bruta do mês: {brl(s.ger / +hoje.slice(8) * ultimoDia(mes))}</T> : null}
+      </Card>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        <Kpi l="Taxa de sucesso" v={pct(s.suc)} cor={emp ? corSuc(s.suc, E.find((e) => e.id === emp)?.metaSuc || 0) : undefined} />
+        <Kpi l="Entregues" v={num(s.ent)} />
+        <Kpi l="Insucessos" v={num(s.fal)} />
+        <Kpi l="Horas" v={num(s.hr, 1)} />
+        <Kpi l="Ganho por hora" v={s.hr ? brl(valor / s.hr) : '—'} />
+        <Kpi l="Dias com registro" v={num(s.dias)} />
+      </View>
+
+      {G && (avisos.length || abertos.length) ? (
+        <Card style={{ borderColor: C.warn, backgroundColor: '#FFF8E6' }}>
+          <T v="h2">Precisa de atenção</T>
+          {abertos.length ? <Botao tipo="sec" titulo={`${abertos.length} pedido(s) de liberação`} onPress={() => nav.ir({ tela: 'fechamento' })} /> : null}
+          {avisos.map((a) => <T key={a}>{a}</T>)}
+        </Card>
+      ) : null}
+
+      {!G ? (
+        <Card>
+          <T v="h2">Hoje</T>
+          {doHoje.length ? doHoje.map((r) => <Linha key={r.mot} titulo={`${num(r.dia.ent)} entregues`} sub={`${num(r.dia.fal)} insucessos`} direita={brl(r.dia.gan)}
+            onPress={() => nav.ir({ tela: 'registro', data: r.data, mot: r.mot })} />)
+            : <><T v="mut">Nenhum registro hoje.</T><Botao titulo="Registrar o dia" tipo="acao" onPress={() => nav.ir({ tela: 'registro' })} /></>}
+        </Card>
+      ) : null}
+
+      <Card>
+        <T v="h2">Evolução por semana</T>
+        {semanas.filter((x) => x.i * 7 < ultimoDia(mes)).map((x) => (
+          <View key={x.i} style={{ gap: 4 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><T v="mut">{dbr(`${mes}-${String(x.i * 7 + 1).padStart(2, '0')}`)} em diante</T><T v="m">{brl(x.v)}</T></View>
+            <Barra valor={x.v / mx} />
+          </View>
+        ))}
+      </Card>
+
+      {!emp ? (
+        <Card>
+          <T v="h2">Por empresa</T>
+          {porEmpresa(lista, E).map((x) => <Linha key={x.id} titulo={x.nome} sub={`${num(x.ent)} entregues · taxa ${pct(x.suc)}`} direita={brl(x.ger)} />)}
+          {!lista.length ? <T v="mut">Sem registros neste mês.</T> : null}
+        </Card>
+      ) : null}
+      {G ? (
+        <Card>
+          <T v="h2">Motoristas</T>
+          {porMotorista(lista, app.nome).map((m, i) => <Linha key={m.id} titulo={`${i + 1}. ${m.nome}`} sub={`${num(m.ent)} entregues · taxa ${pct(m.suc)}`} direita={brl(m.ger)} />)}
+          {!lista.length ? <T v="mut">Sem registros neste mês.</T> : null}
+        </Card>
+      ) : null}
+    </>
+  );
+}

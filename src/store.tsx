@@ -1,0 +1,169 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, AppState, Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { api, ApiErr, enfileirar, errMsg, esvaziar, fila, setBase } from './api';
+import * as auth from './auth';
+import { API_PADRAO, SEM_LOGIN } from './config';
+import type { Boot, Desp, Dia, Registro } from './types';
+import { somaDia, ultimoDia } from './format';
+
+export const avisar = (titulo: string, texto = '') =>
+  Platform.OS === 'web' ? globalThis.alert([titulo, texto].filter(Boolean).join('\n')) : Alert.alert(titulo, texto);
+export const confirmar = (titulo: string, texto: string, ok: () => void) =>
+  Platform.OS === 'web' ? (globalThis.confirm(`${titulo}\n${texto}`) && ok())
+    : Alert.alert(titulo, texto, [{ text: 'Cancelar', style: 'cancel' }, { text: 'Confirmar', style: 'destructive', onPress: ok }]);
+
+type Fase = 'abrindo' | 'login' | 'pronto' | 'erro';
+function useStore() {
+  const [fase, setFase] = useState<Fase>('abrindo');
+  const [erro, setErro] = useState('');
+  const [boot, setBoot] = useState<Boot | null>(null);
+  const [extras, setExtras] = useState<Registro[]>([]); // meses fora dos 90 dias, sob demanda
+  const [desp, setDesp] = useState<Record<string, Desp[]>>({});
+  const [pend, setPend] = useState<{ path: string; method: string; body?: any }[]>([]);
+  const [offline, setOffline] = useState(false);
+  const [modoMot, setModoMot] = useState(false);
+  const [base, setBaseState] = useState(API_PADRAO);
+  const skew = useRef(0);
+  const carregados = useRef(new Set<string>());
+
+  const lerPend = async (u: string) => setPend((await fila()).filter((x) => x.u === u));
+  const aplicar = useCallback(async (b: Boot) => {
+    setDesp(JSON.parse((await AsyncStorage.getItem('desp_' + b.eu.id)) || '{}'));
+    setModoMot(b.eu.gestor && b.eu.motorista && (await AsyncStorage.getItem('modo')) === 'motorista');
+    await lerPend(b.eu.id);
+    setBoot(b); setExtras([]); carregados.current = new Set(); setFase('pronto');
+  }, []);
+
+  const carregar = useCallback(async () => {
+    try {
+      let b: Boot = await api('GET', '/boot');
+      const r = await esvaziar(b.eu.id);
+      if (r.recusados.length) avisar('Envio pendente recusado', r.recusados.join('\n'));
+      if (r.enviados) b = await api('GET', '/boot');
+      skew.current = b.agora - Date.now();
+      await AsyncStorage.setItem('boot', JSON.stringify(b));
+      setOffline(false); await aplicar(b);
+    } catch (e) {
+      if (e instanceof ApiErr && e.tipo === 'sessao') { setFase('login'); return; }
+      if (e instanceof ApiErr && e.tipo === 'rede') {
+        const c = await AsyncStorage.getItem('boot');
+        if (c) { setOffline(true); await aplicar(JSON.parse(c)); return; }
+      }
+      const c = e instanceof ApiErr ? e.codigo : '';
+      if (c === 'sem_acesso' || c === 'inativo') await AsyncStorage.removeItem('boot');
+      setErro(c === 'sem_acesso' ? `Acesso não liberado para ${(e as ApiErr).dados.email}. Peça ao gestor para cadastrar este e-mail.`
+        : c === 'inativo' ? 'Seu acesso está desativado. Fale com o gestor.' : errMsg(e));
+      setFase('erro');
+    }
+  }, [aplicar]);
+
+  useEffect(() => {
+    (async () => {
+      const b = (await AsyncStorage.getItem('base')) || API_PADRAO;
+      setBase(b); setBaseState(b);
+      if (SEM_LOGIN || (b && (await auth.accessToken().catch(() => 'offline')))) await carregar(); else setFase('login');
+    })();
+  }, [carregar]);
+  useEffect(() => {
+    const s = AppState.addEventListener('change', (st) => { if (st === 'active' && fase === 'pronto') carregar(); });
+    return () => s.remove();
+  }, [fase, carregar]);
+
+  const login = async (url: string) => {
+    const b = url.trim().replace(/\/+$/, '');
+    if (!/^https:\/\/[^\s/]+$/.test(b)) throw new Error('Informe o endereço completo, começando com https://');
+    await auth.entrar(b);
+    await AsyncStorage.setItem('base', b); setBase(b); setBaseState(b);
+    setFase('abrindo'); await carregar();
+  };
+  const sair = async () => {
+    await auth.sair(); await AsyncStorage.removeItem('boot');
+    setBoot(null); setFase('login');
+  };
+
+  const hoje = () => new Date(Date.now() + skew.current - 3 * 3600e3).toISOString().slice(0, 10);
+  const eu = boot?.eu;
+  const gestor = !!(eu?.gestor && !modoMot);
+  const empresas = boot?.config.empresas || [];
+
+  // registros do servidor + o que ainda está na fila + despesas do aparelho (só para o próprio motorista)
+  const registros = useMemo(() => {
+    if (!boot) return [] as Registro[];
+    const m = new Map<string, Registro>();
+    [...boot.dias, ...extras].forEach((r) => m.set(r.data + '|' + r.mot, r));
+    pend.forEach((p) => {
+      const x = /^\/dias\/([^/]+)\/(\d{4}-\d\d-\d\d)$/.exec(p.path);
+      if (!x) return;
+      if (p.method === 'DELETE') m.delete(x[2] + '|' + x[1]); else m.set(x[2] + '|' + x[1], { mot: x[1], data: x[2], dia: p.body as Dia });
+    });
+    return [...m.values()]
+      .filter((r) => gestor || r.mot === boot.eu.id)
+      .map((r) => {
+        if (gestor || r.mot !== boot.eu.id) return r;
+        const d = desp[r.data] || [];
+        return { ...r, dia: { ...r.dia, desp: d, dep: d.reduce((a, x) => a + x.val, 0) } };
+      })
+      .sort((a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : 0));
+  }, [boot, extras, pend, desp, gestor]);
+
+  const garantirMes = useCallback(async (mes: string) => {
+    if (!boot || !boot.desde || mes + '-01' >= boot.desde || carregados.current.has(mes)) return;
+    carregados.current.add(mes);
+    try {
+      const r = await api('GET', `/dias?de=${mes}-01&ate=${mes}-${ultimoDia(mes)}`);
+      setExtras((x) => [...x, ...r.dias]);
+    } catch (e) { carregados.current.delete(mes); avisar('Não foi possível carregar o mês', errMsg(e)); }
+  }, [boot]);
+
+  const nome = (id: string) => boot?.usuarios.find((u) => u.id === id)?.nome || 'Motorista';
+  const guardarDesp = async (k: string, L: Desp[], antiga?: string) => {
+    if (!eu) return;
+    const n = { ...desp };
+    if (antiga && antiga !== k) delete n[antiga];
+    if (L.length) n[k] = L; else delete n[k];
+    await AsyncStorage.setItem('desp_' + eu.id, JSON.stringify(n)); setDesp(n);
+  };
+  const restaurarDesp = async (d: Record<string, Desp[]>) => {
+    const n = { ...desp, ...d };
+    await AsyncStorage.setItem('desp_' + eu!.id, JSON.stringify(n)); setDesp(n);
+  };
+
+  // envio de dia: entra na fila antes de tentar a rede, para não se perder se o app fechar
+  const mandar = async (method: string, path: string, body?: unknown) => {
+    await enfileirar({ u: eu!.id, method, path, body });
+    await lerPend(eu!.id);
+    const r = await esvaziar(eu!.id);
+    if (r.recusados.length) avisar('O servidor recusou o envio', r.recusados.join('\n'));
+    if ((await fila()).some((x) => x.u === eu!.id)) { setOffline(true); await lerPend(eu!.id); avisar('Guardado no aparelho', 'Será enviado quando a conexão voltar.'); }
+    else await carregar();
+  };
+  const salvarDia = async (mot: string, k: string, dia: Dia, despesas: Desp[], antiga?: string) => {
+    if (!gestor && mot === eu!.id) await guardarDesp(k, despesas, antiga);
+    if (antiga && antiga !== k) await mandar('DELETE', `/dias/${mot}/${antiga}`);
+    await mandar('PUT', `/dias/${mot}/${k}`, { ...dia, desp: [], dep: 0 }); // despesas nunca vão ao servidor
+  };
+  const excluirDia = async (mot: string, k: string) => {
+    if (!gestor && mot === eu!.id) await guardarDesp(k, []);
+    await mandar('DELETE', `/dias/${mot}/${k}`);
+  };
+
+  // mês fechado / retroativo: o motorista só edita o que o gestor liberou (o servidor confere)
+  const travado = (k: string, mot: string) => {
+    if (gestor || !boot) return false;
+    if (!boot.fechamento.fechados.includes(k.slice(0, 7)) && k >= hoje()) return false;
+    return !boot.fechamento.liberacoes.some((l) => (l.mot === '*' || l.mot === mot) && k >= l.ini && k <= l.fim && new Date(l.expira.replace(' ', 'T') + 'Z') > new Date());
+  };
+  // ações do gestor: exigem conexão
+  const acao = async (method: string, path: string, body?: unknown) => {
+    try { const r = await api(method, path, body); await carregar(); return r; }
+    catch (e) { avisar('Não foi possível concluir', errMsg(e)); return null; }
+  };
+  const trocarModo = async (mot: boolean) => { await AsyncStorage.setItem('modo', mot ? 'motorista' : 'gestor'); setModoMot(mot); };
+
+  return { fase, erro, boot, eu: eu!, gestor, modoMot, trocarModo, empresas, registros, desp, restaurarDesp, pend, offline, base, login, sair, carregar,
+    hoje, garantirMes, nome, salvarDia, excluirDia, travado, acao, ontem: () => somaDia(hoje(), -1) };
+}
+const Ctx = createContext<ReturnType<typeof useStore>>(null as any);
+export const StoreProvider = ({ children }: { children: React.ReactNode }) => <Ctx.Provider value={useStore()}>{children}</Ctx.Provider>;
+export const useApp = () => useContext(Ctx);

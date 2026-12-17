@@ -1,0 +1,21 @@
+import { Platform } from 'react-native';
+import { File, Paths } from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
+import * as Print from 'expo-print';
+
+export async function compartilharTexto(nome: string, conteudo: string, mimeType: string) {
+  if (Platform.OS === 'web') {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([conteudo], { type: mimeType })); a.download = nome; a.click();
+    return;
+  }
+  const f = new File(Paths.cache, nome);
+  f.create({ overwrite: true });
+  await f.write(conteudo);
+  await Sharing.shareAsync(f.uri, { mimeType, dialogTitle: nome });
+}
+export async function compartilharPdf(html: string) {
+  if (Platform.OS === 'web') return void (await Print.printAsync({ html }));
+  const { uri } = await Print.printToFileAsync({ html });
+  await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf' });
+}

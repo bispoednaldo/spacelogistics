@@ -1,0 +1,67 @@
+// Login pelo Cloudflare Access com "Managed OAuth" (código + PKCE). O Access valida o token
+// e repassa à API o mesmo cabeçalho Cf-Access-Jwt-Assertion da versão web: o servidor não muda.
+import * as AuthSession from 'expo-auth-session';
+import * as SecureStore from 'expo-secure-store';
+import * as WebBrowser from 'expo-web-browser';
+import { Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+WebBrowser.maybeCompleteAuthSession();
+
+type Sessao = { base: string; clientId: string; token: AuthSession.TokenResponseConfig; tokenEndpoint: string };
+const K = 'sessao_access';
+const web = Platform.OS === 'web';
+const ler = async (k: string) => (web ? AsyncStorage.getItem(k) : SecureStore.getItemAsync(k));
+const gravar = async (k: string, v: string) => (web ? AsyncStorage.setItem(k, v) : SecureStore.setItemAsync(k, v));
+const apagar = async (k: string) => (web ? AsyncStorage.removeItem(k) : SecureStore.deleteItemAsync(k));
+
+export const redirectUri = () => AuthSession.makeRedirectUri({ scheme: 'gestaoentregas', path: 'oauth' });
+
+async function descobrir(base: string) {
+  const r = await fetch(`${base}/.well-known/oauth-authorization-server`);
+  if (!r.ok) throw new Error('O servidor não oferece login para aplicativos. Ative o Managed OAuth no Cloudflare Access.');
+  return r.json() as Promise<{ authorization_endpoint: string; token_endpoint: string; registration_endpoint: string }>;
+}
+
+export async function entrar(base: string) {
+  const meta = await descobrir(base);
+  const uri = redirectUri();
+  const reg = await fetch(meta.registration_endpoint, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ client_name: 'Gestão de Entregas (app)', redirect_uris: [uri], token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'] }),
+  });
+  if (!reg.ok) throw new Error(`O Access recusou o registro do app (${reg.status}). Confira se ${uri} está nas URIs permitidas.`);
+  const { client_id } = await reg.json();
+  const req = new AuthSession.AuthRequest({ clientId: client_id, redirectUri: uri, usePKCE: true, scopes: [], extraParams: { resource: base } });
+  const res = await req.promptAsync({ authorizationEndpoint: meta.authorization_endpoint });
+  if (res.type !== 'success') throw new Error('Login cancelado.');
+  const tk = await AuthSession.exchangeCodeAsync(
+    { clientId: client_id, code: res.params.code, redirectUri: uri, extraParams: { code_verifier: req.codeVerifier!, resource: base } },
+    { tokenEndpoint: meta.token_endpoint });
+  await salvar({ base, clientId: client_id, token: tk.getRequestConfig(), tokenEndpoint: meta.token_endpoint });
+}
+const salvar = (s: Sessao) => gravar(K, JSON.stringify(s));
+export const sair = () => apagar(K);
+
+let renovando: Promise<string | null> | null = null;
+export async function accessToken(forcar = false): Promise<string | null> {
+  const bruto = await ler(K);
+  if (!bruto) return null;
+  const s: Sessao = JSON.parse(bruto);
+  const t = new AuthSession.TokenResponse(s.token);
+  if (!forcar && !t.shouldRefresh()) return t.accessToken;
+  if (!t.refreshToken) return forcar ? null : t.accessToken;
+  // uma renovação por vez: o refresh token pode ser de uso único
+  renovando ??= (async () => {
+    try {
+      const n = await AuthSession.refreshAsync({ clientId: s.clientId, refreshToken: t.refreshToken, extraParams: { resource: s.base } }, { tokenEndpoint: s.tokenEndpoint });
+      const cfg = n.getRequestConfig();
+      await salvar({ ...s, token: { ...cfg, refreshToken: cfg.refreshToken || t.refreshToken } });
+      return n.accessToken;
+    } catch (e: any) {
+      if (e?.name === 'TokenError' || e?.code === 'invalid_grant') return null; // sessão vencida
+      throw e; // sem rede
+    } finally { renovando = null; }
+  })();
+  return renovando;
+}
