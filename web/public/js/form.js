@@ -234,7 +234,7 @@ function openForm(k,mot){
   formMot=mot||(eu.motorista&&M.some(x=>x.id===eu.id)?eu.id:(lastMot&&M.some(x=>x.id===lastMot)?lastMot:M[0].id));
   const e=k?(docs[k]&&docs[k][formMot]):null, E=empresas();
   $('#dt').textContent=k?'Editar dia':'Registrar dia';
-  $('#f_date').value=k||hoje();
+  $('#f_date').value=k||hoje();$('#f_date').max=hoje();
   $('#f_share').hidden=!e;
   $('#fmsg').textContent='';$('#fmsg').className='neg';
   const fm=$('#f_mot');
@@ -293,6 +293,11 @@ $('#frm').onsubmit=ev=>{
   const prev=docs[old||k]&&docs[old||k][mot];
   const v=montarDia(k,rotasDraft,ddraft,'',prev);
   delete v.base;
+  const falha=t=>{$('#fmsg').textContent=t;$('#fmsg').className='neg'};
+  if(k>hoje()){falha(MSG.data_futura);return}
+  if(v.hr>24){falha(MSG.jornada_impossivel);return}
+  const longa=v.rotas.find(r=>r.hr>16);
+  if(longa&&!confirm(`Uma rota ficou com ${fmtH(longa.hr)} (${longa.ini} às ${longa.fim}). Está certo?`))return;
   lastMot=mot;
   rasLimpa();saveEntry(k,v,old&&old!==k?old:'',formVer&&formVer.chave===mot+'|'+(old||k)?formVer.v:undefined); month=k.slice(0,7); $('#dlg').close();
 };

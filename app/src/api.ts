@@ -40,6 +40,7 @@ const MSG: Record<string, string> = {
   mes_fechado: 'Mês fechado. Peça ao gestor para liberar.', retroativo: 'Lançamento retroativo: peça ao gestor para liberar este dia.',
   motivo_obrigatorio: 'Informe o motivo.',
   conflito: 'Este dia foi alterado em outro lugar depois que você o abriu.',
+  horario_invalido: 'Horário inválido. Use de 00:00 a 23:59.', jornada_impossivel: 'As rotas somam mais de 24 horas. Confira início e término.', data_futura: 'Essa data ainda não chegou.',
   erro_interno: 'O servidor não conseguiu gravar este envio.', config_invalida: 'Configuração inválida. Atualize os dados.',
   data_ocupada: 'Já existe um registro na nova data. Abra-o para editar.', sem_rotas: 'Inclua ao menos uma rota.',
 };

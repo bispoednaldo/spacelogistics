@@ -74,7 +74,10 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
       sujo.v = false;
       nav.voltar();
     };
-    if (k > app.hoje()) return confirmar('Data no futuro', `${dbr(k)} ainda não chegou. Salvar mesmo assim?`, gravar);
+    if (k > app.hoje()) return avisar('Data no futuro', `${dbr(k)} ainda não chegou.`);
+    if (previa.hr > 24) return avisar('Horários impossíveis', 'As rotas somam mais de 24 horas. Confira início e término.');
+    const longa = previa.rotas.find((r: any) => r.hr > 16);
+    if (longa) return confirmar('Rota muito longa', `${longa.ini} às ${longa.fim} dá mais de 16 horas. Está certo?`, gravar);
     await gravar();
   };
 

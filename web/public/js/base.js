@@ -68,6 +68,7 @@ const MSG={email_invalido:'E-mail inválido.',sem_perfil:'Marque pelo menos um p
   ultimo_gestor:'É preciso manter pelo menos um gestor ativo.',tem_registros:'Este usuário já tem registros lançados. Desative-o em vez de excluir.',
   empresa_nao_liberada:'Esta empresa não está liberada para o motorista.',empresa_invalida:'Empresa inexistente. Atualize a página.',so_gestor:'Apenas gestores podem fazer isso.',
   so_proprios_dados:'Você só pode alterar os seus próprios registros.',sem_rotas:'Inclua ao menos uma rota.',backup_invalido:'Backup inválido.',motorista_inexistente:'Motorista não encontrado.',
+  horario_invalido:'Horário inválido. Use de 00:00 a 23:59.',jornada_impossivel:'As rotas somam mais de 24 horas. Confira início e término.',data_futura:'Essa data ainda não chegou.',
   erro_interno:'O servidor não conseguiu gravar este envio.',config_invalida:'Configuração inválida. Recarregue a página.',
   motivo_obrigatorio:'Informe o motivo do pedido.',mes_fechado:'Este mês está fechado. Peça ao gestor para liberar a edição.',retroativo:'Lançamento retroativo: peça ao gestor para liberar este dia.',periodo_invalido:'Período inválido.',mes_invalido:'Mês inválido.',escopo_invalido:'Escolha dia, semana ou mês.',data_invalida:'Data inválida.',conflito:'Este dia foi alterado em outro lugar.',data_ocupada:'Já existe um registro na nova data. Abra-o para editar.',
   csrf:'Requisição recusada. Atualize a página.',grande:'Arquivo grande demais.'};

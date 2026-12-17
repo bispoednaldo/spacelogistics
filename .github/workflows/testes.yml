@@ -1,0 +1,30 @@
+name: Testes
+
+# roda em todo envio; o APK só é gerado se passar
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Testes da web e do servidor
+        working-directory: web/tests
+        run: |
+          npm install --no-audit --no-fund
+          for t in ritmo server regressao front validade pdf contraste css_colisao tokens; do
+            echo "== $t"
+            node --experimental-sqlite $t.test.mjs
+          done
+      - name: O cálculo do app é o mesmo da web
+        run: cmp web/public/lib/calc.js app/src/calc.js

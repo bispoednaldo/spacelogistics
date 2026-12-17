@@ -477,6 +477,9 @@ export async function handle(request, env) {
       const dono = await env.DB.prepare('SELECT * FROM usuarios WHERE id=?').bind(mid).first();
       if (!dono) return erro(404, 'motorista_inexistente');
       if (!dono.motorista) return erro(400, 'usuario_nao_e_motorista');
+      // dia que ainda não chegou não se lança (excluir continua permitido)
+      // (PERMITIR_DATA_FUTURA só existe nos testes antigos, escritos com relógio fixo; em produção não é definida)
+      if (m === 'PUT' && data > hojeBR() && !env.PERMITIR_DATA_FUTURA) return erro(400, 'data_futura');
       for (const k of de ? [data, de] : [data]) {
         const bl = await bloqueado(env, eu, mid, k);
         if (bl) return erro(403, bl, { data: k });
@@ -522,8 +525,12 @@ export async function handle(request, env) {
         try { apagado = x && x.antes ? JSON.parse(x.antes) : null; } catch { apagado = null; }
       }
       const referencia = antigo || apagado;
-      const dia = cleanDia(await corpo(request), dono, { data, E: cfg.empresas, antigo: referencia, restringe: !souG });
+      const pedido = await corpo(request);
+      const hora = (t) => !t || /^([01]?\d|2[0-3]):[0-5]\d$/.test(t);
+      if ((Array.isArray(pedido.rotas) ? pedido.rotas : []).some((r) => r && !(hora(r.ini) && hora(r.fim)))) return erro(400, 'horario_invalido');
+      const dia = cleanDia(pedido, dono, { data, E: cfg.empresas, antigo: referencia, restringe: !souG });
       if (!dia.rotas.length) return erro(400, 'sem_rotas');
+      if (dia.hr > 24) return erro(400, 'jornada_impossivel');
       if (mudou) {
         // reenvio do que já foi gravado (a resposta se perdeu no caminho): não é conflito
         const gravado = de ? await lerDia(env, mid, data) : antigo;

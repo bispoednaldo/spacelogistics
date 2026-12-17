@@ -10,7 +10,7 @@ const em = criarEmissor(TEAM, AUD);
 const realFetch = globalThis.fetch; let jwksHits = 0;
 globalThis.fetch = async (u, ...r) => String(u).includes('/cdn-cgi/access/certs') ? (jwksHits++, new Response(JSON.stringify(em.jwks))) : realFetch(u, ...r);
 
-const env = { DB: novoD1(new URL('../schema.sql', import.meta.url).pathname), TEAM_DOMAIN: TEAM, POLICY_AUD: AUD, GESTOR_INICIAL: 'chefe@x.com' };
+const env = { DB: novoD1(new URL('../schema.sql', import.meta.url).pathname), TEAM_DOMAIN: TEAM, POLICY_AUD: AUD, GESTOR_INICIAL: 'chefe@x.com', PERMITIR_DATA_FUTURA: '1' };
 const call = async (email, method, path, body, hdr = {}) => {
   const h = { 'x-app': '1', 'content-type': 'application/json', ...hdr };
   if (email) h['cf-access-jwt-assertion'] = em.emitir(email);

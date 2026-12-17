@@ -15,7 +15,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  testes:
+    uses: ./.github/workflows/testes.yml
   apk:
+    needs: testes
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

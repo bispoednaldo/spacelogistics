@@ -60,6 +60,15 @@ await T('recalcular bônus não altera mês fechado', async () => {
   assert.equal((await doDia('2026-11-10')).dia.bon, 0); assert.equal((await doDia(HOJE)).dia.bon, 50);
 });
 
+await T('data futura e horário impossível são recusados', async () => {
+  const p = (d, r) => call(G, 'PUT', url(d), { rotas: r });
+  assert.equal((await p('2026-12-02', [rota(1, '08:00', '09:00')])).j.erro, 'data_futura');
+  assert.equal((await p(HOJE, [rota(1, '25:00', '09:00')])).j.erro, 'horario_invalido');
+  assert.equal((await p(HOJE, [rota(1, '08:00', '10:75')])).j.erro, 'horario_invalido');
+  assert.equal((await p(HOJE, [rota(1, '08:00', '07:00'), rota(1, '08:00', '10:00')])).j.erro, 'jornada_impossivel');
+  assert.equal((await p(HOJE, [rota(11, '22:00', '02:00')])).s, 200, 'virar a meia-noite continua valendo');
+});
+
 /* ---------- navegador ---------- */
 const html = montarHtml();
 let falhar = false, rede = true;
@@ -70,7 +79,7 @@ const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'https://app.exemp
   w.Date = class extends R { constructor(...a) { if (a.length) super(...a); else super(base + R.now() - t0); } static now() { return base + R.now() - t0; } };
   w.fetch = async (u, o = {}) => {
     if (!rede) throw new TypeError('Failed to fetch');
-    if (falhar && o.method === 'PUT' && u.includes('2026-12-02')) return { type: 'basic', status: 500, ok: false, headers: new Headers(), json: async () => ({ erro: 'erro_interno' }) };
+    if (falhar && o.method === 'PUT' && u.includes('2026-11-28')) return { type: 'basic', status: 500, ok: false, headers: new Headers(), json: async () => ({ erro: 'erro_interno' }) };
     _limpaLimite();
     const r = await handle(new Request('https://app.exemplo.com' + u, { method: o.method || 'GET', headers: { ...(o.headers || {}), 'cf-access-jwt-assertion': em.emitir(M) }, body: o.body }), env);
     return { type: 'basic', status: r.status, ok: r.ok, headers: r.headers, json: () => r.json() };
@@ -90,13 +99,14 @@ await T('envio recusado: a tela volta ao que o gestor gravou (não sobrescreve d
   assert.equal(await run('return recMeus().length'), 1);
 });
 await T('erro que se repete no servidor não trava a fila', async () => {
+  await call(G, 'POST', '/api/liberacoes', { mot: id, escopo: 'dia', data: '2026-11-29' });
   falhar = true;
-  await run(`const l=obAll();l.push({u:eu.id,method:'PUT',path:'/dias/${id}/2026-12-02',body:{rotas:[${JSON.stringify(rota(1, '08:00', '09:00'))}]}},{u:eu.id,method:'PUT',path:'/dias/${id}/2026-12-03',body:{rotas:[${JSON.stringify(rota(2, '08:00', '09:00'))}]}});obSave(l)`);
+  await run(`const l=obAll();l.push({u:eu.id,method:'PUT',path:'/dias/${id}/2026-11-28',body:{rotas:[${JSON.stringify(rota(1, '08:00', '09:00'))}]}},{u:eu.id,method:'PUT',path:'/dias/${id}/2026-11-29',body:{rotas:[${JSON.stringify(rota(2, '08:00', '09:00'))}]}});obSave(l)`);
   for (let i = 0; i < 4; i++) await run('await flush()');
   assert.equal(await run('return obMeus().length'), 2);
   await run('await flush()');
   assert.equal(await run('return obMeus().length'), 0);
-  assert.equal((await doDia('2026-12-03')).dia.ent, 2);
+  assert.equal((await doDia('2026-11-29')).dia.ent, 2);
   assert.equal(await run(`return recMeus().filter(x=>x.erro==='erro_interno').length`), 1);
 });
 console.log(`\n${ok} testes de regressão OK`);

@@ -14,7 +14,7 @@ const TEAM = 'equipe.cloudflareaccess.com', AUD = 'aud123', em = criarEmissor(TE
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (u, ...r) => String(u).includes('/cdn-cgi/access/certs') ? new Response(JSON.stringify(em.jwks)) : realFetch(u, ...r);
 const dump = async () => JSON.stringify(await Promise.all(['dias', 'dia_rotas', 'dia_bonus', 'auditoria'].map(async (t) => (await env.DB.prepare(`SELECT * FROM ${t}`).all()).results)));
-const env = { DB: novoD1(new URL('../schema.sql', import.meta.url).pathname), TEAM_DOMAIN: TEAM, POLICY_AUD: AUD, GESTOR_INICIAL: 'chefe@x.com' };
+const env = { DB: novoD1(new URL('../schema.sql', import.meta.url).pathname), TEAM_DOMAIN: TEAM, POLICY_AUD: AUD, GESTOR_INICIAL: 'chefe@x.com', PERMITIR_DATA_FUTURA: '1' };
 const html = montarHtml(), CSS = fs.readFileSync(new URL('../public/app.css', import.meta.url), 'utf8');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const errs = [];
@@ -119,6 +119,7 @@ await T('motorista não vê metas do gestor e não duplica a mesma data', async 
 });
 await T('motorista sem rede: salva como pendente e envia quando voltar', async () => {
   J.w.__modo = 'offline';
+  J.js('(SKEW=864e5)'); // para o aparelho, hoje passa a ser 02/12
   J.q('#add').click(); J.type(J.lab('Entregues'), '40'); preenche(J); J.type(J.q('#f_date'), '2026-12-02');
   J.q('#frm').dispatchEvent(new J.w.Event('submit', { cancelable: true })); await sleep(150);
   assert.match(J.q('#st').textContent, /1 aguardando envio/); assert.equal(J.js('Object.keys(docs).length'), 2);
@@ -129,6 +130,7 @@ await T('motorista sem rede: salva como pendente e envia quando voltar', async (
 });
 await T('sessão expirada mostra a tela de entrar de novo e não perde o envio', async () => {
   J.w.__modo = 'expirada';
+  J.js('(SKEW=2*864e5)'); // hoje = 03/12
   J.q('#add').click(); J.type(J.lab('Entregues'), '20'); preenche(J); J.type(J.q('#f_date'), '2026-12-03');
   J.q('#frm').dispatchEvent(new J.w.Event('submit', { cancelable: true })); await sleep(150);
   assert.equal(J.q('#gate').hidden, false); assert.match(J.q('#gate').textContent, /Sessão expirada/);
@@ -346,7 +348,7 @@ const submit = (X) => X.q('#frm').dispatchEvent(new X.w.Event('submit', { cancel
 await T('despesas ficam só no aparelho do motorista: não vão ao servidor, ao D1 nem ao gestor', async () => {
   const K = await abrir('joao@x.com'), idJ = K.js('eu.id'), bodies = [], f0 = K.w.fetch;
   K.w.fetch = async (u, o = {}) => { if (o.body) bodies.push(o.body); return f0(u, o); };
-  K.view('dias'); K.q('#add').click(); assert.equal(K.q('#dwrap').hidden, false); assert.match(K.q('#dwrap').textContent, /só neste aparelho/);
+  K.js('(SKEW=9*864e5)'); K.view('dias'); K.q('#add').click(); assert.equal(K.q('#dwrap').hidden, false); assert.match(K.q('#dwrap').textContent, /só neste aparelho/);
   K.type(K.lab('Entregues'), '50'); preenche(K); K.type(K.lab('Início'), '08:00'); K.type(K.lab('Término'), '12:00'); K.type(K.q('#f_date'), '2026-12-10');
   K.q('#dadd').click(); const lin = K.q('#desps .row'), sel = lin.querySelector('select'); sel.value = 'Multa'; K.ev(sel, 'change'); K.type(lin.querySelector('input'), '35');
   submit(K); await sleep(250);
@@ -383,7 +385,7 @@ await T('perfil gestor + motorista: alterna o modo; despesas só no modo Motoris
   D.q('#v-conta [data-modo=motorista]').click();
   assert.equal(D.js('isG()'), false); assert.match(D.q('#st').textContent, /motorista/); assert.equal(D.q('#nav [data-v=mais]').hidden, true);
   assert.match(D.q('#v-conta').textContent, /Despesas deste aparelho/); assert.equal(D.js('Object.keys(docs).length'), 0);
-  D.view('dias'); D.q('#add').click(); assert.equal(D.q('#dwrap').hidden, false); assert.equal(D.q('#f_motw').hidden, true);
+  D.js('(SKEW=10*864e5)'); D.view('dias'); D.q('#add').click(); assert.equal(D.q('#dwrap').hidden, false); assert.equal(D.q('#f_motw').hidden, true);
   D.type(D.lab('Entregues'), '40'); preenche(D); D.type(D.lab('Início'), '08:00'); D.type(D.lab('Término'), '12:00'); D.type(D.q('#f_date'), '2026-12-11');
   D.q('#dadd').click(); D.type(D.q('#desps input'), '20'); submit(D); await sleep(250);
   const idD = D.js('eu.id'); assert.deepEqual(JSON.parse(D.w.localStorage.getItem('entregas_desp_' + idD))['2026-12-11'].map((x) => x.val), [20]);
