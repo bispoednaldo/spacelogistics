@@ -31,3 +31,4 @@ Com o servidor em `wrangler dev` e `DEV_EMAIL` definido:
 ```bash
 EXPO_PUBLIC_SEM_LOGIN=1 EXPO_PUBLIC_API_URL=http://localhost:8787 npx expo start --web
 ```
+
