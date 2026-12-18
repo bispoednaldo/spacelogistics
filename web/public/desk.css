@@ -37,9 +37,9 @@ html[data-layout=desk] #dpills{margin-right:auto}
 .pn.flush .dt th:first-child,.pn.flush .dt td:first-child{padding-left:20px}
 .pn.flush .dt thead th{padding:12px;background:var(--seg);border-bottom:1px solid var(--bd)}
 .pc{display:inline-block;min-width:44px;font-size:13px;margin-right:8px}
-.tb{display:inline-block;vertical-align:middle;width:84px;height:6px;border-radius:3px;background:var(--trk);overflow:hidden}
-.tb i{display:block;height:100%;background:var(--acb);border-radius:3px}
-.tb.ok i{background:var(--ok)}
+.dkpb{display:inline-block;vertical-align:middle;width:84px;height:6px;border-radius:3px;background:var(--trk);overflow:hidden}
+.dkpb i{display:block;height:100%;background:var(--acb);border-radius:3px}
+.dkpb.ok i{background:var(--ok)}
 html[data-layout=desk] #v-dias>:not(#dk-dias){display:none}
 html[data-layout=desk] #dk-dias{display:block}
 
@@ -91,8 +91,8 @@ html[data-layout=desk] #dk-dias{display:block}
 .lgd .sw{display:inline-block}
 .lgd .sw.b{width:12px;height:12px;background:var(--acl);border-radius:2px}
 .lgd .sw.l{width:16px;height:2px;background:var(--tx)}
-.heat{display:flex;gap:4px;margin-top:16px}
-.hc{flex:1;min-width:0;height:34px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;border:1px solid transparent}
+.heat{display:grid;grid-template-columns:repeat(auto-fill,minmax(26px,1fr));gap:4px;margin-top:16px}
+.hc{min-width:26px;height:34px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;border:1px solid transparent}
 .hc.z{background:var(--bg);border-color:var(--bd);color:var(--mut)}
 .hc.fut{background:var(--card);border:1px dashed var(--bd);color:var(--mut)}
 .hc.on{box-shadow:0 0 0 2px var(--tx)}

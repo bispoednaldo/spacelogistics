@@ -109,7 +109,7 @@ function drawUsers(){
     const head=mk$('div',null,'row sp');
     const ed=mk$('button','Editar');ed.type='button';ed.onclick=()=>{cfgS.uid=u.id;udraft={...u,emps:[...(u.emps||[])]};showCfg()};
     head.append(mk$('b',(u.nome||u.email)+(u.id===eu.id?' (você)':'')),ed);
-    const perfis=[u.gestor?'Gestor':'',u.motorista?'Motorista':''].filter(Boolean).join(' + ');
+    const perfis=[u.gestor?'Gestor':'',u.motorista?'Motorista':''].filter(Boolean).join(' e ');
     const l1=mk$('div',u.email+' · '+perfis+(u.ativo?'':' · DESATIVADO'),'mut');l1.style.marginTop='6px';if(!u.ativo)l1.classList.add('neg');
     c.append(head,l1);
     if(u.motorista){

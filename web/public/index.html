@@ -59,18 +59,19 @@
   <button type="button" class="p sadd" id="add2"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-plus"/></svg>Registrar dia</button>
   <nav class="snav" aria-label="Seções">
     <button type="button" class="sb" data-v="res"><svg class="ic o" aria-hidden="true" focusable="false"><use href="#i-home"/></svg><svg class="ic f" aria-hidden="true" focusable="false"><use href="#i-home-f"/></svg>Início</button>
-    <button type="button" class="sb" data-v="dias"><svg class="ic o" aria-hidden="true" focusable="false"><use href="#i-cal"/></svg><svg class="ic f" aria-hidden="true" focusable="false"><use href="#i-cal-f"/></svg>Dias</button>
-    <button type="button" class="sb" data-v="rel"><svg class="ic o" aria-hidden="true" focusable="false"><use href="#i-doc"/></svg><svg class="ic f" aria-hidden="true" focusable="false"><use href="#i-doc-f"/></svg>Relatórios</button>
-    <div class="sgrp">Mais</div>
     <button type="button" class="sb" data-v="mot"><svg class="ic o" aria-hidden="true" focusable="false"><use href="#i-rocket"/></svg><svg class="ic f" aria-hidden="true" focusable="false"><use href="#i-rocket-f"/></svg>Motorista</button>
     <button type="button" class="sb" data-v="emp"><svg class="ic o" aria-hidden="true" focusable="false"><use href="#i-building"/></svg><svg class="ic f" aria-hidden="true" focusable="false"><use href="#i-building-f"/></svg>Empresas</button>
+    <div class="sgrp">Acompanhamento</div>
+    <button type="button" class="sb" data-v="dias"><svg class="ic o" aria-hidden="true" focusable="false"><use href="#i-cal"/></svg><svg class="ic f" aria-hidden="true" focusable="false"><use href="#i-cal-f"/></svg>Dias</button>
+    <button type="button" class="sb" data-v="rel"><svg class="ic o" aria-hidden="true" focusable="false"><use href="#i-doc"/></svg><svg class="ic f" aria-hidden="true" focusable="false"><use href="#i-doc-f"/></svg>Relatórios</button>
+    <div class="sgrp">Ajustes</div>
     <button type="button" class="sb" data-v="cfg"><svg class="ic o" aria-hidden="true" focusable="false"><use href="#i-gear"/></svg><svg class="ic f" aria-hidden="true" focusable="false"><use href="#i-gear-f"/></svg>Configurações</button>
   </nav>
   <div class="sfoot" id="sfoot">
     <button type="button" class="sb" id="scol" aria-expanded="true" aria-label="Recolher menu"><svg class="ic scx" aria-hidden="true" focusable="false"><use href="#i-left"/></svg><span class="sct">Recolher menu</span></button>
     <div class="sstat" id="sstat" role="status"><i class="sd" aria-hidden="true"></i><span id="sstx">Conectado</span><button type="button" id="ssend" hidden>Enviar agora</button></div>
     <div class="sm2" id="smodo" role="group" aria-label="Modo de uso" hidden><button type="button" data-dx-modo="gestor">Gestor</button><button type="button" data-dx-modo="motorista">Motorista</button></div>
-    <div class="sm2" role="group" aria-label="Tema"><button type="button" data-dx-tema="claro"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-sun"/></svg>Claro</button><button type="button" data-dx-tema="escuro"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-moon"/></svg>Escuro</button><button type="button" data-dx-tema="auto"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-auto"/></svg>Auto</button></div>
+    <div class="sm2" role="group" aria-label="Tema"><button type="button" data-dx-tema="claro"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-sun"/></svg>Claro</button><button type="button" data-dx-tema="escuro"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-moon"/></svg>Escuro</button><button type="button" data-dx-tema="auto"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-auto"/></svg>Automático</button></div>
     <button type="button" class="sb" id="ssair"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-out"/></svg>Sair</button>
   </div>
 </aside>
@@ -123,9 +124,11 @@
   <section id="v-mais" hidden>
     <h2>Mais</h2>
     <div class="card" style="padding:4px 14px">
+      <div class="mgrp">Acompanhamento</div>
       <button type="button" class="mrow" data-v="dias"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-cal"/></svg><div><b>Dias</b><div class="mut">Registros do mês: abrir, editar e excluir</div></div><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button>
       <button type="button" class="mrow" data-v="rel"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-doc"/></svg><div><b>Relatórios</b><div class="mut">PDF, Excel e planilha do período</div></div><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button>
-      <button type="button" class="mrow" data-v="cfg"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-gear"/></svg><div><b>Configurações</b><div class="mut">Empresas, usuários, fechamento, histórico e backup</div></div><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button>
+      <div class="mgrp">Ajustes</div>
+      <button type="button" class="mrow" data-v="cfg"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-gear"/></svg><div><b>Configurações</b><div class="mut">Fechamento, cadastros e backup</div></div><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button>
       <button type="button" class="mrow" data-v="conta"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-user"/></svg><div><b>Conta</b><div class="mut">Tema, perfil e sair</div></div><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button>
     </div>
   </section>

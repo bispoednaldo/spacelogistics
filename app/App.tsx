@@ -159,7 +159,7 @@ function Raiz() {
             </View>
             {app.gestor && r.tela === 'inicio' ? (
               <Pressable accessibilityRole="button" accessibilityLabel="Mês exibido" onPress={() => setEscolhendo(true)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1, borderColor: '#FFFFFF33' }}>
-                <Text style={{ fontFamily: F.tb, fontSize: 13, color: C.white }}>{rotuloMes}</Text><Icone n="abaixo" size={13} cor={C.white} />
+                <Text style={{ fontFamily: F.tb, fontSize: 13, color: C.white }}>{rotuloMes}</Text><Icone n="chevron_b" size={13} cor={C.white} />
               </Pressable>
             ) : null}
             {!app.gestor ? <Pressable accessibilityRole="button" accessibilityLabel="Conta" onPress={() => nav.ir({ tela: 'conta' })} style={redondo}><Icone n="usuario" cor={C.white} /></Pressable> : null}

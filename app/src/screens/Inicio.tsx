@@ -90,7 +90,7 @@ export default function Inicio({ mes: m, onMes }: { mes?: string; onMes?: (m: st
         <T v="mut">{ids.length} de 5 empresas escolhidas.</T>
         {E.map((e) => (
           <View key={e.id} style={[s.linha, { justifyContent: 'space-between' }]}><T style={{ flex: 1 }}>{e.nome}</T>
-            <Switch accessibilityLabel={e.nome} value={ids.includes(e.id)} disabled={!ids.includes(e.id) && ids.length >= 5} onValueChange={(on) => {
+            <Switch accessibilityLabel={e.nome} trackColor={{ false: C.ctl, true: C.btn }} thumbColor={C.white} value={ids.includes(e.id)} disabled={!ids.includes(e.id) && ids.length >= 5} onValueChange={(on) => {
               const n = on ? [...ids, e.id] : ids.filter((i) => i !== e.id);
               setAtalhos(n); AsyncStorage.setItem('atalhos_' + app.eu.id, JSON.stringify(n));
             }} />

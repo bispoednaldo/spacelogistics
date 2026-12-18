@@ -55,7 +55,7 @@ function Desempenho({ tipo, mot, data }: { tipo: 'mot' | 'emp'; mot?: string; da
       <Seletor rotulo={M ? 'Motorista' : 'Empresa'} opcoes={opcoes} valor={atual} onChange={setId} />
       <SeletorMes mes={mes} max={hoje.slice(0, 7)} onChange={setMes} />
       <Destaque rotulo={`Ganho no mês · ${nome}`} mes={mes} atual={x} anteriores={todos} extra={`${plural(x.dias, 'dia', 'dias')} · ${plural(x.rotas, 'rota', 'rotas')}`}>
-        <T v="mut" cor="#C5D0E4">{projecao(todos, hoje, mes, em?.metaGanho)}</T>
+        <T v="mut" cor={C.onDark}>{projecao(todos, hoje, mes, em?.metaGanho)}</T>
       </Destaque>
       <Indicadores itens={itens} />
       {em && em.metaGanho > 0 ? (

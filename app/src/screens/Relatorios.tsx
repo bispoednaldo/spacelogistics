@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
-import { F } from '../theme';
+import { C, F } from '../theme';
 import * as Clipboard from 'expo-clipboard';
 import { avisar, useApp } from '../store';
 import { Abas, Botao, Card, Seletor, T } from '../ui';
@@ -108,9 +108,9 @@ export default function Relatorios() {
       <Card>
         <T v="b">{faixa}</T>
         {esc === 'g' ? <T v="mut">Geral</T> : (
-          <View style={{ backgroundColor: '#0B1F3A', borderRadius: 12, paddingVertical: 10, paddingHorizontal: 14, borderLeftWidth: 5, borderLeftColor: '#FF6A1F' }}>
-            <Text style={{ fontFamily: F.tb, fontSize: 11, color: '#18C7D8' }}>{esc === 'm' ? 'MOTORISTA' : 'EMPRESA'}</Text>
-            <Text style={{ fontFamily: F.h, fontSize: 20, color: '#fff' }}>{nome}</Text>
+          <View style={{ backgroundColor: C.deep, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 14, borderLeftWidth: 5, borderLeftColor: C.orange }}>
+            <Text style={{ fontFamily: F.tb, fontSize: 12, letterSpacing: 1, color: C.cyan }}>{esc === 'm' ? 'MOTORISTA' : 'EMPRESA'}</Text>
+            <Text style={{ fontFamily: F.h, fontSize: 20, color: C.white }}>{nome}</Text>
           </View>
         )}
         {vazio ? <T v="mut">Sem registros neste período. Escolha outro mês ou período.</T> : <>

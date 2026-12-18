@@ -11,6 +11,7 @@ import { Abas, Botao, Campo, Card, Linha, Lista, Seletor, T, s } from '../ui';
 import { brl, dataBR, dbr, deBR, mascaraData, nomeMes, somaMes } from '../format';
 import { api, errMsg } from '../api';
 import { compartilharTexto } from '../arquivos';
+import { C } from '../theme';
 
 const SECOES = { fech: ['Fechamento', Fechamento], hist: ['Histórico', Historico], usu: ['Usuários', Usuarios], emp: ['Empresas', Empresas], bkp: ['Backup', Backup] } as const;
 
@@ -33,14 +34,14 @@ export default function Config({ id }: { id?: string }) {
       <Menu grupos={[
         ['Rotina', [
           { icone: 'cadeado', titulo: 'Fechamento', sub: pedidos ? (pedidos === 1 ? '1 pedido de liberação aguardando' : `${pedidos} pedidos de liberação aguardando`) : 'Fechar o mês e liberar edição', rota: { tela: 'config', id: 'fech' }, aviso: pedidos },
-          { icone: 'doc', titulo: 'Histórico', sub: 'Quem alterou o quê e quando', rota: { tela: 'config', id: 'hist' } },
+          { icone: 'relogio', titulo: 'Histórico', sub: 'Quem alterou o quê e quando', rota: { tela: 'config', id: 'hist' } },
         ]],
         ['Cadastros', [
-          { icone: 'usuario', titulo: 'Usuários', sub: 'Acessos, veículos e empresas liberadas', rota: { tela: 'config', id: 'usu' } },
+          { icone: 'pessoas', titulo: 'Usuários', sub: 'Acessos, veículos e empresas liberadas', rota: { tela: 'config', id: 'usu' } },
           { icone: 'empresas', titulo: 'Empresas', sub: 'Valores por pacote, metas e bônus', rota: { tela: 'config', id: 'emp' } },
         ]],
         ['Segurança dos dados', [
-          { icone: 'caixa', titulo: 'Backup', sub: 'Exportar e importar os registros', rota: { tela: 'config', id: 'bkp' } },
+          { icone: 'nuvem', titulo: 'Backup', sub: 'Exportar e importar os registros', rota: { tela: 'config', id: 'bkp' } },
         ]],
       ]} />
     </>
@@ -121,7 +122,7 @@ function Fechamento() {
         <Lista>
           {meses.map((m) => {
             const f = F.fechados.includes(m);
-            return <Linha key={m} titulo={nomeMes(m)} sub={f ? 'Fechado para os motoristas' : 'Aberto'} direita={f ? 'Reabrir' : 'Fechar'} onPress={() => fechar(m, f)} />;
+            return <Linha key={m} titulo={nomeMes(m)} sub={f ? 'Fechado para os motoristas' : 'Aberto'} direita={f ? 'Reabrir' : 'Fechar'} corDireita={C.act} onPress={() => fechar(m, f)} />;
           })}
         </Lista>
       </Card>
@@ -136,7 +137,7 @@ function Fechamento() {
         <T v="b">Liberações ativas</T>
         <Lista>
           {F.liberacoes.map((l) => <Linha key={l.id} titulo={l.mot === '*' ? 'Todos' : app.nome(l.mot)} sub={l.ini === l.fim ? dbr(l.ini) : `${dbr(l.ini)} a ${dbr(l.fim)}`}
-            direita="Revogar" onPress={() => confirmar('Revogar liberação', 'O período volta a ficar bloqueado.', () => app.acao('DELETE', `/liberacoes/${l.id}`))} />)}
+            direita="Revogar" corDireita={C.errText} onPress={() => confirmar('Revogar liberação', 'O período volta a ficar bloqueado.', () => app.acao('DELETE', `/liberacoes/${l.id}`))} />)}
         </Lista>
         {!F.liberacoes.length ? <T v="mut">Nenhuma liberação ativa.</T> : null}
       </Card>

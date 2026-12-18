@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Switch, View } from 'react-native';
 import { avisar, confirmar, useApp } from '../store';
 import { useNav } from '../nav';
+import { C } from '../theme';
 import { api, errMsg } from '../api';
 import { Botao, Campo, Card, Chips, Par, T, s } from '../ui';
 import { brl, dataBR, deBR, mascaraData, num, parseBR } from '../format';
@@ -82,7 +83,7 @@ export function EditarEmpresa({ id }: { id?: string }) {
 }
 
 const Chave = ({ l, v, set }: { l: string; v: boolean; set: (v: boolean) => void }) => (
-  <View style={[s.linha, { justifyContent: 'space-between' }]}><T>{l}</T><Switch accessibilityLabel={l} value={v} onValueChange={set} /></View>
+  <View style={[s.linha, { justifyContent: 'space-between' }]}><T>{l}</T><Switch accessibilityLabel={l} trackColor={{ false: C.ctl, true: C.btn }} thumbColor={C.white} value={v} onValueChange={set} /></View>
 );
 export function EditarUsuario({ id }: { id?: string }) {
   const app = useApp(), nav = useNav();

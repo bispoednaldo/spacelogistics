@@ -69,13 +69,13 @@ export function Chips<V extends string>({ opcoes, valor, onChange }: { opcoes: [
   );
 }
 export function SeletorMes({ mes, max, onChange }: { mes: string; max: string; onChange: (m: string) => void }) {
-  const seta = (t: string, n: number, off: boolean) => (
+  const seta = (n: number, off: boolean) => (
     <Pressable accessibilityRole="button" accessibilityLabel={n < 0 ? 'Mês anterior' : 'Próximo mês'} disabled={off} onPress={() => onChange(somaMes(mes, n))} style={s.seta}>
-      <Text style={{ fontSize: 24, color: off ? C.mut : C.tx, opacity: off ? 0.45 : 1 }}>{t}</Text>
+      <View style={{ opacity: off ? 0.45 : 1 }}><Icone n={n < 0 ? 'esq' : 'dir'} size={20} cor={off ? C.mut : C.tx} /></View>
     </Pressable>
   );
   const n = nomeMes(mes);
-  return <View style={s.mes}>{seta('‹', -1, false)}<Text style={s.h2}>{n[0].toUpperCase() + n.slice(1)}</Text>{seta('›', 1, mes >= max)}</View>;
+  return <View style={s.mes}>{seta(-1, false)}<Text style={s.h2}>{n[0].toUpperCase() + n.slice(1)}</Text>{seta(1, mes >= max)}</View>;
 }
 export const Kpi = ({ l, v, cor }: { l: string; v: string; cor?: string }) => (
   <View style={[s.card, { flexGrow: 1, flexBasis: '46%', padding: E.s4, gap: E.s1 }]}><Text style={s.mut}>{l}</Text><Text style={[s.h2, cor ? { color: cor } : null]}>{v}</Text></View>
@@ -113,7 +113,7 @@ export function Seletor<V extends string>({ rotulo, opcoes, valor, onChange }: {
       <Text style={s.rot}>{rotulo}</Text>
       <Pressable accessibilityRole="button" accessibilityLabel={rotulo} onPress={() => setAberto(true)} style={[s.input, s.sel]}>
         <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.t, fontSize: 16, color: C.tx }}>{opcoes.find(([v]) => v === valor)?.[1] || '—'}</Text>
-        <Icone n="abaixo" size={14} cor={C.mut} />
+        <Icone n="chevron_b" size={16} cor={C.mut} />
       </Pressable>
       <Folha aberta={aberto} fechar={() => setAberto(false)} titulo={rotulo}>
         {opcoes.map(([v, l]) => (
@@ -137,10 +137,10 @@ export const Folha = ({ aberta, fechar, titulo, children }: { aberta: boolean; f
   </Modal>
   );
 };
-export const Linha = ({ titulo, sub, direita, subDireita, onPress, ultima }: { titulo: string; sub?: string; direita?: string; subDireita?: string; onPress?: () => void; ultima?: boolean }) => (
-  <Pressable disabled={!onPress} onPress={onPress} style={({ pressed }) => [s.linha, ultima && { borderBottomWidth: 0 }, pressed && { opacity: 0.6 }]}>
+export const Linha = ({ titulo, sub, direita, subDireita, onPress, ultima, corDireita }: { titulo: string; sub?: string; direita?: string; subDireita?: string; onPress?: () => void; ultima?: boolean; corDireita?: string }) => (
+  <Pressable accessibilityRole={onPress ? 'button' : undefined} disabled={!onPress} onPress={onPress} style={({ pressed }) => [s.linha, ultima && { borderBottomWidth: 0 }, pressed && { opacity: 0.6 }]}>
     <View style={{ flex: 1 }}><Text style={s.b}>{titulo}</Text>{sub ? <Text style={s.mut}>{sub}</Text> : null}</View>
-    <View style={{ alignItems: 'flex-end' }}>{direita ? <Text style={s.b}>{direita}</Text> : null}{subDireita ? <Text style={s.mut}>{subDireita}</Text> : null}</View>
+    <View style={{ alignItems: 'flex-end' }}>{direita === '›' ? <Icone n="avancar" size={14} cor={C.mut} /> : direita ? <Text style={[s.b, corDireita ? { color: corDireita } : null]}>{direita}</Text> : null}{subDireita ? <Text style={s.mut}>{subDireita}</Text> : null}</View>
   </Pressable>
 );
 const estilos = () => StyleSheet.create({

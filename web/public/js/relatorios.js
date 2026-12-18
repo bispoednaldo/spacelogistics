@@ -328,19 +328,19 @@ function cardDesp(){
     rd.onload=()=>{
       let o;try{o=JSON.parse(String(rd.result))}catch(e){msg.textContent='Arquivo inválido.';return}
       if(!o||o.t!=='despesas'||typeof o.d!=='object'){msg.textContent='Este não é um backup de despesas.';return}
-      const lim=limparDesp(o.d);Object.assign(DESPL,lim.out);gravDesp();
+      if(!confirm('Restaurar despesas? Os dias do arquivo substituem os dias correspondentes deste aparelho.'))return;const lim=limparDesp(o.d);Object.assign(DESPL,lim.out);gravDesp();
       Object.keys(docs).forEach(k=>{if(docs[k][eu.id])docs[k][eu.id]=comDesp(k,eu.id,docs[k][eu.id])});rebuild();
       drawConta();const m2=$('#v-conta .dmsg');if(m2)m2.textContent=lim.n+(lim.n===1?' dia com despesas restaurado.':' dias com despesas restaurados.');
     };rd.readAsText(fl);f.value=''};
   const b3=mk$('button','Restaurar cópia automática');b3.type='button';
   b3.onclick=()=>{const A=bkpAutoLer();if(!A.length){msg.textContent='Ainda não há cópia automática.';return}
-    const u=A[A.length-1],lim=limparDesp(u.x);Object.assign(DESPL,lim.out);gravDesp();
+    const u=A[A.length-1];if(!confirm('Restaurar a cópia automática de '+dbr(u.d)+'/'+u.d.slice(0,4)+'? Ela substitui os dias correspondentes.'))return;const lim=limparDesp(u.x);Object.assign(DESPL,lim.out);gravDesp();
     Object.keys(docs).forEach(k=>{if(docs[k][eu.id])docs[k][eu.id]=comDesp(k,eu.id,docs[k][eu.id])});rebuild();
     drawConta();const m2=$('#v-conta .dmsg');if(m2)m2.textContent=lim.n+(lim.n===1?' dia com despesas restaurado':' dias com despesas restaurados')+' da cópia de '+dbr(u.d)+'/'+u.d.slice(0,4)+'.'};
   r.append(b1,b2,b3,f);msg.className='mut dmsg';c.append(r,msg);return c;
 }
 function drawConta(){
-  const p=[eu.gestor?'Gestor':'',eu.motorista?'Motorista':''].filter(Boolean).join(' + ');
+  const p=[eu.gestor?'Gestor':'',eu.motorista?'Motorista':''].filter(Boolean).join(' e ');
   const n=obMeus().length;
   const box=$('#v-conta');box.innerHTML='';box.append(mk$('h2','Conta'));
   const c=mk$('div',null,'card');

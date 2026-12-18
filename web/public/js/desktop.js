@@ -7,7 +7,7 @@ let evoZ='m';try{evoZ=localStorage.getItem('entregas_evoz')||'m'}catch(e){}
 const dkSort={mot:['ganho',-1],emp:['ganho',-1],ep:['ganho',-1],mp:['ganho',-1],dias:['data',-1]};
 const DKV=['res','mot','emp','dias'];
 const dkTx=o=>(o.ent+o.fal)?o.ent/(o.ent+o.fal):NaN;
-const dkBar=(p,cls='')=>`<div class="tb ${cls}" aria-hidden="true"><i style="width:${Math.max(0,Math.min(100,p||0)).toFixed(1)}%"></i></div>`;
+const dkBar=(p,cls='')=>`<div class="dkpb ${cls}" aria-hidden="true"><i style="width:${Math.max(0,Math.min(100,p||0)).toFixed(1)}%"></i></div>`;
 const dkVal=x=>isNaN(x)?'—':brl(x);
 
 /* ---------- barra superior: mês único para todas as telas ---------- */

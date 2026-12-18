@@ -6,14 +6,15 @@ import Svg, { Circle } from 'react-native-svg';
 import CALC from './calc';
 import { useApp } from './store';
 import { Abas, Barra, Card, Icone, T, s } from './ui';
-import { C, E, F } from './theme';
+import { C, E, F, escuro } from './theme';
 import { brl, dbr, num, nomeMes, pct, semana, somaMes, ultimoDia } from './format';
 import { fmtH, plural, porEmpresa, porMotorista, somar, type Soma } from './stats';
 import type { Registro } from './types';
 import { ICONES } from './icones';
 
 export const Maiuscula = (t: string) => t[0].toUpperCase() + t.slice(1);
-const cores = () => ['#4C7DF0', '#12A8B8', '#F28C28', '#8E6CE0', '#2FAF6B'];
+// série de cores com contraste mínimo de 3:1 sobre a trilha da barra, nos dois temas
+const cores = () => (escuro ? ['#7FA6FF', '#18C7D8', '#C5D0E4', '#FF9457', '#35C476'] : ['#1650E0', '#0B7E8C', '#0B1F3A', '#C94509', '#56627A']);
 
 /* comparativo com o mesmo período do mês anterior + projeção, dentro do cartão escuro */
 export function Destaque({ rotulo, mes, atual, anteriores, campo = 'ger', extra, anel, children }: {
@@ -181,7 +182,7 @@ export function Calendario({ L, mes, meta }: { L: Registro[]; mes: string; meta:
             borderColor: k === hoje ? C.tx : k === sel ? C.act : fora ? C.err : C.line,
             borderStyle: !o && k > hoje ? 'dashed' : 'solid', backgroundColor: bom ? C.okBg : ruim ? C.errBg : o ? C.seg : 'transparent',
           }}>
-          <Text maxFontSizeMultiplier={1.2} style={{ fontFamily: F.t, fontSize: 10, color: C.mut }}>{n}</Text>
+          <Text maxFontSizeMultiplier={1.2} style={{ fontFamily: F.t, fontSize: 11, color: C.mut }}>{n}</Text>
           {o ? <Text adjustsFontSizeToFit numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontFamily: F.h, fontSize: 15, color: C.tx }}>{num(o.ent)}</Text> : null}
         </Pressable>
       </View>,
@@ -247,7 +248,7 @@ export function DestaquesMes({ L }: { L: Registro[] }) {
       <T v="b">Destaques do mês</T>
       {item('acima', C.okText, 'Maior taxa de sucesso em um dia', mt, pct(tx(mt)))}
       {item('caixa', C.act, 'Maior volume entregue em um dia', vol, plural(vol.dia.ent, 'pacote', 'pacotes'))}
-      {item('alerta', C.warnText, 'Menor volume de insucesso em um dia', mi, plural(mi.dia.fal, 'insucesso', 'insucessos'))}
+      {item('certo', C.okText, 'Menor volume de insucesso em um dia', mi, plural(mi.dia.fal, 'insucesso', 'insucessos'))}
     </Card>
   );
 }
