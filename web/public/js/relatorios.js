@@ -81,10 +81,15 @@ function pdfRel(R){
   const w=(186-12)/5;
   kp(R).forEach(([l,v],i)=>{const x=12+(i%5)*(w+3),y=32+off+Math.floor(i/5)*15.5;
     if(i===0)doc.setFillColor(232,238,252);else doc.setFillColor(242,245,250);
-    doc.roundedRect(x,y,w,13,1.5,1.5,'F');
-    doc.setFillColor(...(i===0?AC:[24,199,216]));doc.roundedRect(x,y+2,1,9,.5,.5,'F');
+    doc.roundedRect(x,y,w,14.6,1.5,1.5,'F');
+    doc.setFillColor(...(i===0?AC:[24,199,216]));doc.roundedRect(x,y+2,1,10.6,.5,.5,'F');
     doc.setTextColor(...GR);doc.setFontSize(6.5);doc.setFont('helvetica','normal');doc.text(l,x+3.5,y+4.5);
-    doc.setTextColor(...(i===0?AC:DK));doc.setFontSize(10.5);doc.setFont('helvetica','bold');doc.text(v,x+3.5,y+10.5);});
+    doc.setTextColor(...(i===0?AC:DK));doc.setFontSize(10.5);doc.setFont('helvetica','bold');doc.text(v,x+3.5,y+10.5);
+    if(i===0){ // comparativo com o período anterior, no próprio bloco de ganho
+      const ok=R.comp&&!isNaN(R.comp.dG);doc.setFontSize(6.3);doc.setFont('helvetica','bold');
+      doc.setTextColor(...(!ok?GR:R.comp.dG>=0?[18,128,60]:[200,50,40]));
+      doc.text(ok?(R.comp.dG>=0?'+':'-')+pf(Math.abs(R.comp.dG))+'% vs '+R.comp.rotulo.replace(/^2ª quinzena de .*/,'quinzena ant.'):'sem período anterior',x+3.5,y+13.2)}
+  });
   let cols=[['Data',16,'l'],['Horário',20,'l'],['Horas',16,'r'],['Rotas',9,'r'],['Entr.',13,'r'],['Insuc.',12,'r'],['Taxa',13,'r'],['Paradas',12,'r'],['Bruto',20,'r'],['Bônus',18,'r'],['Despesas',18,'r'],['Líquido',22,'r']];
   if(R.bruto)cols=cols.slice(0,10);
   { const f=186/cols.reduce((a,c)=>a+c[1],0);cols=cols.map(c=>[c[0],c[1]*f,c[2]]) }  // a soma das colunas é sempre 186 mm (margem a margem)

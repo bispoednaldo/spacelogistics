@@ -43,6 +43,8 @@ export default function Relatorios() {
   const rotAnt = tAnt === 'm' ? 'mês anterior' : tAnt === 'q1' ? '1ª quinzena' : `2ª quinzena de ${nomeMes(mAnt).split(' ')[0]}`;
   const comp = at.L.length && an.dias ? `vs ${rotAnt}: ganho ${sinal(va > 0 ? ((valor - va) / va) * 100 : NaN, '%')}, taxa ${sinal((x.suc - an.suc) * 100, ' pp')}, pacotes ${sinal(an.ent ? ((x.ent - an.ent) / an.ent) * 100 : NaN, '%')}` : '';
 
+  const dG = at.L.length && an.dias && va > 0 ? ((valor - va) / va) * 100 : NaN;
+  const compG = isNaN(dG) ? 'Sem período anterior para comparar' : `${dG >= 0 ? '▲' : '▼'} ${num(Math.abs(dG), 1)}% vs ${rotAnt}`;
   const liquido = !bruto;
   const cab = ['Data', ...(G ? ['Motorista'] : []), 'Entregues', 'Insucessos', 'Horas', 'Ganho', ...(liquido ? ['Despesas', 'Líquido'] : [])];
   const linhas = at.L.map((r) => [dataBR(r.data), ...(G ? [app.nome(r.mot)] : []), num(r.dia.ent), num(r.dia.fal), num(r.dia.hr, 2), num(r.dia.gan, 2),
@@ -70,7 +72,7 @@ export default function Relatorios() {
   const vazio = !at.L.length;
   const dadosPdf = () => ({
     titulo, sub: nome, escopo: (esc === 'm' ? 'Motorista' : esc === 'e' ? 'Empresa' : undefined) as DadosRelatorio['escopo'], faixa, ini: at.ini, fim: at.fim,
-    heroRotulo: bruto ? 'Ganho bruto' : 'Ganho líquido', heroValor: brl(valor), comp,
+    heroRotulo: bruto ? 'Ganho bruto' : 'Ganho líquido', heroValor: brl(valor), comp, compG, compGUp: !(dG < 0),
     taxa: x.suc, taxaTxt: pct(x.suc), ent: num(x.ent), fal: num(x.fal), indicadores, tabelas,
     nota: bruto ? (esc === 'e' ? 'Relatório por empresa: as despesas são lançadas por dia e não são atribuídas a empresas (líquido = bruto).' : 'Ganho bruto = pacotes x valor + valor fixo + bônus.') : 'Líquido = ganho bruto − despesas; bruto = pacotes x valor + bônus.',
   });

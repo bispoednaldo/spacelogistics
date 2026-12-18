@@ -5,7 +5,7 @@ const simbolo = (n: number) => `<svg width="${n}" height="${n}" viewBox="0 0 100
 
 export type DadosRelatorio = {
   titulo: string; sub: string; escopo?: 'Motorista' | 'Empresa'; faixa: string; ini: string; fim: string;
-  heroRotulo: string; heroValor: string; comp: string;
+  heroRotulo: string; compG: string; compGUp: boolean; heroValor: string; comp: string;
   taxa: number; ent: string; fal: string; taxaTxt: string;
   indicadores: [string, string][];
   tabelas: { titulo: string; cab: string[]; linhas: string[][]; total?: string[]; esq?: number }[];
@@ -33,16 +33,16 @@ body{margin:0;font-family:Helvetica,Arial,sans-serif;color:#0B1F3A;background:#f
 .rota .lin{position:absolute;left:10px;right:10px;top:5px;border-top:2px dotted #18C7D8}
 .rota .o{position:absolute;left:0;top:1px;width:10px;height:10px;background:#18C7D8;border-radius:2px}
 .rota .d{position:absolute;right:0;top:0;width:12px;height:12px;border-radius:50%;background:#FF6A1F;border:3.5px solid #FF6A1F;box-shadow:inset 0 0 0 3px #0B1F3A}
-main{padding:18px 28px 8px}
+table.pg,table.pg>tbody>tr>td,table.pg>tfoot>tr>td{padding:0;border:0;background:none;display:table-cell;width:auto;font-size:11px}table.pg{display:table;border-collapse:collapse}table.pg>tbody>tr{page-break-inside:auto;break-inside:auto}table.pg tfoot{display:table-footer-group}table.pg tbody tr:nth-child(even) td{background:none}main{padding:18px 28px 8px}
 .hero{display:flex;gap:12px;margin-bottom:12px}
 .big{flex:1.25;background:#1650E0;color:#fff;border-radius:14px;padding:14px 16px}
-.big small{display:block;font-size:11px;color:#DCE6FF}.big b{display:block;font-size:30px;margin:4px 0 6px;letter-spacing:-.5px}.big em{font-style:normal;font-size:10.5px;color:#BFF3F8}
+.big small{display:block;font-size:11px;color:#DCE6FF}.big b{display:block;font-size:30px;margin:4px 0 6px;letter-spacing:-.5px}.big em{display:inline-block;font-style:normal;font-weight:700;font-size:10.5px;border-radius:20px;padding:3px 9px;background:rgba(255,255,255,.16)}.big em.up{color:#9BF3C1}.big em.dn{color:#FFC2B5}.big em.nd{color:#DCE6FF;font-weight:400}
 .ms{flex:1;background:#F2F5FA;border:1px solid #D9E0EC;border-radius:14px;padding:14px 16px}
 .ms small{display:block;font-size:11px;color:#56627A}.ms b{display:block;font-size:22px;margin:3px 0 9px}
 .bar{position:relative;height:8px;border-radius:4px;background:#D9E0EC}.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:#18C7D8}
 .bar u{position:absolute;top:-2px;width:12px;height:12px;border-radius:50%;background:#FF6A1F;margin-left:-6px;border:2px solid #fff}
 .ms span{display:block;margin-top:7px;font-size:10px;color:#56627A}
-.nome{margin:-14px 28px 14px;position:relative;background:#0B1F3A;border-radius:12px;padding:12px 18px 12px 22px;color:#fff;overflow:hidden}.nome:before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:#FF6A1F}.nome small{display:block;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#18C7D8;font-weight:700}.nome b{display:block;font-size:24px;margin-top:2px}
+.nome{margin:-14px 0 12px;position:relative;background:#0B1F3A;border-radius:12px;padding:12px 18px 12px 22px;color:#fff;overflow:hidden}.nome:before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:#FF6A1F}.nome small{display:block;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#18C7D8;font-weight:700}.nome b{display:block;font-size:24px;margin-top:2px}.nome svg{position:absolute;right:16px;top:50%;margin-top:-34px;opacity:.13}
 .kpis{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px}
 .k{width:calc(25% - 6px);position:relative;background:#F2F5FA;border-radius:10px;padding:8px 10px 8px 14px}
 .k:before{content:"";position:absolute;left:5px;top:8px;bottom:8px;width:3px;border-radius:2px;background:#18C7D8}
@@ -56,7 +56,7 @@ td{padding:5px 6px;border-bottom:1px solid #E3E9F3}tbody tr:nth-child(even) td{b
 .l{text-align:left}.r{text-align:right}
 tfoot td{font-weight:700;border-top:2px solid #0B1F3A;border-bottom:none;background:#fff}
 .nota{margin-top:12px;font-size:9px;color:#56627A}
-.foot{margin-top:18px;background:#0B1F3A;color:#fff;padding:12px 28px;display:flex;align-items:center;gap:9px;page-break-inside:avoid}
+.foot{position:fixed;left:0;right:0;bottom:0;background:#0B1F3A;color:#fff;padding:12px 28px;display:flex;align-items:center;gap:9px;page-break-inside:avoid}
 .foot .pt{width:12px;height:12px;border-radius:50%;background:#FF6A1F;box-shadow:inset 0 0 0 3.5px #0B1F3A;border:3.5px solid #FF6A1F;flex:none}
 .foot b{font-size:10.5px}.foot span{display:block;font-size:8.5px;color:#C5D0E4;margin-top:2px}
 </style></head><body>
@@ -66,16 +66,16 @@ tfoot td{font-weight:700;border-top:2px solid #0B1F3A;border-bottom:none;backgro
 <h1>${esc(r.titulo)}</h1><p>${esc(r.faixa)}${r.sub && !r.escopo ? ' · ' + esc(r.sub) : ''} · gerado em ${new Date().toLocaleDateString('pt-BR')}</p>
 <div class="rota"><div class="o"></div><div class="lin"></div><div class="d"></div></div>
 </div>
-<main>
-${r.escopo && r.sub ? `<div class="nome"><small>${r.escopo}</small><b>${esc(r.sub)}</b></div>` : ''}
+<table class="pg"><tbody><tr><td><main>
+${r.escopo && r.sub ? `<div class="nome"><small>${r.escopo}</small><b>${esc(r.sub)}</b><svg width="68" height="68" viewBox="0 0 16 16" fill="#fff">${FOGUETE.map((d) => `<path d="${d}"/>`).join('')}</svg></div>` : ''}
 <div class="hero">
-<div class="big"><small>${esc(r.heroRotulo)}</small><b>${esc(r.heroValor)}</b>${r.comp ? `<em>${esc(r.comp)}</em>` : ''}</div>
+<div class="big"><small>${esc(r.heroRotulo)}</small><b>${esc(r.heroValor)}</b><em class="${r.compG.startsWith('Sem') ? 'nd' : r.compGUp ? 'up' : 'dn'}">${esc(r.compG)}</em></div>
 <div class="ms"><small>Taxa de sucesso</small><b>${esc(r.taxaTxt)}</b><div class="bar"><i style="width:${tx.toFixed(1)}%"></i><u style="left:${Math.max(2, Math.min(98, tx)).toFixed(1)}%"></u></div><span>${esc(r.ent)} entregues · ${esc(r.fal)} insucessos</span></div>
 </div>
 <div class="kpis">${r.indicadores.map(([l, v]) => `<div class="k"><small>${esc(l)}</small><b>${esc(v)}</b></div>`).join('')}</div>
 ${r.tabelas.map(tab).join('')}
-<p class="nota">${esc(r.nota)}</p>
-</main>
+<p class="nota">${esc(r.nota)}${r.comp ? ' · ' + esc(r.comp) : ''}</p>
+</main></td></tr></tbody><tfoot><tr><td><div style="height:58px"></div></td></tr></tfoot></table>
 <div class="foot"><span class="pt"></span><div><b>Cada entrega, uma missão cumprida.</b><span>Space Logistics · valores em reais (R$)</span></div></div>
 </body></html>`;
 }
