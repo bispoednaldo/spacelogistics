@@ -34,6 +34,7 @@ function useStore() {
   const [offline, setOffline] = useState(false);
   const [modoMot, setModoMot] = useState(false);
   const [base, setBaseState] = useState(API_PADRAO);
+  const [ultimo, setUltimo] = useState(''); // e-mail do último acesso neste aparelho
   const skew = useRef(0);
   const carregados = useRef(new Set<string>());
   const epoca = useRef(0); // muda ao sair: cargas em andamento são ignoradas
@@ -47,6 +48,8 @@ function useStore() {
     setDesp(JSON.parse((await AsyncStorage.getItem('desp_' + b.eu.id)) || '{}'));
     setModoMot(b.eu.gestor && b.eu.motorista && (await AsyncStorage.getItem('modo_' + b.eu.id)) === 'motorista');
     await lerPend(b.eu.id);
+    if (b.eu.email) { await AsyncStorage.setItem('ultimo_email', b.eu.email); setUltimo(b.eu.email); }
+    await AsyncStorage.removeItem('saiu');
     setBoot(b); setExtras([]); carregados.current = new Set(); setFase('pronto');
   }, []);
 
@@ -84,7 +87,9 @@ function useStore() {
     (async () => {
       const b = (await AsyncStorage.getItem('base')) || API_PADRAO;
       setBase(b); setBaseState(b);
-      if (SEM_LOGIN || (b && (await auth.accessToken().catch(() => 'offline')))) await carregar(); else setFase('login');
+      setUltimo((await AsyncStorage.getItem('ultimo_email')) || '');
+      const saiu = await AsyncStorage.getItem('saiu'); // quem saiu volta pela tela de entrada
+      if (SEM_LOGIN || (!saiu && b && (await auth.accessToken().catch(() => 'offline')))) await carregar(); else setFase('login');
     })();
   }, [carregar]);
   useEffect(() => {
@@ -110,15 +115,26 @@ function useStore() {
   };
   const sair = async () => {
     epoca.current++;
-    await auth.sair();
+    // a sessão fica guardada para "Acessar novamente"; "Entrar com outro e-mail" é que a apaga
+    await AsyncStorage.setItem('saiu', '1');
     await AsyncStorage.multiRemove(['boot', 'modo']);
     esquecer();
     setBoot(null); setExtras([]); setDesp({}); setPend([]); setRecus([]);
     setModoMot(false); setOffline(false); setErro(''); carregados.current = new Set();
     setFase('login');
-    await auth.encerrarNavegador(base).catch(() => avisar('A sessão do navegador continua aberta', 'Toque em "Entrar com outro e-mail".'));
   };
-  const trocarConta = async (url: string) => { await auth.encerrarNavegador(base || url).catch(() => {}); await login(url); };
+  const acessarDeNovo = async (url: string) => {
+    let token: string | null = null;
+    try { token = await auth.accessToken(true); } catch { throw new Error('Sem conexão. Verifique a internet e tente de novo.'); }
+    if (!token) return login(url); // sessão vencida: passa pelo login (código no e-mail, se o Access pedir)
+    await AsyncStorage.removeItem('saiu');
+    setFase('abrindo'); await carregar();
+  };
+  const trocarConta = async (url: string) => {
+    // a sessão guardada só é substituída se o novo login terminar: cancelar não perde o acesso anterior
+    await auth.encerrarNavegador(base || url).catch(() => {});
+    await login(url);
+  };
 
   const hoje = () => new Date(Date.now() + skew.current - 3 * 3600e3).toISOString().slice(0, 10);
   const eu = boot?.eu;
@@ -224,7 +240,7 @@ function useStore() {
   };
   const trocarModo = async (mot: boolean) => { await AsyncStorage.setItem('modo_' + eu!.id, mot ? 'motorista' : 'gestor'); setModoMot(mot); };
 
-  return { fase, erro, boot, eu: eu!, gestor, modoMot, trocarModo, empresas, registros, desp, restaurarDesp, copiaDesp, pend, recus, resolver, versao, offline, base, login, sair, trocarConta, carregar,
+  return { fase, erro, boot, eu: eu!, gestor, modoMot, trocarModo, empresas, registros, desp, restaurarDesp, copiaDesp, pend, recus, resolver, versao, offline, base, ultimo, login, sair, acessarDeNovo, trocarConta, carregar,
     hoje, garantirMes, nome, salvarDia, excluirDia, travado, acao, ontem: () => somaDia(hoje(), -1) };
 }
 const Ctx = createContext<ReturnType<typeof useStore>>(null as any);

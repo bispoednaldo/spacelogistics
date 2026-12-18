@@ -10,7 +10,7 @@ Banco: Cloudflare D1 `spacelogistics` (`wrangler.toml`, na raiz).
 | [`app/`](app/) | App nativo Android e iOS (Expo) |
 | [`web/`](web/) | Versão web e servidor (Cloudflare Pages + D1) |
 
-**Baixar o app Android:** https://github.com/bispoednaldo/spacelogistics/releases/latest/download/gestao-de-entregas.apk
+**Baixar o app Android:** https://github.com/bispoednaldo/spacelogistics/releases/latest/download/SpaceLogistics.apk
 
 O APK é gerado automaticamente a cada mudança em `app/` (`.github/workflows/apk.yml`).
 

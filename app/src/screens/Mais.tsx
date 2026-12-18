@@ -1,40 +1,65 @@
 // Menu "Mais" (gestor) e "Conta", como na versão web
 import { versaoInstalada } from '../atualizacao';
 import React from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import { avisar, confirmar, useApp } from '../store';
 import { useNav, type Rota } from '../nav';
 import { Abas, Botao, Card, Icone, T, s } from '../ui';
-import { C, type Tema } from '../theme';
+import { C, E, F, type Tema } from '../theme';
 import { useTema } from '../tema';
 import { compartilharTexto } from '../arquivos';
 import { dataBR } from '../format';
 import { ICONES } from '../icones';
 
-export function Mais() {
+// menu em blocos com título: usado no "Mais" e em Configurações
+export type ItemMenu = { icone: keyof typeof ICONES; titulo: string; sub: string; rota: Rota; aviso?: number };
+export function Menu({ grupos }: { grupos: [string, ItemMenu[]][] }) {
   const nav = useNav();
-  const itens: [Rota['tela'], keyof typeof ICONES, string, string][] = [
-    ['dias', 'dias', 'Dias', 'Registros do mês: abrir, editar e excluir'],
-    ['relatorios', 'relatorios', 'Relatórios', 'PDF, Excel e planilha do período'],
-    ['config', 'engrenagem', 'Configurações', 'Empresas, usuários, fechamento, histórico e backup'],
-    ['conta', 'conta', 'Conta', 'Tema, perfil e sair'],
-  ];
+  return (
+    <>
+      {grupos.map(([nome, itens]) => (
+        <View key={nome} style={{ gap: E.s2 }}>
+          <Text accessibilityRole="header" style={[s.rot, { fontFamily: F.tb, marginBottom: 0, paddingHorizontal: E.s1 }]}>{nome}</Text>
+          <Card style={{ paddingVertical: 0, gap: 0 }}>
+            {itens.map((it, i) => (
+              <Pressable key={it.titulo} accessibilityRole="button" onPress={() => nav.ir(it.rota)} style={({ pressed }) => [s.linha, { minHeight: 68 }, i === itens.length - 1 && { borderBottomWidth: 0 }, pressed && { opacity: 0.6 }]}>
+                <View style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: C.seg, alignItems: 'center', justifyContent: 'center' }}>
+                  <Icone n={it.icone} size={20} cor={C.act} />
+                </View>
+                <View style={{ flex: 1 }}><T v="b">{it.titulo}</T><T v="mut">{it.sub}</T></View>
+                {it.aviso ? (
+                  <View accessibilityLabel={`${it.aviso} aguardando`} style={{ minWidth: 24, height: 24, borderRadius: 12, paddingHorizontal: 6, backgroundColor: C.warnBg, alignItems: 'center', justifyContent: 'center' }}>
+                    <Text style={{ fontFamily: F.tb, fontSize: 12, color: C.warnText }}>{it.aviso}</Text>
+                  </View>
+                ) : null}
+                <Icone n="avancar" size={14} cor={C.mut} />
+              </Pressable>
+            ))}
+          </Card>
+        </View>
+      ))}
+    </>
+  );
+}
+
+export function Mais() {
+  const app = useApp();
+  const pedidos = app.boot!.pedidos.filter((p) => p.status === 'aberto').length;
   return (
     <>
       <T v="h1">Mais</T>
-      <Card>
-        <View>
-          {itens.map(([tela, ic, t, sub], i) => (
-            <Pressable key={tela} accessibilityRole="button" onPress={() => nav.ir({ tela })} style={({ pressed }) => [s.linha, i === itens.length - 1 && { borderBottomWidth: 0 }, pressed && { opacity: 0.6 }]}>
-              <Icone n={ic} />
-              <View style={{ flex: 1 }}><T v="b">{t}</T><T v="mut">{sub}</T></View>
-              <Icone n="avancar" size={14} cor={C.mut} />
-            </Pressable>
-          ))}
-        </View>
-      </Card>
+      <Menu grupos={[
+        ['Acompanhamento', [
+          { icone: 'dias', titulo: 'Dias', sub: 'Registros do mês: abrir, editar e excluir', rota: { tela: 'dias' } },
+          { icone: 'relatorios', titulo: 'Relatórios', sub: 'PDF, Excel e planilha do período', rota: { tela: 'relatorios' } },
+        ]],
+        ['Ajustes', [
+          { icone: 'engrenagem', titulo: 'Configurações', sub: 'Fechamento, cadastros e backup', rota: { tela: 'config' }, aviso: pedidos },
+          { icone: 'conta', titulo: 'Conta', sub: 'Tema, perfil e sair', rota: { tela: 'conta' } },
+        ]],
+      ]} />
     </>
   );
 }
@@ -86,7 +111,7 @@ export function Conta() {
         <Abas<Tema> opcoes={[['claro', 'Claro'], ['escuro', 'Escuro'], ['auto', 'Automático']]} valor={tema} onChange={mudar} />
         <T v="mut">Automático segue o tema do seu aparelho. A escolha vale neste aparelho.</T>
       </Card>
-      <Botao tipo="perigo" titulo="Sair" onPress={() => confirmar('Sair', (app.pend.length ? 'Há envios pendentes, que ficam guardados neste aparelho. ' : '') + 'Vai abrir uma página para encerrar a sessão (também na web); depois toque no X para voltar.', app.sair)} />
+      <Botao tipo="perigo" titulo="Sair" onPress={() => confirmar('Sair', (app.pend.length ? 'Há envios pendentes, que ficam guardados neste aparelho. ' : '') + 'Para voltar, use "Acessar novamente" na tela de entrada.', app.sair)} />
       {versaoInstalada() ? <T v="mut" style={{ textAlign: 'center' }}>Versão {versaoInstalada()}</T> : null}
     </>
   );

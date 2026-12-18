@@ -47,12 +47,17 @@ export default function App() {
 }
 
 function Entrada() {
-  const { fase, erro, base, login, sair, trocarConta, carregar } = useApp();
+  const { fase, erro, base, ultimo, login, acessarDeNovo, trocarConta, carregar } = useApp();
   // o endereço é informação interna: só é pedido se o app foi compilado sem um (desenvolvimento)
   const [url, setUrl] = useState(API_PADRAO || base || 'https://');
   const [msg, setMsg] = useState('');
   const [indo, setIndo] = useState(false);
   useEffect(() => { if (base && !API_PADRAO) setUrl(base); }, [base]);
+  const tentar = async (f: (u: string) => Promise<unknown>) => {
+    setMsg(''); setIndo(true);
+    try { await f(url); } catch (e: any) { setMsg(e.message || 'Não foi possível entrar.'); }
+    setIndo(false);
+  };
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.deep, justifyContent: 'center', padding: 24, gap: 16 }}>
       <StatusBar style="light" />
@@ -66,22 +71,20 @@ function Entrada() {
         <View style={[s.card, { gap: 12 }]}>
           {fase === 'erro' ? <>
             <T>{erro}</T>
+            {msg ? <T cor={C.errText}>{msg}</T> : null}
             <Botao titulo="Tentar de novo" onPress={carregar} />
-            <Botao titulo="Sair" tipo="sec" onPress={sair} />
+            <Botao titulo="Entrar com outro e-mail" tipo="sec" off={indo} onPress={() => tentar(trocarConta)} />
           </> : <>
             {API_PADRAO ? null : <Campo rotulo="Endereço do servidor" value={url} onChangeText={setUrl} autoCapitalize="none" autoCorrect={false} keyboardType="url" />}
             {msg ? <T cor={C.errText}>{msg}</T> : null}
-            <Botao titulo={indo ? 'Abrindo…' : 'Entrar com e-mail'} off={indo} onPress={async () => {
-              setMsg(''); setIndo(true);
-              try { await login(url); } catch (e: any) { setMsg(e.message || 'Não foi possível entrar.'); }
-              setIndo(false);
-            }} />
-            <Botao titulo="Entrar com outro e-mail" tipo="sec" off={indo} onPress={async () => {
-              setMsg(''); setIndo(true);
-              try { await trocarConta(url); } catch (e: any) { setMsg(e.message || 'Não foi possível entrar.'); }
-              setIndo(false);
-            }} />
-            <T v="mut">Você receberá um código no e-mail cadastrado pelo gestor.</T>
+            {ultimo ? <>
+              <Botao titulo={indo ? 'Abrindo…' : 'Acessar novamente'} off={indo} onPress={() => tentar(acessarDeNovo)} />
+              <T v="mut" style={{ textAlign: 'center' }}>{ultimo}</T>
+              <Botao titulo="Entrar com outro e-mail" tipo="sec" off={indo} onPress={() => tentar(trocarConta)} />
+            </> : <>
+              <Botao titulo={indo ? 'Abrindo…' : 'Entrar com e-mail'} off={indo} onPress={() => tentar(login)} />
+              <T v="mut">Você receberá um código no e-mail cadastrado pelo gestor.</T>
+            </>}
           </>}
         </View>
       )}

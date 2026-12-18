@@ -1,25 +1,48 @@
-// Configurações do gestor: Empresas, Usuários, Fechamento, Histórico e Backup (mesmas abas da web)
+// Configurações do gestor: menu por frequência de uso; cada seção (as mesmas da web) abre em sua própria tela
 import React, { useEffect, useState } from 'react';
-import { useLembrado } from '../lembrar';
 import { View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import { avisar, confirmar, useApp } from '../store';
 import { useNav } from '../nav';
+import { Menu } from './Mais';
 import { Abas, Botao, Campo, Card, Linha, Lista, Seletor, T, s } from '../ui';
 import { brl, dataBR, dbr, deBR, mascaraData, nomeMes, somaMes } from '../format';
 import { api, errMsg } from '../api';
 import { compartilharTexto } from '../arquivos';
 
-type Aba = 'emp' | 'usu' | 'fech' | 'hist' | 'bkp';
+const SECOES = { fech: ['Fechamento', Fechamento], hist: ['Histórico', Historico], usu: ['Usuários', Usuarios], emp: ['Empresas', Empresas], bkp: ['Backup', Backup] } as const;
+
+// sem id mostra o menu; com id, a seção (voltar do cabeçalho e do aparelho retornam ao menu)
 export default function Config({ id }: { id?: string }) {
-  const [aba, setAba] = useLembrado<Aba>('config.aba' + (id || ''), (id as Aba) || 'emp');
+  const app = useApp();
+  if (id && id in SECOES) {
+    const [titulo, Secao] = SECOES[id as keyof typeof SECOES];
+    return (
+      <>
+        <T v="h1">{titulo}</T>
+        <Secao />
+      </>
+    );
+  }
+  const pedidos = app.boot!.pedidos.filter((p) => p.status === 'aberto').length;
   return (
     <>
       <T v="h1">Configurações</T>
-      <Abas<Aba> opcoes={[['emp', 'Empresas'], ['usu', 'Usuários'], ['fech', 'Fechamento'], ['hist', 'Histórico'], ['bkp', 'Backup']]} valor={aba} onChange={setAba} />
-      {aba === 'emp' ? <Empresas /> : aba === 'usu' ? <Usuarios /> : aba === 'fech' ? <Fechamento /> : aba === 'hist' ? <Historico /> : <Backup />}
+      <Menu grupos={[
+        ['Rotina', [
+          { icone: 'cadeado', titulo: 'Fechamento', sub: pedidos ? (pedidos === 1 ? '1 pedido de liberação aguardando' : `${pedidos} pedidos de liberação aguardando`) : 'Fechar o mês e liberar edição', rota: { tela: 'config', id: 'fech' }, aviso: pedidos },
+          { icone: 'doc', titulo: 'Histórico', sub: 'Quem alterou o quê e quando', rota: { tela: 'config', id: 'hist' } },
+        ]],
+        ['Cadastros', [
+          { icone: 'usuario', titulo: 'Usuários', sub: 'Acessos, veículos e empresas liberadas', rota: { tela: 'config', id: 'usu' } },
+          { icone: 'empresas', titulo: 'Empresas', sub: 'Valores por pacote, metas e bônus', rota: { tela: 'config', id: 'emp' } },
+        ]],
+        ['Segurança dos dados', [
+          { icone: 'caixa', titulo: 'Backup', sub: 'Exportar e importar os registros', rota: { tela: 'config', id: 'bkp' } },
+        ]],
+      ]} />
     </>
   );
 }
@@ -28,7 +51,7 @@ function Empresas() {
   const app = useApp(), nav = useNav();
   return (
     <>
-      <T v="mut">Cadastre as empresas para as quais há rotas. Para uma empresa aparecer nas rotas, libere-a a um motorista na aba Usuários.</T>
+      <T v="mut">Cadastre as empresas para as quais há rotas. Para uma empresa aparecer nas rotas, libere-a a um motorista em Configurações › Usuários.</T>
       {app.empresas.map((e) => {
         const mots = app.boot!.usuarios.filter((u) => u.motorista && u.emps.includes(e.id)).map((u) => u.nome);
         return (
@@ -38,7 +61,7 @@ function Empresas() {
               <Botao tipo="sec" titulo="Editar" onPress={() => nav.ir({ tela: 'empresa', id: e.id })} />
             </View>
             <T v="mut">{[`${brl(e.un)}/pacote`, e.fx ? `${brl(e.fx)} fixo/rota` : '', e.metaGanho ? `meta ${brl(e.metaGanho)}` : '', e.regras.length ? `${e.regras.length} bônus` : ''].filter(Boolean).join(' · ')}</T>
-            <T v="mut">{mots.length ? 'Motoristas: ' + mots.join(', ') : 'Nenhum motorista associado. Associe na aba Usuários.'}</T>
+            <T v="mut">{mots.length ? 'Motoristas: ' + mots.join(', ') : 'Nenhum motorista associado. Associe em Configurações › Usuários.'}</T>
           </Card>
         );
       })}
