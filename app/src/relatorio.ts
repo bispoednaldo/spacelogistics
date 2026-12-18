@@ -4,7 +4,7 @@ const esc = (t: string) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', 
 const simbolo = (n: number) => `<svg width="${n}" height="${n}" viewBox="0 0 100 100"><rect x="3" y="3" width="94" height="94" rx="24" fill="#fff"/><g transform="translate(7 0) skewX(-8)"><path d="M71 29H41A10.5 10.5 0 0 0 41 50H59A10.5 10.5 0 0 1 59 71H34" fill="none" stroke="#0B1F3A" stroke-width="11"/><path d="M50 42V58" stroke="#fff" stroke-width="3.6"/></g><circle cx="76.2" cy="27" r="11.5" fill="#FF6A1F"/><circle cx="76.2" cy="27" r="5" fill="#fff"/><g transform="translate(32 68) rotate(45) translate(-8 -8) scale(1.55)">${FOGUETE.map((d) => `<path d="${d}" fill="#18C7D8" stroke="#fff" stroke-width=".6"/>`).join('')}</g></svg>`;
 
 export type DadosRelatorio = {
-  titulo: string; sub: string; faixa: string; ini: string; fim: string;
+  titulo: string; sub: string; escopo?: 'Motorista' | 'Empresa'; faixa: string; ini: string; fim: string;
   heroRotulo: string; heroValor: string; comp: string;
   taxa: number; ent: string; fal: string; taxaTxt: string;
   indicadores: [string, string][];
@@ -42,6 +42,7 @@ main{padding:18px 28px 8px}
 .bar{position:relative;height:8px;border-radius:4px;background:#D9E0EC}.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:#18C7D8}
 .bar u{position:absolute;top:-2px;width:12px;height:12px;border-radius:50%;background:#FF6A1F;margin-left:-6px;border:2px solid #fff}
 .ms span{display:block;margin-top:7px;font-size:10px;color:#56627A}
+.nome{margin:-14px 28px 14px;position:relative;background:#0B1F3A;border-radius:12px;padding:12px 18px 12px 22px;color:#fff;overflow:hidden}.nome:before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:#FF6A1F}.nome small{display:block;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#18C7D8;font-weight:700}.nome b{display:block;font-size:24px;margin-top:2px}
 .kpis{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px}
 .k{width:calc(25% - 6px);position:relative;background:#F2F5FA;border-radius:10px;padding:8px 10px 8px 14px}
 .k:before{content:"";position:absolute;left:5px;top:8px;bottom:8px;width:3px;border-radius:2px;background:#18C7D8}
@@ -62,10 +63,11 @@ tfoot td{font-weight:700;border-top:2px solid #0B1F3A;border-bottom:none;backgro
 <div class="top">
 <svg class="orb" width="320" height="320" viewBox="0 0 320 320" fill="none" stroke="#18C7D8" stroke-opacity=".22"><circle cx="160" cy="160" r="150"/><circle cx="160" cy="160" r="108"/><circle cx="160" cy="160" r="66" stroke-dasharray="2 6" stroke-opacity=".4"/></svg>
 <div class="brand">${simbolo(38)}<div class="wm"><b>SPACE</b><span>LOGISTICS</span></div></div>
-<h1>${esc(r.titulo)}</h1><p>${esc(r.faixa)}${r.sub ? ' · ' + esc(r.sub) : ''} · gerado em ${new Date().toLocaleDateString('pt-BR')}</p>
+<h1>${esc(r.titulo)}</h1><p>${esc(r.faixa)}${r.sub && !r.escopo ? ' · ' + esc(r.sub) : ''} · gerado em ${new Date().toLocaleDateString('pt-BR')}</p>
 <div class="rota"><div class="o"></div><div class="lin"></div><div class="d"></div></div>
 </div>
 <main>
+${r.escopo && r.sub ? `<div class="nome"><small>${r.escopo}</small><b>${esc(r.sub)}</b></div>` : ''}
 <div class="hero">
 <div class="big"><small>${esc(r.heroRotulo)}</small><b>${esc(r.heroValor)}</b>${r.comp ? `<em>${esc(r.comp)}</em>` : ''}</div>
 <div class="ms"><small>Taxa de sucesso</small><b>${esc(r.taxaTxt)}</b><div class="bar"><i style="width:${tx.toFixed(1)}%"></i><u style="left:${Math.max(2, Math.min(98, tx)).toFixed(1)}%"></u></div><span>${esc(r.ent)} entregues · ${esc(r.fal)} insucessos</span></div>

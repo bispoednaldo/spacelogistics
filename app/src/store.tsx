@@ -104,10 +104,10 @@ function useStore() {
     return () => clearInterval(t);
   }, [fase, pend.length, carregar]);
 
-  const login = async (url: string) => {
+  const login = async (url: string, limpar = false) => {
     const b = url.trim().replace(/\/+$/, '');
     if (!/^https:\/\/[^\s/]+$/.test(b)) throw new Error('Informe o endereço completo, começando com https://');
-    try { await auth.entrar(b); }
+    try { await auth.entrar(b, limpar); }
     catch (e: any) { throw /network|fetch/i.test(String(e?.message)) ? new Error('Sem conexão. Verifique a internet e tente de novo.') : e; }
     await AsyncStorage.removeItem('boot'); // nunca mostrar os dados de outra pessoa
     await AsyncStorage.setItem('base', b); setBase(b); setBaseState(b);
@@ -132,8 +132,7 @@ function useStore() {
   };
   const trocarConta = async (url: string) => {
     // a sessão guardada só é substituída se o novo login terminar: cancelar não perde o acesso anterior
-    await auth.encerrarNavegador(base || url).catch(() => {});
-    await login(url);
+    await login(url, true);
   };
 
   const hoje = () => new Date(Date.now() + skew.current - 3 * 3600e3).toISOString().slice(0, 10);

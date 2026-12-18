@@ -37,7 +37,7 @@ function relData(tipo,mes,sc){
       const bruto0=sc.t==='e'||isG(),v=x=>bruto0?x.ger:x.liq,va=v(A.s),vn=v(s);
       comp={rotulo:(t2==='m'?'mês anterior':t2==='q1'?'1ª quinzena':'2ª quinzena de '+mname(m2).split(' ')[0]),
         dG:va>0?(vn-va)/va*100:NaN,dS:(isNaN(s.suc)||isNaN(A.s.suc))?NaN:(s.suc-A.s.suc)*100,dE:A.s.ent>0?(s.ent-A.s.ent)/A.s.ent*100:NaN}}}
-  return {dias,s,rows,comp,emps,empShow,mots,motShow,sc,bruto:sc.t==='e'||isG(),semDesp:isG(),sub,subL,tipo,cats:Object.entries(cats).sort((p,q)=>q[1]-p[1]),itens,
+  return {dias,s,rows,comp,emps,empShow,mots,motShow,sc,bruto:sc.t==='e'||isG(),semDesp:isG(),sub,subL,escNome,tipo,cats:Object.entries(cats).sort((p,q)=>q[1]-p[1]),itens,
     titulo:tipo==='m'?'Relatório mensal':`Relatório quinzenal - ${tipo==='q1'?'1ª':'2ª'} quinzena`,
     periodo:`${pad2(a)}/${pad2(m)}/${y} a ${pad2(b)}/${pad2(m)}/${y}`,
     arquivo:`spacelogistics-${tipo==='m'?'mensal':'quinzenal-'+tipo.slice(1)}-${mes}${sc.t==='g'?'':'-'+(sc.t==='m'?'motorista':'empresa')+'-'+(slug(escNome)||'x')}`};
@@ -66,10 +66,20 @@ function pdfRel(R){
   doc.setFontSize(13);doc.text(R.titulo,198,10,{align:'right'});
   doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(197,208,228);
   doc.text('Período: '+R.periodo+'  |  Gerado em '+new Date().toLocaleDateString('pt-BR'),198,15,{align:'right'});
-  const extra=[R.sub?R.subL+': '+R.sub:'',R.comp?compTxt(R.comp,true):''].filter(Boolean).join('  |  ');
+  const extra=[R.sub&&!R.escNome?R.subL+': '+R.sub:'',R.comp?compTxt(R.comp,true):''].filter(Boolean).join('  |  ');
   if(extra)doc.text(nb(extra).slice(0,110),198,19.4,{align:'right'});
+  // relatório nominal (por motorista ou por empresa): placa com o nome em destaque
+  const off=R.escNome?17:0;
+  if(R.escNome){
+    doc.setFillColor(...DK);doc.roundedRect(12,31,186,14,1.8,1.8,'F');
+    doc.setFillColor(255,106,31);doc.roundedRect(12,31,2.4,14,1.2,1.2,'F');
+    doc.setFont('helvetica','bold');doc.setFontSize(6.5);doc.setTextColor(24,199,216);doc.text(R.subL.toUpperCase(),18,36.2,{charSpace:.8});
+    doc.setFontSize(R.escNome.length>34?13:16);doc.setTextColor(255,255,255);doc.text(nb(R.escNome).slice(0,48),18,42.6);
+    const det=R.sub&&R.sub!==R.escNome?nb(R.sub.replace(R.escNome,'').replace(/^\s*-\s*/,'')):'';
+    if(det){doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(197,208,228);doc.text(det.slice(0,50),194,40,{align:'right'})}
+  }
   const w=(186-12)/5;
-  kp(R).forEach(([l,v],i)=>{const x=12+(i%5)*(w+3),y=32+Math.floor(i/5)*15.5;
+  kp(R).forEach(([l,v],i)=>{const x=12+(i%5)*(w+3),y=32+off+Math.floor(i/5)*15.5;
     if(i===0)doc.setFillColor(232,238,252);else doc.setFillColor(242,245,250);
     doc.roundedRect(x,y,w,13,1.5,1.5,'F');
     doc.setFillColor(...(i===0?AC:[24,199,216]));doc.roundedRect(x,y+2,1,9,.5,.5,'F');
@@ -78,7 +88,7 @@ function pdfRel(R){
   let cols=[['Data',16,'l'],['Horário',20,'l'],['Horas',16,'r'],['Rotas',9,'r'],['Entr.',13,'r'],['Insuc.',12,'r'],['Taxa',13,'r'],['Paradas',12,'r'],['Bruto',20,'r'],['Bônus',18,'r'],['Despesas',18,'r'],['Líquido',22,'r']];
   if(R.bruto)cols=cols.slice(0,10);
   { const f=186/cols.reduce((a,c)=>a+c[1],0);cols=cols.map(c=>[c[0],c[1]*f,c[2]]) }  // a soma das colunas é sempre 186 mm (margem a margem)
-  let y=83;const secT=(txt,yy)=>{doc.setFillColor(24,199,216);doc.rect(12,yy-2.6,1.8,2.6,'F');doc.setTextColor(...DK);doc.setFont('helvetica','bold');doc.setFontSize(9);doc.text(txt,16,yy)};
+  let y=83+off;const secT=(txt,yy)=>{doc.setFillColor(24,199,216);doc.rect(12,yy-2.6,1.8,2.6,'F');doc.setTextColor(...DK);doc.setFont('helvetica','bold');doc.setFontSize(9);doc.text(txt,16,yy)};
   secT('Detalhamento diário',y);y+=2.5;
   const n=R.dias.length, catRes=(R.empShow?(16+R.emps.length*5):0)+(R.motShow?(16+R.mots.length*5):0);
   const rowH=Math.min(6.2,(284-catRes-(y+6))/(n+1)), fs=rowH>=5.5?8:7;
@@ -156,7 +166,7 @@ function xlsRel(R){
     ['Bruto por pacote',isNaN(s.ppp)?null:s.ppp,CUR],[(B?'Bruto':'Líquido')+' por hora',isNaN(s.rh)?null:s.rh,CUR],[(B?'Bruto':'Líquido')+' por parada',isNaN(s.rpar)?null:s.rpar,CUR],['Pacotes por hora',isNaN(s.pph)?null:Math.round(s.pph),'0'],[(B?'Bruto':'Líquido')+' médio por dia',s.dias?s.liq/s.dias:null,CUR]];
   if(R.comp){it.push(['Ganho vs '+R.comp.rotulo+' (%)',isNaN(R.comp.dG)?null:R.comp.dG/100,'0.0%'],['Taxa vs '+R.comp.rotulo+' (pontos)',isNaN(R.comp.dS)?null:R.comp.dS,'0.00'],['Pacotes vs '+R.comp.rotulo+' (%)',isNaN(R.comp.dE)?null:R.comp.dE/100,'0.0%'])}
   const off=R.sub?1:0;
-  const a1=[[R.titulo],['Período',R.periodo],['Gerado em',new Date().toLocaleDateString('pt-BR')],...(R.sub?[[R.subL,R.sub]]:[]),[],['Indicador','Valor'],...it.map(x=>[x[0],x[1]])];
+  const a1=[[R.titulo+(R.escNome?' - '+R.escNome:'')],['Período',R.periodo],['Gerado em',new Date().toLocaleDateString('pt-BR')],...(R.sub?[[R.subL,R.sub]]:[]),[],['Indicador','Valor'],...it.map(x=>[x[0],x[1]])];
   const catStart=a1.length+1;
   if(!R.semDesp){a1.push([],['Despesas por categoria','Valor','%']);R.cats.forEach(([c,v])=>a1.push([c,v,s.dep?v/s.dep:null]))}
   let eh=-1;

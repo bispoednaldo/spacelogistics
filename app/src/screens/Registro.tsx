@@ -4,7 +4,7 @@ import { Pressable, Share, Text, View } from 'react-native';
 import CALC from '../calc';
 import { avisar, confirmar, useApp } from '../store';
 import { useNav } from '../nav';
-import { Botao, Campo, Card, Chips, Icone, Par, T, s } from '../ui';
+import { Botao, Campo, Card, Chips, Icone, Par, Seletor, T, s } from '../ui';
 import { C, E, F } from '../theme';
 import { brl, dataBR, dbr, deBR, horaValida, mascaraData, mascaraHora, num, parseBR } from '../format';
 import { api, errMsg } from '../api';
@@ -28,6 +28,7 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
     nome: r.nome, emp: r.emp, ent: String(r.ent), fal: String(r.fal), par: txt(r.par), km: txt(r.km), ini: r.ini, fim: r.fim, un: txt(r.un), fx: txt(r.fx), bex: txt(r.bex),
   })) : [nova()]);
   const [desp, setDesp] = useState(() => (antigo?.desp || []).map((d) => ({ cat: d.cat, val: txt(d.val) })));
+  const [calc, setCalc] = useState(false);
   const [despAberta, setDespAberta] = useState(() => (antigo?.desp || []).length > 0);
   const [marcar, setMarcar] = useState(false);
   const [aberta, setAberta] = useState<number | null>(null);
@@ -85,14 +86,19 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
   return (
     <>
       <T v="h1">{data ? 'Editar dia' : 'Registrar dia'}</T>
-      {G && !data ? <Chips opcoes={motoristas.map((u) => [u.id, u.nome] as [string, string])} valor={quem} onChange={(v) => {
+      {G && !data ? <Seletor rotulo="Motorista" opcoes={motoristas.map((u) => [u.id, u.nome] as [string, string])} valor={quem} onChange={(v) => {
         // mantém o que foi digitado; só troca a empresa que o novo motorista não atende
         const d = app.boot!.usuarios.find((u) => u.id === v);
         const ok = app.empresas.filter((e) => !d?.emps.length || d.emps.includes(e.id));
         setQuem(v);
         setRotas((L) => L.map((r) => ok.some((e) => e.id === r.emp) ? r : { ...r, emp: ok[0]?.id || '', un: txt(ok[0]?.un), fx: txt(ok[0]?.fx) }));
       }} /> : null}
-      <Campo rotulo="Data" value={quando} onChangeText={(t) => setQuando(mascaraData(t))} keyboardType="number-pad" erro={marcar && !k} />
+      {G ? (
+        <Par>
+          <Campo rotulo="Data" value={quando} onChangeText={(t) => setQuando(mascaraData(t))} keyboardType="number-pad" erro={marcar && !k} />
+          <Seletor rotulo="Empresa" opcoes={emps.map((e) => [e.id, e.nome] as [string, string])} valor={rotas[0].emp} onChange={(v) => { const e = emps.find((x) => x.id === v)!; muda(0, { emp: v, un: txt(e.un), fx: txt(e.fx) }); }} />
+        </Par>
+      ) : <Campo rotulo="Data" value={quando} onChangeText={(t) => setQuando(mascaraData(t))} keyboardType="number-pad" erro={marcar && !k} />}
 
       {travaData ? (
         <Card style={{ borderColor: C.warn, backgroundColor: C.warnBg }}>
@@ -110,7 +116,7 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
       {rotas.map((r, i) => (
         <Caixa key={i} unica={rotas.length === 1}>
           {rotas.length > 1 ? <T v="h2">Rota {i + 1}</T> : null}
-          <Chips opcoes={emps.map((e) => [e.id, e.nome] as [string, string])} valor={r.emp} onChange={(v) => { const e = emps.find((x) => x.id === v)!; muda(i, { emp: v, un: txt(e.un), fx: txt(e.fx) }); }} />
+          {G && i === 0 ? null : <Chips opcoes={emps.map((e) => [e.id, e.nome] as [string, string])} valor={r.emp} onChange={(v) => { const e = emps.find((x) => x.id === v)!; muda(i, { emp: v, un: txt(e.un), fx: txt(e.fx) }); }} />}
           <Par>
             <Campo rotulo="Entregues *" value={r.ent} onChangeText={(t) => muda(i, { ent: t.replace(/\D/g, '') })} keyboardType="number-pad" erro={marcar && r.ent === ''} />
             <Campo rotulo="Insucessos *" value={r.fal} onChangeText={(t) => muda(i, { fal: t.replace(/\D/g, '') })} keyboardType="number-pad" erro={marcar && r.fal === ''} />
@@ -167,7 +173,7 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
       <View style={{ backgroundColor: C.okBg, borderRadius: 14, padding: E.s4, gap: E.s1 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
           <View>
-            <Text style={{ fontFamily: F.t, fontSize: 14, color: C.okText }}>Ganho estimado</Text>
+            <Text style={{ fontFamily: F.t, fontSize: 14, color: C.okText }}>{G ? 'Ganho do dia' : 'Ganho estimado'}</Text>
             <Text style={{ fontFamily: F.h, fontSize: previa.gan >= 10000 ? 24 : 28, color: C.okText }}>{brl(previa.gan)}</Text>
           </View>
           {!G && previa.dep ? (
@@ -177,7 +183,22 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
             </View>
           ) : null}
         </View>
-        <Text style={{ fontFamily: F.t, fontSize: 13, color: C.okText }}>{num(previa.hr, 2)} h · bônus {brl(previa.bon)}</Text>
+        {G ? (
+          <>
+            <Pressable accessibilityRole="button" accessibilityState={{ expanded: calc }} onPress={() => setCalc(!calc)} style={{ minHeight: 44, justifyContent: 'center' }}>
+              <Text style={{ fontFamily: F.tb, fontSize: 14, color: C.okText }}>{calc ? '▾' : '▸'} Ver cálculo</Text>
+            </Pressable>
+            {calc ? (
+              <View style={{ gap: 2 }}>
+                {rotas.map((r, i) => (+r.ent ? <Lc key={'p' + i} a={`${r.nome || `Rota ${i + 1}`}: ${+r.ent} × ${brl(parseBR(r.un) || 0)}`} b={brl((+r.ent || 0) * (parseBR(r.un) || 0))} /> : null))}
+                {rotas.map((r, i) => (parseBR(r.fx) ? <Lc key={'f' + i} a={`${r.nome || `Rota ${i + 1}`}: valor fixo`} b={brl(parseBR(r.fx))} /> : null))}
+                {previa.bon ? <Lc a="Bônus" b={brl(previa.bon)} /> : null}
+                <Lc a="Horas trabalhadas" b={previa.hr ? `${num(previa.hr, 2)} h` : '— informe início e término'} />
+                {previa.hr ? <Lc a="Ganho por hora (bruto)" b={brl(previa.gan / previa.hr)} /> : null}
+              </View>
+            ) : null}
+          </>
+        ) : <Text style={{ fontFamily: F.t, fontSize: 13, color: C.okText }}>{num(previa.hr, 2)} h · bônus {brl(previa.bon)}</Text>}
       </View>
       <Botao titulo={indo ? 'Salvando…' : 'Salvar dia'} off={indo || !!travaData} onPress={salvar} />
       {data && antigo ? <Botao tipo="sec" titulo="Compartilhar resumo do dia" onPress={async () => {
@@ -192,3 +213,10 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
 // uma rota só aparece solta na tela, como na versão web; com várias, cada uma ganha seu cartão
 const Caixa = ({ unica, children }: { unica: boolean; children: React.ReactNode }) =>
   unica ? <View style={{ gap: E.s3 }}>{children}</View> : <Card>{children}</Card>;
+
+const Lc = ({ a, b }: { a: string; b: string }) => (
+  <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+    <Text style={{ fontFamily: F.t, fontSize: 13, color: C.okText, flexShrink: 1 }}>{a}</Text>
+    <Text style={{ fontFamily: F.t, fontSize: 13, color: C.okText }}>{b}</Text>
+  </View>
+);

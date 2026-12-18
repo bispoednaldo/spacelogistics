@@ -43,7 +43,10 @@ async function descobrir(base: string) {
   return r.json() as Promise<{ authorization_endpoint: string; token_endpoint: string; registration_endpoint: string }>;
 }
 
-export async function entrar(base: string) {
+// limpar: encerra antes o login guardado no navegador (Access), para pedir o e-mail de novo. O encerramento e o
+// pedido de acesso seguem numa só aba (logout → logout do app → autorização): sem tela intermediária do Access.
+const EQUIPE = 'https://space-logistics.cloudflareaccess.com';
+export async function entrar(base: string, limpar = false) {
   const meta = await descobrir(base);
   const uri = redirectUri();
   const reg = await fetch(meta.registration_endpoint, {
@@ -53,10 +56,24 @@ export async function entrar(base: string) {
   if (!reg.ok) throw new Error(`O servidor recusou o acesso do aplicativo (código ${reg.status}). Avise o gestor.`);
   const { client_id } = await reg.json();
   const req = new AuthSession.AuthRequest({ clientId: client_id, redirectUri: uri, usePKCE: true, scopes: [], extraParams: { resource: base } });
-  const res = await req.promptAsync({ authorizationEndpoint: meta.authorization_endpoint });
-  if (res.type !== 'success') throw new Error('Login cancelado.');
+  let code: string | undefined;
+  if (limpar && !web) {
+    const url = await req.makeAuthUrlAsync({ authorizationEndpoint: meta.authorization_endpoint });
+    const noApp = `${base}/cdn-cgi/access/logout?returnTo=${encodeURIComponent(url)}`;
+    const r = await WebBrowser.openAuthSessionAsync(`${EQUIPE}/cdn-cgi/access/logout?returnTo=${encodeURIComponent(noApp)}`, uri);
+    if (r.type !== 'success') throw new Error('Login cancelado.');
+    // o Access acrescenta state=logged_out ao retorno; o PKCE já amarra o código a este pedido
+    const par = (k: string) => { const m = new RegExp('[?&]' + k + '=([^&#]*)').exec(r.url); return m ? decodeURIComponent(m[1]) : undefined; };
+    if (par('error')) throw new Error('Login cancelado.');
+    code = par('code');
+  } else {
+    const res = await req.promptAsync({ authorizationEndpoint: meta.authorization_endpoint });
+    if (res.type !== 'success') throw new Error('Login cancelado.');
+    code = res.params.code;
+  }
+  if (!code) throw new Error('Login cancelado.');
   const tk = await AuthSession.exchangeCodeAsync(
-    { clientId: client_id, code: res.params.code, redirectUri: uri, extraParams: { code_verifier: req.codeVerifier!, resource: base } },
+    { clientId: client_id, code, redirectUri: uri, extraParams: { code_verifier: req.codeVerifier!, resource: base } },
     { tokenEndpoint: meta.token_endpoint });
   await salvar({ base, clientId: client_id, token: tk.getRequestConfig(), tokenEndpoint: meta.token_endpoint });
 }
@@ -65,14 +82,6 @@ export async function sair() {
   await renovando?.catch(() => null); // senão uma renovação em curso regravaria a sessão apagada
   await apagar(K);
 }
-// O Access também guarda um cookie no navegador; sem encerrá-lo, o próximo login volta com o mesmo e-mail
-const EQUIPE = 'https://space-logistics.cloudflareaccess.com';
-export async function encerrarNavegador(base: string) {
-  if (web) return;
-  const noApp = `${base}/cdn-cgi/access/logout`;
-  await WebBrowser.openAuthSessionAsync(`${EQUIPE}/cdn-cgi/access/logout?returnTo=${encodeURIComponent(noApp)}`, redirectUri());
-}
-
 let renovando: Promise<string | null> | null = null;
 export async function accessToken(forcar = false): Promise<string | null> {
   const bruto = await ler(K);

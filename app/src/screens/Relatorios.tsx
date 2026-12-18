@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { Text, View } from 'react-native';
+import { F } from '../theme';
 import * as Clipboard from 'expo-clipboard';
 import { avisar, useApp } from '../store';
 import { Abas, Botao, Card, Seletor, T } from '../ui';
 import { brl, dataBR, nomeMes, num, pct, semana, somaMes, ultimoDia } from '../format';
 import { fmtH, plural, porEmpresa, porMotorista, recorte, somar } from '../stats';
 import { compartilharBinario, compartilharPdf } from '../arquivos';
-import { htmlRelatorio } from '../relatorio';
+import { htmlRelatorio, type DadosRelatorio } from '../relatorio';
 import { xlsxRelatorio } from '../planilha';
 
 // evita que um texto digitado vire fórmula na planilha
@@ -68,7 +69,7 @@ export default function Relatorios() {
   const faixa = `${dataBR(at.ini)} a ${dataBR(at.fim)}`;
   const vazio = !at.L.length;
   const dadosPdf = () => ({
-    titulo, sub: nome, faixa, ini: at.ini, fim: at.fim,
+    titulo, sub: nome, escopo: (esc === 'm' ? 'Motorista' : esc === 'e' ? 'Empresa' : undefined) as DadosRelatorio['escopo'], faixa, ini: at.ini, fim: at.fim,
     heroRotulo: bruto ? 'Ganho bruto' : 'Ganho líquido', heroValor: brl(valor), comp,
     taxa: x.suc, taxaTxt: pct(x.suc), ent: num(x.ent), fal: num(x.fal), indicadores, tabelas,
     nota: bruto ? (esc === 'e' ? 'Relatório por empresa: as despesas são lançadas por dia e não são atribuídas a empresas (líquido = bruto).' : 'Ganho bruto = pacotes x valor + valor fixo + bônus.') : 'Líquido = ganho bruto − despesas; bruto = pacotes x valor + bônus.',
@@ -104,7 +105,12 @@ export default function Relatorios() {
       </Card>
       <Card>
         <T v="b">{faixa}</T>
-        <T v="mut">{nome || 'Geral'}</T>
+        {esc === 'g' ? <T v="mut">Geral</T> : (
+          <View style={{ backgroundColor: '#0B1F3A', borderRadius: 12, paddingVertical: 10, paddingHorizontal: 14, borderLeftWidth: 5, borderLeftColor: '#FF6A1F' }}>
+            <Text style={{ fontFamily: F.tb, fontSize: 11, color: '#18C7D8' }}>{esc === 'm' ? 'MOTORISTA' : 'EMPRESA'}</Text>
+            <Text style={{ fontFamily: F.h, fontSize: 20, color: '#fff' }}>{nome}</Text>
+          </View>
+        )}
         {vazio ? <T v="mut">Sem registros neste período. Escolha outro mês ou período.</T> : <>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {[['Dias', num(x.dias)], ['Entregues', num(x.ent)], ['Taxa', pct(x.suc)], [bruto ? 'Ganho bruto' : 'Líquido', brl(valor)]].map(([l, v]) => (
