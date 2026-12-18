@@ -45,6 +45,34 @@ jobs:
       - name: Gerar o projeto Android
         working-directory: app
         run: npx expo prebuild -p android --no-install
+      - name: Preparar a chave de assinatura
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          # sem a chave própria o build para: nunca publica com a chave de depuração
+          [ -n "$KS_B64" ] && [ -n "$KS_PASS" ] || { echo "Faltam os secrets ANDROID_KEYSTORE_BASE64 e ANDROID_KEYSTORE_PASSWORD"; exit 1; }
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/spacelogistics.jks"
+          python3 - <<'PY'
+          import re
+          f='app/android/app/build.gradle'; t=open(f).read()
+          rel='''        release {
+              storeFile file(System.getenv("KS_FILE"))
+              storePassword System.getenv("KS_PASS")
+              keyAlias "spacelogistics"
+              keyPassword System.getenv("KS_PASS")
+          }
+          '''
+          t,n=re.subn(r'(signingConfigs\s*\{\s*)', lambda m: m.group(1)+rel, t, count=1)
+          assert n==1
+          i=t.index('buildTypes'); j=t.index('release', t.index('release', i)+1) if False else None
+          head,tail=t[:t.index('buildTypes')],t[t.index('buildTypes'):]
+          tail,n=re.subn(r'(release\s*\{[^}]*?signingConfig\s+)signingConfigs\.debug', r'\1signingConfigs.release', tail, count=1)
+          assert n==1
+          open(f,'w').write(head+tail)
+          PY
+          echo "KS_FILE=$RUNNER_TEMP/spacelogistics.jks" >> "$GITHUB_ENV"
+          echo "KS_PASS=$KS_PASS" >> "$GITHUB_ENV"
       - name: Compilar o APK
         working-directory: app/android
         run: ./gradlew assembleRelease --no-daemon
@@ -54,7 +82,7 @@ jobs:
           APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/apksigner
           # se a chave de assinatura mudar, o Android recusa instalar por cima: não publica
           "$APKSIGNER" verify --print-certs SpaceLogistics.apk | tee certs.txt
-          grep -qi "SHA-256 digest: fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c" certs.txt
+          grep -qi "SHA-256 digest: 754a7d7b516adc15255fbfaa298034b3b7734777ae2b6de69960bf470bf9532a" certs.txt
           node -e '
             const fs = require("fs"), apk = fs.readFileSync("SpaceLogistics.apk");
             const { GITHUB_REPOSITORY: repo, GITHUB_RUN_NUMBER: n } = process.env, app = require("./app/app.json").expo;
@@ -74,4 +102,4 @@ jobs:
             --target "$GITHUB_SHA" \
             --latest \
             --title "Space Logistics para Android (build ${{ github.run_number }})" \
-            --notes "APK para instalação direta, para testes internos (assinado com a chave de depuração)."
+            --notes "APK para instalação direta, para testes internos (assinado com a chave própria do projeto)."
