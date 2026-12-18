@@ -16,7 +16,7 @@ Fonte: manual de marca. Web em `web/public/app.css`, app em `app/src/theme.ts`.
 | Ação principal | `--acb` | `btn` | #1650E0 | #2F66F0 |
 | Destaque do mês | `--hero` | `hero` | #0B1F3A | #1A3A6C |
 
-Laranja #FF6A1F: só para registrar o dia. Texto sobre ele é azul profundo #0B1F3A.
+Laranja #FF6A1F: o ponto de destino (marca, rota dos PDFs). Botões de ação (Registrar, +) usam o laranja-ação #C94509 (`--acao`, `acao`) com texto branco em negrito, contraste 4,8:1.
 
 ## Espaçamento
 

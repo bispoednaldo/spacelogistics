@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { sujo } from '../lembrar';
-import { Pressable, Share, View } from 'react-native';
+import { Pressable, Share, Text, View } from 'react-native';
 import CALC from '../calc';
 import { avisar, confirmar, useApp } from '../store';
 import { useNav } from '../nav';
-import { Botao, Campo, Card, Chips, Par, T, s } from '../ui';
-import { C } from '../theme';
+import { Botao, Campo, Card, Chips, Icone, Par, T, s } from '../ui';
+import { C, E, F } from '../theme';
 import { brl, dataBR, dbr, deBR, horaValida, mascaraData, mascaraHora, num, parseBR } from '../format';
 import { api, errMsg } from '../api';
 
@@ -28,6 +28,7 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
     nome: r.nome, emp: r.emp, ent: String(r.ent), fal: String(r.fal), par: txt(r.par), km: txt(r.km), ini: r.ini, fim: r.fim, un: txt(r.un), fx: txt(r.fx), bex: txt(r.bex),
   })) : [nova()]);
   const [desp, setDesp] = useState(() => (antigo?.desp || []).map((d) => ({ cat: d.cat, val: txt(d.val) })));
+  const [despAberta, setDespAberta] = useState(() => (antigo?.desp || []).length > 0);
   const [marcar, setMarcar] = useState(false);
   const [aberta, setAberta] = useState<number | null>(null);
   const [motivo, setMotivo] = useState('');
@@ -107,8 +108,8 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
       ) : null}
 
       {rotas.map((r, i) => (
-        <Card key={i}>
-          <T v="h2">Rota {i + 1}</T>
+        <Caixa key={i} unica={rotas.length === 1}>
+          {rotas.length > 1 ? <T v="h2">Rota {i + 1}</T> : null}
           <Chips opcoes={emps.map((e) => [e.id, e.nome] as [string, string])} valor={r.emp} onChange={(v) => { const e = emps.find((x) => x.id === v)!; muda(i, { emp: v, un: txt(e.un), fx: txt(e.fx) }); }} />
           <Par>
             <Campo rotulo="Entregues *" value={r.ent} onChangeText={(t) => muda(i, { ent: t.replace(/\D/g, '') })} keyboardType="number-pad" erro={marcar && r.ent === ''} />
@@ -133,33 +134,52 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
             </> : null}
           </> : null}
           {rotas.length > 1 ? <Botao tipo="perigo" titulo="Remover rota" onPress={() => setRotas((L) => L.filter((_, j) => j !== i))} /> : null}
-        </Card>
+        </Caixa>
       ))}
       <Botao tipo="sec" titulo="+ Adicionar rota" onPress={() => setRotas((L) => [...L, nova()])} />
 
       {!G && quem === app.eu.id ? (
-        <Card>
-          <T v="h2">Despesas</T>
-          <T v="mut">Ficam só neste aparelho. O gestor não vê.</T>
-          {desp.map((d, i) => (
-            <View key={i} style={{ gap: 8 }}>
-              <Chips opcoes={CATS.map((c) => [c, c] as [string, string])} valor={d.cat} onChange={(v) => setDesp((L) => L.map((x, j) => (j === i ? { ...x, cat: v } : x)))} />
-              <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
-                <Campo rotulo="Valor (R$)" style={{ flex: 1 }} value={d.val} keyboardType="decimal-pad" onChangeText={(t) => setDesp((L) => L.map((x, j) => (j === i ? { ...x, val: t } : x)))} />
-                <Botao tipo="perigo" titulo="Remover" onPress={() => setDesp((L) => L.filter((_, j) => j !== i))} />
-              </View>
-            </View>
-          ))}
-          <Botao tipo="sec" titulo="+ Adicionar despesa" onPress={() => setDesp((L) => [...L, { cat: CATS[0], val: '' }])} />
-        </Card>
+        <View style={{ gap: E.s3 }}>
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: despAberta }} onPress={() => setDespAberta(!despAberta)}
+            style={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: E.s2, paddingHorizontal: E.s4, borderWidth: 1.5, borderStyle: 'dashed', borderColor: C.ctl, borderRadius: 14, backgroundColor: C.card }}>
+            <Icone n="cadeado" size={16} cor={C.tx} />
+            <T v="b" style={{ flex: 1, fontSize: 14 }} >Despesas · só neste aparelho</T>
+            <T v="b" cor={C.act}>{previa.dep ? brl(previa.dep) : '+ Adicionar'}</T>
+          </Pressable>
+          {despAberta ? (
+            <Card>
+              {desp.map((d, i) => (
+                <View key={i} style={{ gap: 8 }}>
+                  <Chips opcoes={CATS.map((c) => [c, c] as [string, string])} valor={d.cat} onChange={(v) => setDesp((L) => L.map((x, j) => (j === i ? { ...x, cat: v } : x)))} />
+                  <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
+                    <Campo rotulo="Valor (R$)" style={{ flex: 1 }} value={d.val} keyboardType="decimal-pad" onChangeText={(t) => setDesp((L) => L.map((x, j) => (j === i ? { ...x, val: t } : x)))} />
+                    <Botao tipo="perigo" titulo="Remover" onPress={() => setDesp((L) => L.filter((_, j) => j !== i))} />
+                  </View>
+                </View>
+              ))}
+              <Botao tipo="sec" titulo="+ Adicionar despesa" onPress={() => setDesp((L) => [...L, { cat: CATS[0], val: '' }])} />
+              <T v="mut">Ficam só neste aparelho: o gestor não as vê.</T>
+            </Card>
+          ) : null}
+        </View>
       ) : null}
 
-      <Card escuro>
-        <T v="mut" cor={C.onDark}>Ganho do dia</T>
-        <T v="big" cor={C.white} style={{ fontSize: previa.gan >= 10000 ? 28 : 36 }}>{brl(previa.gan)}</T>
-        <T v="mut" cor={C.onDark}>{num(previa.hr, 2)} h · bônus {brl(previa.bon)}{!G && previa.dep ? ` · líquido ${brl(previa.gan - previa.dep)}` : ''}</T>
-      </Card>
-      <Botao tipo="acao" titulo={indo ? 'Salvando…' : 'Salvar dia'} off={indo || !!travaData} onPress={salvar} />
+      <View style={{ backgroundColor: C.okBg, borderRadius: 14, padding: E.s4, gap: E.s1 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+          <View>
+            <Text style={{ fontFamily: F.t, fontSize: 14, color: C.okText }}>Ganho estimado</Text>
+            <Text style={{ fontFamily: F.h, fontSize: previa.gan >= 10000 ? 24 : 28, color: C.okText }}>{brl(previa.gan)}</Text>
+          </View>
+          {!G && previa.dep ? (
+            <View style={{ alignItems: 'flex-end' }}>
+              <Text style={{ fontFamily: F.t, fontSize: 14, color: C.okText }}>Líquido para você</Text>
+              <Text style={{ fontFamily: F.h, fontSize: 18, color: C.okText }}>{brl(previa.gan - previa.dep)}</Text>
+            </View>
+          ) : null}
+        </View>
+        <Text style={{ fontFamily: F.t, fontSize: 13, color: C.okText }}>{num(previa.hr, 2)} h · bônus {brl(previa.bon)}</Text>
+      </View>
+      <Botao titulo={indo ? 'Salvando…' : 'Salvar dia'} off={indo || !!travaData} onPress={salvar} />
       {data && antigo ? <Botao tipo="sec" titulo="Compartilhar resumo do dia" onPress={async () => {
         try { await Share.share({ message: CALC.resumoTexto(data, antigo, dono?.nome) }); } catch { avisar('Não foi possível compartilhar', 'Tente de novo.'); }
       }} /> : null}
@@ -168,3 +188,7 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
     </>
   );
 }
+
+// uma rota só aparece solta na tela, como na versão web; com várias, cada uma ganha seu cartão
+const Caixa = ({ unica, children }: { unica: boolean; children: React.ReactNode }) =>
+  unica ? <View style={{ gap: E.s3 }}>{children}</View> : <Card>{children}</Card>;

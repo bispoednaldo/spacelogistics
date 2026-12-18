@@ -171,16 +171,17 @@ export function Calendario({ L, mes, meta }: { L: Registro[]; mes: string; meta:
   const celas: React.ReactNode[] = Array.from({ length: ini }, (_, i) => <View key={'v' + i} style={cel} />);
   for (let n = 1; n <= ult; n++) {
     const k = `${mes}-${String(n).padStart(2, '0')}`, x = porDia.get(k), o = x ? somar(x) : null;
+    const fora = !!o && o.fal > media;
     const ruim = o && meta > 0 && isFinite(o.suc) && o.suc * 100 < meta, bom = o && meta > 0 && !ruim && isFinite(o.suc);
     celas.push(
       <View key={k} style={cel}>
         <Pressable disabled={!o} accessibilityLabel={o ? `${dbr(k)}: ${o.ent} pacotes` : `${dbr(k)}: sem registro`} onPress={() => setSel(sel === k ? '' : k)}
           style={{
-            flex: 1, borderRadius: 8, padding: 3, justifyContent: 'space-between', borderWidth: k === hoje || k === sel ? 2 : 1,
-            borderColor: k === hoje ? C.tx : k === sel ? C.act : ruim || (o && o.fal > media) ? C.err : C.line,
+            flex: 1, borderRadius: 8, padding: 3, justifyContent: 'space-between', borderWidth: k === hoje || k === sel || fora ? 2 : 1,
+            borderColor: k === hoje ? C.tx : k === sel ? C.act : fora ? C.err : C.line,
             borderStyle: !o && k > hoje ? 'dashed' : 'solid', backgroundColor: bom ? C.okBg : ruim ? C.errBg : o ? C.seg : 'transparent',
           }}>
-          <Text maxFontSizeMultiplier={1.2} style={{ fontFamily: F.t, fontSize: 10, color: C.mut }}>{n}{o && o.fal > media ? ' !' : ''}</Text>
+          <Text maxFontSizeMultiplier={1.2} style={{ fontFamily: F.t, fontSize: 10, color: C.mut }}>{n}</Text>
           {o ? <Text adjustsFontSizeToFit numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontFamily: F.h, fontSize: 15, color: C.tx }}>{num(o.ent)}</Text> : null}
         </Pressable>
       </View>,
@@ -197,13 +198,13 @@ export function Calendario({ L, mes, meta }: { L: Registro[]; mes: string; meta:
       </View>
       {d ? <View style={{ gap: 2, borderTopWidth: 1, borderTopColor: C.line, paddingTop: E.s3 }}>
         <T v="b">{dbr(sel)} · {app.gestor ? brl(d.ger) : brl(d.liq) + ' líquidos'}</T>
-        <T v="mut">{plural(d.ent, 'pacote', 'pacotes')} · taxa {pct(d.suc)} · {plural(d.fal, 'insucesso', 'insucessos')}{isFinite(media) ? ` (média ${num(media, 0)}/dia)` : ''}</T>
+        <T v="mut">{plural(d.ent, 'pacote', 'pacotes')} · taxa {pct(d.suc)} · {plural(d.fal, 'insucesso', 'insucessos')}{isFinite(media) ? ` (média ${num(media, 0)}/dia${d.fal > media ? ', acima da média' : ''})` : ''}</T>
         {app.gestor && d.dep === 0 ? null : <T v="mut">Ganho bruto {brl(d.ger)}</T>}
       </View> : null}
     </Card>
   );
 }
-const cel = { width: '14.285%', aspectRatio: 0.72, padding: 1.5 } as const;
+const cel = { width: '14.285%', aspectRatio: 1, padding: 1.5 } as const;
 
 export function ContribuicaoEmpresas({ L, liq, texto }: { L: Registro[]; liq?: number; texto: string }) {
   const app = useApp(), pe = porEmpresa(L, app.empresas);

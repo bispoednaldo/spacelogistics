@@ -3,14 +3,15 @@ import { View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { avisar, useApp } from '../store';
 import { Abas, Botao, Card, Seletor, T } from '../ui';
-import { brl, dataBR, nomeMes, num, pct, somaMes, ultimoDia } from '../format';
-import { fmtH, porEmpresa, porMotorista, recorte, somar } from '../stats';
-import { compartilharPdf, compartilharTexto } from '../arquivos';
+import { brl, dataBR, nomeMes, num, pct, semana, somaMes, ultimoDia } from '../format';
+import { fmtH, plural, porEmpresa, porMotorista, recorte, somar } from '../stats';
+import { compartilharBinario, compartilharPdf } from '../arquivos';
 import { htmlRelatorio } from '../relatorio';
+import { xlsxRelatorio } from '../planilha';
 
 // evita que um texto digitado vire fórmula na planilha
 const seguro = (v: string) => (/^[=+\-@]/.test(v) && !/^-[\d.,]+$/.test(v) ? "'" + v : v);
-const cel = (v: string) => '"' + seguro(v).replace(/"/g, '""') + '"';
+const CUR = '"R$" #,##0.00';
 const sinal = (x: number, suf: string) => (isNaN(x) ? 'sem base' : (x >= 0 ? '+' : '-') + num(Math.abs(x), 2).replace(/,00$/, '') + suf);
 
 export default function Relatorios() {
@@ -28,9 +29,10 @@ export default function Relatorios() {
 
   const periodo = (t: string, m: string) => {
     const a = t === 'q2' ? 16 : 1, b = t === 'q1' ? 15 : ultimoDia(m), pd = (n: number) => `${m}-${String(n).padStart(2, '0')}`;
-    let L = app.registros.filter((r) => r.data >= pd(a) && r.data <= pd(b) && (esc !== 'm' || r.mot === alvo));
-    if (esc === 'e') L = recorte(L, alvo);
-    return { L: L.slice().reverse(), ini: pd(a), fim: pd(b) };
+    const Lb = app.registros.filter((r) => r.data >= pd(a) && r.data <= pd(b) && (esc !== 'm' || r.mot === alvo));
+    // as despesas são por dia, não por empresa: a tabela de despesas usa os dias inteiros
+    const L = esc === 'e' ? recorte(Lb, alvo) : Lb;
+    return { L: L.slice().reverse(), Lb: Lb.slice().reverse(), ini: pd(a), fim: pd(b) };
   };
   const at = periodo(tipo, mes), x = somar(at.L);
   const bruto = G || esc === 'e', valor = bruto ? x.ger : x.liq;
@@ -44,21 +46,48 @@ export default function Relatorios() {
   const cab = ['Data', ...(G ? ['Motorista'] : []), 'Entregues', 'Insucessos', 'Horas', 'Ganho', ...(liquido ? ['Despesas', 'Líquido'] : [])];
   const linhas = at.L.map((r) => [dataBR(r.data), ...(G ? [app.nome(r.mot)] : []), num(r.dia.ent), num(r.dia.fal), num(r.dia.hr, 2), num(r.dia.gan, 2),
     ...(liquido ? [num(r.dia.dep || 0, 2), num(r.dia.gan - (r.dia.dep || 0), 2)] : [])]);
-  const titulo = [tipo === 'm' ? 'Relatório mensal' : `Relatório quinzenal ${tipo === 'q1' ? '1ª' : '2ª'} quinzena`, nome].filter(Boolean).join(' · ');
-  const arquivo = `spacelogistics-${tipo === 'm' ? 'mensal' : 'quinzenal-' + tipo.slice(1)}-${mes}`;
+  const titulo = [tipo === 'm' ? 'Relatório mensal' : `Relatório quinzenal · ${tipo === 'q1' ? '1ª' : '2ª'} quinzena`].join('');
+  const arquivo = `spacelogistics-${tipo === 'm' ? 'mensal' : 'quinzenal-' + tipo.slice(1)}-${mes}${esc === 'g' ? '' : '-' + (esc === 'm' ? 'motorista' : 'empresa') + '-' + (nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'x')}`;
   const rot = bruto ? 'Bruto' : 'Líquido';
   const indicadores: [string, string][] = [
-    [bruto ? 'Ganho bruto' : 'Ganho líquido', brl(valor)], ['Bônus', brl(x.bon)], ['Pacotes entregues', num(x.ent)], ['Insucessos', num(x.fal)], ['Taxa de sucesso', pct(x.suc)],
-    ['Dias trabalhados', num(x.dias)], ['Horas trabalhadas', x.hr ? fmtH(x.hr) : '—'], ['Bruto por pacote', isNaN(x.ppp) ? '—' : brl(x.ppp)],
+    ['Bônus', brl(x.bon)], ['Pacotes entregues', num(x.ent)], ['Insucessos', num(x.fal)], ['Dias trabalhados', num(x.dias)], ['Horas trabalhadas', x.hr ? fmtH(x.hr) : '—'], ['Bruto por pacote', isNaN(x.ppp) ? '—' : brl(x.ppp)],
     [`${rot} por hora`, isNaN(x.rh) ? '—' : brl(x.rh)], [`${rot} por parada`, isNaN(x.rpar) ? '—' : brl(x.rpar)], ['Pacotes por hora', isNaN(x.pph) ? '—' : num(x.pph)],
-    ...(liquido ? [['Despesas', brl(x.dep)] as [string, string]] : []),
+    ...(liquido ? [['Ganho bruto', brl(x.ger)] as [string, string], ['Despesas', brl(x.dep)] as [string, string]] : []),
   ];
-  const resumos = [
-    ...(esc !== 'e' && porEmpresa(at.L, app.empresas).length > 1 ? porEmpresa(at.L, app.empresas).map((o) => `${o.nome}: ${brl(o.ger)} · ${num(o.ent)} entregues · taxa ${pct(o.suc)}`) : []),
-    ...(G && esc !== 'm' && porMotorista(at.L, app.nome).length > 1 ? porMotorista(at.L, app.nome).map((o) => `${o.nome}: ${brl(o.ger)} · ${num(o.ent)} entregues · taxa ${pct(o.suc)}`) : []),
+  const emps = esc !== 'e' ? porEmpresa(at.L, app.empresas) : [], mots = G && esc !== 'm' ? porMotorista(at.L, app.nome) : [];
+  // despesas só existem para o próprio motorista (ficam no aparelho); uma linha por lançamento
+  const itens = !G ? at.Lb.slice().reverse().flatMap((r) => (r.dia.desp || []).map((d) => ({ k: r.data, cat: d.cat, val: +d.val || 0 }))) : [];
+  const totDesp = itens.reduce((a, d) => a + d.val, 0);
+  const tabelas = [
+    { titulo: 'Detalhamento diário', cab, linhas, esq: G ? 2 : 1,
+      total: [`Total · ${plural(x.dias, 'dia', 'dias')}`, ...(G ? [''] : []), num(x.ent), num(x.fal), num(x.hr, 2), num(x.ger, 2), ...(liquido ? [num(x.dep, 2), num(x.liq, 2)] : [])] },
+    ...(emps.length > 1 ? [{ titulo: 'Por empresa', cab: ['Empresa', 'Rotas', 'Entregues', 'Taxa', 'Ganho total'], linhas: emps.map((o) => [o.nome, num(o.rotas), num(o.ent), pct(o.suc), brl(o.ger)]) }] : []),
+    ...(mots.length > 1 ? [{ titulo: 'Por motorista', cab: ['Motorista', 'Rotas', 'Entregues', 'Taxa', 'Ganho bruto'], linhas: mots.map((o) => [o.nome, num(o.rotas), num(o.ent), pct(o.suc), brl(o.ger)]) }] : []),
+    ...(itens.length ? [{ titulo: 'Despesas', cab: ['Data', 'Tipo', 'Valor', '%'], esq: 2, linhas: itens.map((d) => [dataBR(d.k), d.cat, brl(d.val), pct(totDesp ? d.val / totDesp : 0)]), total: ['Total', '', brl(totDesp), '100,00%'] }] : []),
   ];
   const faixa = `${dataBR(at.ini)} a ${dataBR(at.fim)}`;
   const vazio = !at.L.length;
+  const dadosPdf = () => ({
+    titulo, sub: nome, faixa, ini: at.ini, fim: at.fim,
+    heroRotulo: bruto ? 'Ganho bruto' : 'Ganho líquido', heroValor: brl(valor), comp,
+    taxa: x.suc, taxaTxt: pct(x.suc), ent: num(x.ent), fal: num(x.fal), indicadores, tabelas,
+    nota: bruto ? (esc === 'e' ? 'Relatório por empresa: as despesas são lançadas por dia e não são atribuídas a empresas (líquido = bruto).' : 'Ganho bruto = pacotes x valor + valor fixo + bônus.') : 'Líquido = ganho bruto − despesas; bruto = pacotes x valor + bônus.',
+  });
+  const gerarXlsx = () => {
+    const dd = (k: string) => dataBR(k);
+    const dias = { cab, fmt: [undefined, ...(G ? [undefined] : []), '0', '0', '0.00', CUR, ...(liquido ? [CUR, CUR] : [])] as (string | undefined)[],
+      linhas: at.L.map((r) => [dd(r.data), ...(G ? [app.nome(r.mot)] : []), r.dia.ent, r.dia.fal, Math.round((+r.dia.hr || 0) * 100) / 100, r.dia.gan, ...(liquido ? [r.dia.dep || 0, r.dia.gan - (r.dia.dep || 0)] : [])]) };
+    const rotas = { cab: ['Data', 'Dia', 'Rota', 'Início', 'Término', 'Horas (decimal)', 'Pacotes entregues', 'Insucessos', 'Taxa de sucesso', 'Valor por pacote', 'Ganho dos pacotes', 'Valor fixo', 'Paradas', 'Empresa', 'Motorista'],
+      fmt: [undefined, undefined, undefined, undefined, undefined, '0.00', '0', '0', '0.00%', CUR, CUR, CUR, '0', undefined, undefined] as (string | undefined)[],
+      linhas: at.L.flatMap((r) => r.dia.rotas.map((o, i) => [dd(r.data), semana(r.data), o.nome || `Rota ${i + 1}`, o.ini || '', o.fim || '', Math.round((+(o.hr || 0)) * 100) / 100, o.ent, o.fal, o.ent + o.fal ? o.ent / (o.ent + o.fal) : null,
+        +o.un || 0, o.ent * (+o.un || 0), +o.fx || 0, +o.par || 0, app.empresas.find((e) => e.id === o.emp)?.nome || o.en || '', app.nome(r.mot)])) };
+    const resumo: [string, number | string, string?][] = [
+      [bruto ? 'Ganho bruto' : 'Ganho líquido', valor, CUR], ...(liquido ? [['Ganho bruto', x.ger, CUR] as [string, number, string]] : []), ['Bônus', x.bon, CUR], ...(liquido ? [['Despesas', x.dep, CUR] as [string, number, string]] : []),
+      ['Pacotes entregues', x.ent, '0'], ['Insucessos', x.fal, '0'], ['Taxa de sucesso', isNaN(x.suc) ? '' : x.suc, '0.00%'], ['Dias trabalhados', x.dias, '0'], ['Horas trabalhadas (decimal)', x.hr, '0.00'], ['Paradas', x.par, '0'],
+      ['Bruto por pacote', isNaN(x.ppp) ? '' : x.ppp, CUR], [`${rot} por hora`, isNaN(x.rh) ? '' : x.rh, CUR], [`${rot} por parada`, isNaN(x.rpar) ? '' : x.rpar, CUR], ['Pacotes por hora', isNaN(x.pph) ? '' : Math.round(x.pph), '0'],
+    ];
+    return xlsxRelatorio({ titulo: titulo + (nome ? ' · ' + nome : ''), faixa, sub: nome, resumo, dias, rotas, despesas: !G ? itens : undefined });
+  };
 
   return (
     <>
@@ -86,9 +115,9 @@ export default function Relatorios() {
         </>}
       </Card>
       <T v="mut">4. Exportar</T>
-      <Botao titulo="Salvar em PDF" off={vazio} onPress={() => compartilharPdf(htmlRelatorio({ titulo, faixa, indicadores, resumos, comp, cab, linhas }))} />
-      <Botao tipo="sec" titulo="Exportar para Excel (CSV)" off={vazio} onPress={() =>
-        compartilharTexto(`${arquivo}.csv`, '\ufeff' + [cab, ...linhas].map((l) => l.map(cel).join(';')).join('\r\n'), 'text/csv')} />
+      <Botao titulo="Salvar em PDF" off={vazio} onPress={() => compartilharPdf(htmlRelatorio(dadosPdf()))} />
+      <Botao tipo="sec" titulo="Exportar para Excel (.xlsx)" off={vazio} onPress={() =>
+        compartilharBinario(`${arquivo}.xlsx`, gerarXlsx(), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')} />
       <Botao tipo="sec" titulo="Copiar dados para planilha" off={vazio} onPress={async () => {
         await Clipboard.setStringAsync([cab, ...linhas].map((l) => l.map(seguro).join('\t')).join('\n'));
         avisar('Dados copiados', 'Cole numa planilha.');

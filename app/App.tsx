@@ -125,7 +125,7 @@ function Raiz() {
   type Aba = [Rota['tela'], string, React.ComponentProps<typeof Icone>['n'], React.ComponentProps<typeof Icone>['n']];
   const abas: Aba[] = app.gestor
     ? [['inicio', 'Início', 'casa', 'casa_f'], ['motorista', 'Motorista', 'foguete', 'foguete_f'], ['empresas', 'Empresas', 'empresas', 'empresas_f'], ['mais', 'Mais', 'mais', 'mais']]
-    : [['inicio', 'Início', 'casa', 'casa_f'], ['dias', 'Dias', 'dias', 'dias'], ['relatorios', 'Relatórios', 'relatorios', 'relatorios'], ['metas', 'Meta', 'destino', 'destino_f']];
+    : [['inicio', 'Início', 'casa', 'casa_f'], ['dias', 'Dias', 'dias', 'dias_f'], ['relatorios', 'Relatórios', 'relatorios', 'relatorios_f'], ['metas', 'Meta', 'destino', 'destino_f']];
   const aba = ([tela, rotulo, ic, cheio]: Aba) => {
     const on = pilha[0].tela === tela;
     return (
@@ -175,8 +175,8 @@ function Raiz() {
           <View style={{ flexDirection: 'row', alignItems: 'center', borderTopWidth: 1, borderTopColor: C.line }}>
             {abas.slice(0, 2).map(aba)}
             <Pressable accessibilityRole="button" accessibilityLabel="Registrar dia" onPress={() => nav.ir({ tela: 'registro' })}
-              style={{ width: 56, height: 56, marginTop: -22, borderRadius: 16, backgroundColor: C.orange, alignItems: 'center', justifyContent: 'center', elevation: 6, shadowColor: C.orange, shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 6 } }}>
-              <Icone n="mais_um" size={24} cor={C.deep} />
+              style={{ width: 56, height: 56, marginTop: -22, borderRadius: 16, backgroundColor: C.acao, alignItems: 'center', justifyContent: 'center', elevation: 6, shadowColor: C.acao, shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 6 } }}>
+              <Icone n="mais_um" size={24} cor={C.white} />
             </Pressable>
             {abas.slice(2).map(aba)}
           </View>

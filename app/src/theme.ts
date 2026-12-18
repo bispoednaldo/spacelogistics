@@ -1,7 +1,7 @@
 import { Appearance } from 'react-native';
 
 // Mesmos tokens da versão web (web/public/app.css). O tema segue o aparelho ou a escolha em Conta.
-const marca = { deep: '#0B1F3A', cyan: '#18C7D8', orange: '#FF6A1F', white: '#FFFFFF', onDark: '#C5D0E4', blue: '#1650E0' };
+const marca = { deep: '#0B1F3A', cyan: '#18C7D8', orange: '#FF6A1F', acao: '#C94509', white: '#FFFFFF', onDark: '#C5D0E4', blue: '#1650E0' };
 const claro = {
   bg: '#F2F5FA', card: '#FFFFFF', tx: '#0B1F3A', graphite: '#1E2430', mut: '#4E5A70', line: '#CFD8E8', ctl: '#7B89A6', btn: '#1650E0', hero: '#0B1F3A', act: '#1650E0',
   ok: '#12A150', okText: '#0C7A3D', warn: '#F2B200', warnBg: '#FFF8E6', err: '#E5383B', errText: '#B3202A', track: '#DFE5F0', seg: '#E6ECF6', okBg: '#E3F5EA', errBg: '#FDEBEC', warnText: '#7A5800',

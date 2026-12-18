@@ -15,6 +15,8 @@ for (const [nome, v] of [['claro', claro], ['escuro', esc]]) for (const [a, b, m
   if (c < min) falhas.push(`${nome}: --${a} sobre --${b} = ${c.toFixed(2)} (mín. ${min})`);
 }
 assert.deepEqual(falhas, [], 'contraste insuficiente:\n' + falhas.join('\n'));
+// botão laranja de ação (Registrar, +): texto branco, contraste mínimo 4.5 nos dois temas
+for (const [nome, v] of [['claro', claro], ['escuro', esc]]) assert.ok(cr('#FFFFFF', v.acao) >= 4.5, `branco sobre --acao no tema ${nome}: ${cr('#FFFFFF', v.acao).toFixed(2)}`);
 // tema escuro mantém as cores de destaque (não pode virar tudo cinza/azul): verdes e âmbar continuam coloridos
 assert.notEqual(esc.dgt, esc.tx); assert.notEqual(esc.dat, esc.tx); assert.notEqual(esc.cat0, esc.act);
 console.log('contraste dos temas OK (' + PARES.length * 2 + ' pares)');

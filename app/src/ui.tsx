@@ -32,8 +32,8 @@ export const T = ({ children, v = 't', cor, style }: { children: React.ReactNode
   <Text style={[s[v], cor ? { color: cor } : null, style]}>{children}</Text>;
 
 export function Botao({ titulo, onPress, tipo = 'primario', off, style }: { titulo: string; onPress: () => unknown; tipo?: 'primario' | 'acao' | 'sec' | 'perigo'; off?: boolean; style?: StyleProp<ViewStyle> }) {
-  const bg = { primario: C.btn, acao: C.orange, sec: C.card, perigo: C.card }[tipo];
-  const fg = { primario: C.white, acao: C.deep, sec: C.tx, perigo: C.errText }[tipo];
+  const bg = { primario: C.btn, acao: C.acao, sec: C.card, perigo: C.card }[tipo];
+  const fg = { primario: C.white, acao: C.white, sec: C.tx, perigo: C.errText }[tipo];
   const ocupado = useRef(false);
   const tocar = () => {
     if (ocupado.current) return;
@@ -43,7 +43,7 @@ export function Botao({ titulo, onPress, tipo = 'primario', off, style }: { titu
   return (
     <Pressable accessibilityRole="button" disabled={off} onPress={tocar}
       style={({ pressed }) => [s.btn, { backgroundColor: bg, borderColor: tipo === 'sec' || tipo === 'perigo' ? C.ctl : bg, opacity: off ? 0.5 : pressed ? 0.8 : 1 }, style]}>
-      <Text maxFontSizeMultiplier={1.4} style={{ fontFamily: F.tb, fontSize: 15, color: fg, textAlign: 'center' }}>{titulo}</Text>
+      <Text maxFontSizeMultiplier={1.4} style={{ fontFamily: tipo === 'acao' ? F.h : F.tb, fontSize: 15, color: fg, textAlign: 'center' }}>{titulo}</Text>
     </Pressable>
   );
 }

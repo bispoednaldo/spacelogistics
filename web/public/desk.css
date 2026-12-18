@@ -131,7 +131,7 @@ html[data-layout=desk] #v-conta>button{grid-column:1/-1;justify-self:start}
 .fi2 .ph.sb2{margin-top:22px}
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
 .cw{font-size:12px;font-weight:600;color:var(--mut);padding:0 4px 4px}
-.cd{height:78px;border-radius:10px;padding:8px 10px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;text-align:left;font:inherit;color:var(--tx);border:1px solid transparent;min-width:0;width:100%}
+.cd{height:auto;aspect-ratio:1/1;border-radius:10px;padding:8px 10px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;text-align:left;font:inherit;color:var(--tx);border:1px solid transparent;min-width:0;width:100%}
 button.cd{cursor:pointer;margin:0}
 button.cd:hover{filter:brightness(.97)}
 .cd .cn{font-size:12px;font-weight:600;color:var(--mut)}
@@ -194,8 +194,7 @@ button.lnk{background:none;border:0;color:var(--act);font-weight:700;padding:0;w
 .wd .wb i{display:block;height:100%;background:var(--accent,#2f6f5e);border-radius:4px}
 .wd.best .wn,.wd.best .wv{font-weight:700}
 .wd .wv,.wd .wt,.wd .wc{text-align:right;white-space:nowrap}
-.cd.out{outline:2px dashed var(--bad);outline-offset:-3px}
-.cd.out .cn::after{content:"\00a0!"; font-weight:700}
+.cd.out{outline:2px solid var(--bad);outline-offset:-3px}
 
 /* respiro entre blocos: cada tela empilha os blocos com o mesmo vão, sem margens próprias */
 html[data-layout=desk] :is(#v-res,#v-mot,#v-emp,#dk-dias):not([hidden]){display:flex;flex-direction:column;gap:var(--gap)}

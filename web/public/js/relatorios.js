@@ -54,25 +54,32 @@ function pdfRel(R){
   const {jsPDF}=window.jspdf, doc=new jsPDF({unit:'mm',format:'a4'}), s=R.s;
   const AC=[22,80,224],DK=[11,31,58],GR=[86,98,122];
   // cabeçalho da marca: azul profundo, símbolo, assinatura e filete laranja
-  doc.setFillColor(...DK);doc.rect(0,0,210,22,'F');doc.setFillColor(255,106,31);doc.rect(0,22,210,1.2,'F');
-  doc.addImage(LOGO_PDF,'PNG',12,4,14,14);
+  doc.setFillColor(...DK);doc.rect(0,0,210,27,'F');
+  { const gs=new doc.GState({opacity:.16});doc.saveGraphicsState();doc.setGState(gs);doc.setDrawColor(24,199,216);doc.setLineWidth(.35);
+    doc.circle(176,2,30,'S');doc.circle(176,2,21,'S');doc.circle(176,2,12,'S');doc.restoreGraphicsState() }
+  // rota da marca: origem (quadrado), trajetória pontilhada ciano e destino laranja vazado
+  doc.setFillColor(24,199,216);doc.rect(12,23.3,2.2,2.2,'F');doc.setFillColor(24,199,216);for(let x=17;x<193;x+=3)doc.circle(x,24.4,.28,'F');
+  doc.setFillColor(255,106,31);doc.circle(197,24.4,1.7,'F');doc.setFillColor(...DK);doc.circle(197,24.4,.7,'F');
+  doc.addImage(LOGO_PDF,'PNG',12,4.5,14,14);
   doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(12);doc.text('SPACE',29,10.5,{charSpace:1.1});
   doc.setFontSize(7.5);doc.text('LOGISTICS',29,15.5,{charSpace:.75});
-  doc.setFontSize(12);doc.text(R.titulo,198,9,{align:'right'});
+  doc.setFontSize(13);doc.text(R.titulo,198,10,{align:'right'});
   doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(197,208,228);
-  doc.text('Período: '+R.periodo+'  |  Gerado em '+new Date().toLocaleDateString('pt-BR'),198,14,{align:'right'});
+  doc.text('Período: '+R.periodo+'  |  Gerado em '+new Date().toLocaleDateString('pt-BR'),198,15,{align:'right'});
   const extra=[R.sub?R.subL+': '+R.sub:'',R.comp?compTxt(R.comp,true):''].filter(Boolean).join('  |  ');
-  if(extra)doc.text(nb(extra).slice(0,110),198,18.8,{align:'right'});
+  if(extra)doc.text(nb(extra).slice(0,110),198,19.4,{align:'right'});
   const w=(186-12)/5;
-  kp(R).forEach(([l,v],i)=>{const x=12+(i%5)*(w+3),y=27+Math.floor(i/5)*15.5;
+  kp(R).forEach(([l,v],i)=>{const x=12+(i%5)*(w+3),y=32+Math.floor(i/5)*15.5;
     if(i===0)doc.setFillColor(232,238,252);else doc.setFillColor(242,245,250);
     doc.roundedRect(x,y,w,13,1.5,1.5,'F');
-    doc.setTextColor(...GR);doc.setFontSize(6.5);doc.setFont('helvetica','normal');doc.text(l,x+2.5,y+4.5);
-    doc.setTextColor(...(i===0?AC:DK));doc.setFontSize(10.5);doc.setFont('helvetica','bold');doc.text(v,x+2.5,y+10.5);});
+    doc.setFillColor(...(i===0?AC:[24,199,216]));doc.roundedRect(x,y+2,1,9,.5,.5,'F');
+    doc.setTextColor(...GR);doc.setFontSize(6.5);doc.setFont('helvetica','normal');doc.text(l,x+3.5,y+4.5);
+    doc.setTextColor(...(i===0?AC:DK));doc.setFontSize(10.5);doc.setFont('helvetica','bold');doc.text(v,x+3.5,y+10.5);});
   let cols=[['Data',16,'l'],['Horário',20,'l'],['Horas',16,'r'],['Rotas',9,'r'],['Entr.',13,'r'],['Insuc.',12,'r'],['Taxa',13,'r'],['Paradas',12,'r'],['Bruto',20,'r'],['Bônus',18,'r'],['Despesas',18,'r'],['Líquido',22,'r']];
   if(R.bruto)cols=cols.slice(0,10);
   { const f=186/cols.reduce((a,c)=>a+c[1],0);cols=cols.map(c=>[c[0],c[1]*f,c[2]]) }  // a soma das colunas é sempre 186 mm (margem a margem)
-  let y=78;doc.setTextColor(...DK);doc.setFont('helvetica','bold');doc.setFontSize(9);doc.text('Detalhamento diário',12,y);y+=2.5;
+  let y=83;const secT=(txt,yy)=>{doc.setFillColor(24,199,216);doc.rect(12,yy-2.6,1.8,2.6,'F');doc.setTextColor(...DK);doc.setFont('helvetica','bold');doc.setFontSize(9);doc.text(txt,16,yy)};
+  secT('Detalhamento diário',y);y+=2.5;
   const n=R.dias.length, catRes=(R.empShow?(16+R.emps.length*5):0)+(R.motShow?(16+R.mots.length*5):0);
   const rowH=Math.min(6.2,(284-catRes-(y+6))/(n+1)), fs=rowH>=5.5?8:7;
   const cell=(vals,yy)=>{let x=12;cols.forEach(([,cw,al],i)=>{doc.text(String(vals[i]),al==='r'?x+cw-1.5:x+1.5,yy,{align:al==='r'?'right':'left'});x+=cw})};
@@ -90,7 +97,7 @@ function pdfRel(R){
   cell(['Total',plu(s.dias,'dia','dias'),s.hr?fmtH(s.hr):'-',s.rotas,num(s.ent,0),num(s.fal,0),nb(pct(s.suc)),num(s.par,0),nb(brl(s.ger)),nb(brl(s.bonus)),nb(brl(s.dep)),nb(brl(s.liq))],y+rowH*0.7);
   y+=rowH+6;
   if(R.empShow){
-    doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(...DK);doc.text('Por empresa',12,y);y+=2.5;
+    secT('Por empresa',y);y+=2.5;
     // a meta de ganhos só é visível ao gestor: sem meta, as colunas "Meta mensal" e "% meta" não aparecem
     const temMeta=isG()&&R.emps.some(o=>+o.metaGanho>0);
     const ec=temMeta?[['Empresa',54,'l'],['Rotas',14,'r'],['Entregues',20,'r'],['Taxa',18,'r'],['Ganho total',28,'r'],['Meta mensal',28,'r'],['% meta',24,'r']]:[['Empresa',66,'l'],['Rotas',24,'r'],['Entregues',32,'r'],['Taxa',28,'r'],['Ganho total',36,'r']];
@@ -106,7 +113,7 @@ function pdfRel(R){
     y+=6;
   }
   if(R.motShow){
-    doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(...DK);doc.text('Por motorista',12,y);y+=2.5;
+    secT('Por motorista',y);y+=2.5;
     const mc=R.semDesp?[['Motorista',78,'l'],['Rotas',22,'r'],['Entregues',30,'r'],['Taxa',26,'r'],['Ganho bruto',30,'r']]:[['Motorista',54,'l'],['Rotas',14,'r'],['Entregues',20,'r'],['Taxa',18,'r'],['Bruto',28,'r'],['Despesas',28,'r'],['Líquido',24,'r']];
     const mrow=(vals,yy)=>{let x=12;mc.forEach(([,cw,al],i)=>{doc.text(String(vals[i]),al==='r'?x+cw-1.5:x+1.5,yy,{align:al==='r'?'right':'left'});x+=cw})};
     doc.setFillColor(...DK);doc.rect(12,y,186,5.5,'F');doc.setTextColor(255,255,255);doc.setFontSize(7.5);mrow(mc.map(c=>c[0]),y+3.9);y+=5.5;
@@ -120,7 +127,7 @@ function pdfRel(R){
     // tabela Data | Tipo | Valor | %, ordenada por data; quebra de página com cabeçalho repetido
     const dc=[['Data',34,'l'],['Tipo',92,'l'],['Valor',34,'r'],['%',26,'r']];
     const drow=(vals,yy)=>{let x=12;dc.forEach(([,cw,al],i)=>{doc.text(String(vals[i]),al==='r'?x+cw-1.5:x+1.5,yy,{align:al==='r'?'right':'left'});x+=cw})};
-    const cab=()=>{doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(...DK);doc.text('Despesas por categorias',12,y);y+=2.5;
+    const cab=()=>{secT('Despesas',y);y+=2.5;
       doc.setFillColor(...DK);doc.rect(12,y,186,5.5,'F');doc.setTextColor(255,255,255);doc.setFontSize(7.5);drow(dc.map(c=>c[0]),y+3.9);y+=5.5;doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...DK)};
     if(y+8+5.5*3>284){doc.addPage();y=14}
     cab();
@@ -133,7 +140,11 @@ function pdfRel(R){
     doc.setDrawColor(...DK);doc.setLineWidth(.3);doc.line(12,y,198,y);doc.setFont('helvetica','bold');drow(['Total','',nb(brl(tot===1&&!R.itens.length?0:R.itens.reduce((t,d)=>t+d.val,0))),'100,00%'],y+3.9);y+=6;
   }
   const rod=R.semDesp?'Space Logistics  |  valores em reais (R$)  |  ganho bruto = pacotes x valor + valor fixo + bônus':R.bruto?'Space Logistics  |  valores em reais (R$)  |  relatório por empresa: as despesas são lançadas por dia e não são atribuídas a empresas (líquido = bruto)':'Space Logistics  |  valores em reais (R$)  |  líquido = ganho bruto - despesas; bruto = pacotes x valor + bônus';
-  const np=doc.getNumberOfPages();for(let p=1;p<=np;p++){doc.setPage(p);doc.setFontSize(7);doc.setTextColor(...GR);doc.setFont('helvetica','normal');doc.text(rod,12,291);if(np>1)doc.text(p+'/'+np,198,291,{align:'right'})}
+  const np=doc.getNumberOfPages();for(let p=1;p<=np;p++){doc.setPage(p);
+    doc.setFillColor(...DK);doc.rect(0,286.5,210,10.5,'F');doc.setFillColor(255,106,31);doc.circle(12.8,291.8,1.2,'F');doc.setFillColor(...DK);doc.circle(12.8,291.8,.45,'F');
+    doc.setFontSize(7);doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.text('Cada entrega, uma missão cumprida.',16.5,290.6);
+    doc.setFont('helvetica','normal');doc.setFontSize(6.2);doc.setTextColor(197,208,228);doc.text(nb(rod.replace(/^Space Logistics {2}\| /,'')).slice(0,150),16.5,294.2);
+    if(np>1){doc.setFontSize(7);doc.setTextColor(255,255,255);doc.text(p+'/'+np,198,291.8,{align:'right'})}}
   return doc.output('arraybuffer');
 }
 function xlsRel(R){
