@@ -86,8 +86,8 @@ function pdfRel(R){
     doc.setTextColor(...GR);doc.setFontSize(6.5);doc.setFont('helvetica','normal');doc.text(l,x+3.5,y+4.5);
     doc.setTextColor(...(i===0?AC:DK));doc.setFontSize(10.5);doc.setFont('helvetica','bold');doc.text(v,x+3.5,y+10.5);
     if(i===0){ // comparativo com o período anterior, no próprio bloco de ganho
-      const ok=R.comp&&!isNaN(R.comp.dG);doc.setFontSize(6.3);doc.setFont('helvetica','bold');
-      doc.setTextColor(...(!ok?GR:R.comp.dG>=0?[18,128,60]:[200,50,40]));
+      const ok=R.comp&&!isNaN(R.comp.dG);doc.setFontSize(6.8);doc.setFont('helvetica','bold');
+      doc.setTextColor(...(!ok?GR:R.comp.dG>=0?[8,96,42]:[168,28,20]));
       doc.text(ok?(R.comp.dG>=0?'+':'-')+pf(Math.abs(R.comp.dG))+'% vs '+R.comp.rotulo.replace(/^2ª quinzena de .*/,'quinzena ant.'):'sem período anterior',x+3.5,y+13.2)}
   });
   let cols=[['Data',16,'l'],['Horário',20,'l'],['Horas',16,'r'],['Rotas',9,'r'],['Entr.',13,'r'],['Insuc.',12,'r'],['Taxa',13,'r'],['Paradas',12,'r'],['Bruto',20,'r'],['Bônus',18,'r'],['Despesas',18,'r'],['Líquido',22,'r']];
