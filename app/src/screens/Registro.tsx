@@ -93,7 +93,7 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
         setQuem(v);
         setRotas((L) => L.map((r) => ok.some((e) => e.id === r.emp) ? r : { ...r, emp: ok[0]?.id || '', un: txt(ok[0]?.un), fx: txt(ok[0]?.fx) }));
       }} /> : null}
-      {G ? (
+      {true ? (
         <Par>
           <Campo rotulo="Data" value={quando} onChangeText={(t) => setQuando(mascaraData(t))} keyboardType="number-pad" erro={marcar && !k} />
           <Seletor rotulo="Empresa" opcoes={emps.map((e) => [e.id, e.nome] as [string, string])} valor={rotas[0].emp} onChange={(v) => { const e = emps.find((x) => x.id === v)!; muda(0, { emp: v, un: txt(e.un), fx: txt(e.fx) }); }} />
@@ -116,7 +116,7 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
       {rotas.map((r, i) => (
         <Caixa key={i} unica={rotas.length === 1}>
           {rotas.length > 1 ? <T v="h2">Rota {i + 1}</T> : null}
-          {G && i === 0 ? null : <Chips opcoes={emps.map((e) => [e.id, e.nome] as [string, string])} valor={r.emp} onChange={(v) => { const e = emps.find((x) => x.id === v)!; muda(i, { emp: v, un: txt(e.un), fx: txt(e.fx) }); }} />}
+          {i === 0 ? null : <Chips opcoes={emps.map((e) => [e.id, e.nome] as [string, string])} valor={r.emp} onChange={(v) => { const e = emps.find((x) => x.id === v)!; muda(i, { emp: v, un: txt(e.un), fx: txt(e.fx) }); }} />}
           <Par>
             <Campo rotulo="Entregues *" value={r.ent} onChangeText={(t) => muda(i, { ent: t.replace(/\D/g, '') })} keyboardType="number-pad" erro={marcar && r.ent === ''} />
             <Campo rotulo="Insucessos *" value={r.fal} onChangeText={(t) => muda(i, { fal: t.replace(/\D/g, '') })} keyboardType="number-pad" erro={marcar && r.fal === ''} />
@@ -127,11 +127,11 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
             <Campo rotulo="Paradas" value={r.par} onChangeText={(t) => muda(i, { par: t.replace(/\D/g, '') })} keyboardType="number-pad" />
           </Par>
           <Pressable accessibilityRole="button" accessibilityState={{ expanded: aberta === i }} onPress={() => setAberta(aberta === i ? null : i)} style={{ minHeight: 44, justifyContent: 'center' }}>
-            <T v="b" cor={C.act}>{aberta === i ? '▾' : '▸'} {G ? 'Valor por pacote e detalhes da rota' : 'Detalhes da rota'}</T>
+            <T v="b" cor={C.act}>{aberta === i ? '▾' : '▸'} Valor por pacote e detalhes da rota</T>
           </Pressable>
           {aberta === i ? <>
             <Campo rotulo="Nome da rota" value={r.nome} onChangeText={(t) => muda(i, { nome: t })} maxLength={40} />
-            {G ? <>
+            {true ? <>
               <Par>
                 <Campo rotulo="R$ por pacote" value={r.un} onChangeText={(t) => muda(i, { un: t })} keyboardType="decimal-pad" />
                 <Campo rotulo="Fixo (R$)" value={r.fx} onChangeText={(t) => muda(i, { fx: t })} keyboardType="decimal-pad" />
@@ -176,14 +176,14 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
             <Text style={{ fontFamily: F.t, fontSize: 14, color: C.okText }}>{G ? 'Ganho do dia' : 'Ganho estimado'}</Text>
             <Text style={{ fontFamily: F.h, fontSize: previa.gan >= 10000 ? 24 : 28, color: C.okText }}>{brl(previa.gan)}</Text>
           </View>
-          {!G && previa.dep ? (
+          {!G ? (
             <View style={{ alignItems: 'flex-end' }}>
               <Text style={{ fontFamily: F.t, fontSize: 14, color: C.okText }}>Líquido para você</Text>
               <Text style={{ fontFamily: F.h, fontSize: 18, color: C.okText }}>{brl(previa.gan - previa.dep)}</Text>
             </View>
           ) : null}
         </View>
-        {G ? (
+        {true ? (
           <>
             <Pressable accessibilityRole="button" accessibilityState={{ expanded: calc }} onPress={() => setCalc(!calc)} style={{ minHeight: 44, justifyContent: 'center' }}>
               <Text style={{ fontFamily: F.tb, fontSize: 14, color: C.okText }}>{calc ? '▾' : '▸'} Ver cálculo</Text>
@@ -192,6 +192,7 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
               <View style={{ gap: 2 }}>
                 {rotas.map((r, i) => (+r.ent ? <Lc key={'p' + i} a={`${r.nome || `Rota ${i + 1}`}: ${+r.ent} × ${brl(parseBR(r.un) || 0)}`} b={brl((+r.ent || 0) * (parseBR(r.un) || 0))} /> : null))}
                 {rotas.map((r, i) => (parseBR(r.fx) ? <Lc key={'f' + i} a={`${r.nome || `Rota ${i + 1}`}: valor fixo`} b={brl(parseBR(r.fx))} /> : null))}
+                {previa.dep ? <Lc a="Despesas" b={'− ' + brl(previa.dep)} /> : null}
                 {previa.bon ? <Lc a="Bônus" b={brl(previa.bon)} /> : null}
                 <Lc a="Horas trabalhadas" b={previa.hr ? `${num(previa.hr, 2)} h` : '— informe início e término'} />
                 {previa.hr ? <Lc a="Ganho por hora (bruto)" b={brl(previa.gan / previa.hr)} /> : null}
