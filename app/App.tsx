@@ -162,7 +162,7 @@ function Raiz() {
                 <Text style={{ fontFamily: F.tb, fontSize: 13, color: C.white }}>{rotuloMes}</Text><Icone n="chevron_b" size={13} cor={C.white} />
               </Pressable>
             ) : null}
-            {!app.gestor ? <Pressable accessibilityRole="button" accessibilityLabel="Conta" onPress={() => nav.ir({ tela: 'conta' })} style={redondo}><Icone n="usuario" cor={C.white} /></Pressable> : null}
+            <Pressable accessibilityRole="button" accessibilityLabel="Conta" onPress={() => nav.ir({ tela: 'conta' })} style={redondo}><Icone n="usuario" cor={C.white} /></Pressable>
           </View>
         </SafeAreaView>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">

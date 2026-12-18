@@ -228,9 +228,9 @@ function rasGrava(){
 }
 let formVer=null;
 function openForm(k,mot){
-  if(!(meta.empresas||[]).length){aviso(isG()?'Cadastre uma empresa em Configurações › Empresas.':'Nenhuma empresa liberada para você. Fale com o gestor.');return}
+  if(!(meta.empresas||[]).length){aviso(isG()?'Cadastre uma empresa em Configurações › Cadastro de empresas.':'Nenhuma empresa liberada para você. Fale com o gestor.');return}
   const M=meta.motoristas||[];
-  if(!M.length){aviso('Cadastre um motorista em Configurações › Usuários para lançar rotas.');return}
+  if(!M.length){aviso('Cadastre um motorista em Configurações › Cadastro de usuários para lançar rotas.');return}
   formMot=mot||(eu.motorista&&M.some(x=>x.id===eu.id)?eu.id:(lastMot&&M.some(x=>x.id===lastMot)?lastMot:M[0].id));
   const e=k?(docs[k]&&docs[k][formMot]):null, E=empresas();
   $('#dt').textContent=k?'Editar dia':'Registrar dia';

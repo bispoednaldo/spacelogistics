@@ -61,8 +61,8 @@ export function Chips<V extends string>({ opcoes, valor, onChange }: { opcoes: [
     <View style={s.row}>
       {opcoes.map(([v, l]) => (
         <Pressable key={v} accessibilityRole="button" accessibilityState={{ selected: v === valor }} onPress={() => onChange(v)}
-          style={[s.chip, v === valor && { backgroundColor: C.btn, borderColor: C.btn }]}>
-          <Text style={{ fontFamily: F.tm, fontSize: 14, color: v === valor ? C.white : C.tx }}>{l}</Text>
+          style={[s.chip, { maxWidth: '100%', paddingVertical: 8 }, v === valor && { backgroundColor: C.btn, borderColor: C.btn }]}>
+          <Text style={{ flexShrink: 1, fontFamily: F.tm, fontSize: 14, color: v === valor ? C.white : C.tx }}>{l}</Text>
         </Pressable>
       ))}
     </View>

@@ -8,7 +8,8 @@ import { Barra, Card, Icone, Seletor, SeletorMes, T } from '../ui';
 import { brl, nomeMes, num, pct, somaMes, ultimoDia } from '../format';
 import { C } from '../theme';
 import { fmtH, metaSucesso, plural, porMotorista, recorte, somar } from '../stats';
-import { Calendario, ComparacaoEquipe, ContribuicaoEmpresas, Destaque, DestaquesMes, Indicadores, Ranking, corSucesso, porParada, projecao, type Item } from '../secoes';
+import { ComparacaoEmpresas, ComparacaoEquipe, GanhoTaxa, PorDiaSemana, PorMotorista, Quinzenas, RegistrosMes, Tendencia } from '../analises';
+import { Calendario, ContribuicaoEmpresas, Destaque, DestaquesMes, Evolucao, Indicadores, Insucessos, Ranking, corSucesso, porParada, projecao, type Item } from '../secoes';
 
 // dias do mês sem registro: no mês corrente contam só os dias já passados
 function diasParados(datas: string[], mes: string, hoje: string) {
@@ -29,7 +30,7 @@ function Desempenho({ tipo, mot, data }: { tipo: 'mot' | 'emp'; mot?: string; da
   useEffect(() => { if (mot) setId(mot); if (data) setMes(data); }, [mot, data]);
   useEffect(() => { app.garantirMes(mes); app.garantirMes(somaMes(mes, -1)); setDm(''); }, [mes, app.boot, id]);
   const titulo = <T v="h1">{M ? 'Motorista' : 'Empresas'}</T>;
-  if (!opcoes.length) return <>{titulo}<Card><T v="mut">{M ? 'Nenhum motorista cadastrado. Cadastre em Mais › Configurações › Usuários.' : 'Nenhuma empresa cadastrada. Cadastre em Mais › Configurações › Empresas.'}</T></Card></>;
+  if (!opcoes.length) return <>{titulo}<Card><T v="mut">{M ? 'Nenhum motorista cadastrado. Cadastre em Mais › Configurações › Cadastro de usuários.' : 'Nenhuma empresa cadastrada. Cadastre em Mais › Configurações › Cadastro de empresas.'}</T></Card></>;
   const atual = opcoes.some(([v]) => v === id) ? id : opcoes[0][0];
   const nome = opcoes.find(([v]) => v === atual)![1];
   const em = M ? undefined : app.empresas.find((e) => e.id === atual);
@@ -65,9 +66,18 @@ function Desempenho({ tipo, mot, data }: { tipo: 'mot' | 'emp'; mot?: string; da
           <T v="mut">{brl(x.ger)} de {brl(em.metaGanho)} · faltam {brl(Math.max(0, em.metaGanho - x.ger))}</T>
         </Card>
       ) : null}
-      {M ? <ComparacaoEquipe L={app.registros.filter((r) => r.data.startsWith(mes))} id={atual} /> : null}
+      {L.length ? <>
+        <GanhoTaxa L={L} mes={mes} meta={meta} />
+        <PorDiaSemana L={L} meta={meta} />
+        <Quinzenas L={L} />
+        <Insucessos L={L} meta={meta} />
+        <Evolucao L={L} mes={mes} />
+        <Tendencia mes={mes} {...(M ? { mot: atual } : { emp: atual })} />
+      </> : null}
       <Calendario L={L} mes={mes} meta={meta} />
-      {M ? <ContribuicaoEmpresas L={L} texto="do ganho bruto" /> : <Ranking L={L} onNome={(i) => setDm(dm === i ? '' : i)} />}
+      {M ? <ComparacaoEquipe L={app.registros.filter((r) => r.data.startsWith(mes))} id={atual} /> : <ComparacaoEmpresas L={app.registros.filter((r) => r.data.startsWith(mes))} id={atual} />}
+      {M ? <ContribuicaoEmpresas L={L} texto="do ganho bruto" /> : <PorMotorista L={L} />}
+      {M ? null : <Ranking L={L} onNome={(i) => setDm(dm === i ? '' : i)} />}
       {sel ? (
         <Card>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -81,6 +91,7 @@ function Desempenho({ tipo, mot, data }: { tipo: 'mot' | 'emp'; mot?: string; da
         </Card>
       ) : null}
       {L.length ? <DestaquesMes L={L} /> : <Card><T v="mut">Sem registros de {nome} em {nomeMes(mes)}.</T></Card>}
+      <RegistrosMes L={L} mostrarMot={!M} onAbrir={(r) => nav.ir({ tela: 'registro', data: r.data, mot: r.mot })} />
     </>
   );
 }

@@ -64,11 +64,12 @@ function dkPills(comp){
 function dkAvisos(list){
   const L=avisosItens(list),N=4;
   const row=(x,i)=>`<div class="al"${i>=N?' data-dx-x hidden':''}><i class="dot ${x.tone==='warn'?'amb':x.tone}" aria-hidden="true"></i><div class="alt"><div class="a1">${x.t}</div><div class="a2">${x.d||''}</div></div>${x.a?`<button type="button" class="alk" ${x.ak||''}>${x.a}</button>`:''}</div>`;
-  if(!L.length)return `<section class="pn dka"><header class="ph"><h3>Precisa de atenção</h3><span class="bdg ok">0</span></header><div class="al"><i class="dot ok" aria-hidden="true"></i><div class="alt"><div class="a1">Tudo em dia</div><div class="a2">Nenhum aviso no momento.</div></div></div></section>`;
+  if(!L.length)return ''; // sem avisos o bloco não aparece (igual ao celular)
   return `<section class="pn dka" role="status"><header class="ph"><h3>Precisa de atenção</h3><span class="bdg">${L.length}</span></header>${L.map(row).join('')}${L.length>N?`<button type="button" class="alk all" data-dx-all aria-expanded="false">Ver todos (${L.length})</button>`:''}</section>`;
 }
 // ganho por dia/semana em barras + taxa de sucesso em linha (eixo à direita) + meta tracejada
 function dkEvo(rows,cur,metaSuc,W=680,H=330){
+  const cp=W<500,fs=cp?10.5:12; // compacto (celular): margens e letras menores para caber em 320 px sem rolagem
   const ult=new Date(+cur.slice(0,4),+cur.slice(5),0).getDate(),pd=n=>cur+'-'+String(n).padStart(2,'0'),hojeK=hoje(),curMes=cur===hojeK.slice(0,7),dia=evoV==='dia';
   const bk=(a,b)=>calc(rows.filter(([k])=>k>=pd(a)&&k<=pd(b)).map(r=>r[1]));
   const V=[],add=(a,b,t)=>{const c=bk(a,b),n=c.ent+c.fal;V.push({a,b,t,v:c.ger,ent:c.ent,tx:n?c.ent/n:NaN})};
@@ -78,22 +79,22 @@ function dkEvo(rows,cur,metaSuc,W=680,H=330){
   const mx0=Math.max(1,...V.map(x=>x.v)),pas=[50,100,200,250,500,1000,2000,2500,5000,10000,20000].find(p=>mx0/p<=4)||50000,mx=Math.ceil(mx0/pas)*pas;
   const tv=V.map(x=>x.tx*100).filter(x=>!isNaN(x));if(metaSuc>0)tv.push(metaSuc);
   const need=100-(tv.length?Math.min(...tv):80),R0=[20,40,60,80,100].find(r=>r>=need+2)||100,lo=100-R0;
-  const L=54,Rr=50,T=16,B=30,ph=H-T-B,pw=W-L-Rr,st=pw/V.length,ym=t=>T+ph-(t-lo)/R0*ph;
+  const L=cp?44:54,Rr=cp?40:50,T=16,B=cp?26:30,ph=H-T-B,pw=W-L-Rr,st=pw/V.length,ym=t=>T+ph-(t-lo)/R0*ph;
   const k=n=>n>=1000?num(n/1000,1)+' mil':num(n,0);
-  let g='';for(let i=0;i<=4;i++){const y=T+ph-ph*i/4;g+=`<line x1="${L}" x2="${W-Rr}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--bd)"/><text x="${L-10}" y="${(y+4).toFixed(1)}" text-anchor="end" font-size="12" fill="var(--mut)">${k(mx*i/4)}</text><text x="${W-Rr+10}" y="${(y+4).toFixed(1)}" font-size="12" fill="var(--mut)">${num(lo+R0*i/4,0)}%</text>`}
+  let g='';for(let i=0;i<=4;i++){const y=T+ph-ph*i/4;g+=`<line x1="${L}" x2="${W-Rr}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--bd)"/><text x="${L-10}" y="${(y+4).toFixed(1)}" text-anchor="end" font-size="${fs}" fill="var(--mut)">${k(mx*i/4)}</text><text x="${W-Rr+(cp?6:10)}" y="${(y+4).toFixed(1)}" font-size="${fs}" fill="var(--mut)">${num(lo+R0*i/4,0)}%</text>`}
   const fut=x=>curMes&&pd(x.a)>hojeK,pts=[];
   const bars=V.map((x,i)=>{
-    const h=x.v/mx*ph,cx=L+st*i+st/2,y=T+ph-h,on=hojeK>=pd(x.a)&&hojeK<=pd(x.b),bw=dia?Math.max(5,st-8):Math.min(54,st-24),f=fut(x),has=!f&&(x.v>0||!isNaN(x.tx));
+    const h=x.v/mx*ph,cx=L+st*i+st/2,y=T+ph-h,on=hojeK>=pd(x.a)&&hojeK<=pd(x.b),bw=dia?Math.max(cp?3:5,st-(cp?3:8)):Math.min(54,st-(cp?14:24)),f=fut(x),has=!f&&(x.v>0||!isNaN(x.tx));
     if(!f&&!isNaN(x.tx))pts.push({x:cx,y:ym(x.tx*100),tx:x.tx});
-    const tl=dia?(zoom||x.a===1||x.a%2===1||x.a===ult):true;
+    const tl=dia?(cp?(x.a===1||(zoom?(x.a%2===1):(x.a%5===0&&ult-x.a>=3))||x.a===ult):(zoom||x.a===1||x.a%2===1||x.a===ult)):true;
     return(!f&&x.v>0?`<rect x="${(cx-bw/2).toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(2,h).toFixed(1)}" rx="${dia?3:6}" fill="${on?'var(--acb)':'var(--acl)'}"/>`:'')
-      +(tl?`<text x="${cx.toFixed(1)}" y="${H-9}" text-anchor="middle" font-size="12" fill="${on?'var(--tx)':'var(--mut)'}" font-weight="${on?700:500}">${x.t}</text>`:'')
+      +(tl?`<text x="${cx.toFixed(1)}" y="${H-(cp?8:9)}" text-anchor="middle" font-size="${fs}" fill="${on?'var(--tx)':'var(--mut)'}" font-weight="${on?700:500}">${x.t}</text>`:'')
       +(has?`<rect class="evh" data-evb="${i}" data-evt="${esc(dia?dbr(pd(x.a)):(x.a===x.b?dbr(pd(x.a)):dbr(pd(x.a))+' a '+dbr(pd(x.b))))}" data-evv="${esc(brl(x.v)+(isNaN(x.tx)?'':' · taxa '+pct(x.tx)))}" x="${(L+st*i).toFixed(1)}" y="${T}" width="${st.toFixed(1)}" height="${ph}" fill="transparent" tabindex="0" role="button" aria-label="${esc((dia?dbr(pd(x.a)):x.t)+': '+brl(x.v)+(isNaN(x.tx)?'':', taxa '+pct(x.tx)))}"/>`:'');
   }).join('');
   const ok=t=>metaSuc>0?(t*100>=metaSuc?'var(--ok)':'var(--bad)'):'var(--tx)';
-  const mt=metaSuc>0&&metaSuc>=lo?`<line x1="${L}" x2="${W-Rr}" y1="${ym(metaSuc).toFixed(1)}" y2="${ym(metaSuc).toFixed(1)}" stroke="var(--tx)" stroke-dasharray="5 5" stroke-width="1.4"/><text x="${W-Rr-4}" y="${(ym(metaSuc)-6).toFixed(1)}" text-anchor="end" font-size="12" font-weight="600" fill="var(--tx)">meta ${pf(metaSuc)}%</text>`:'';
+  const mt=metaSuc>0&&metaSuc>=lo?`<line x1="${L}" x2="${W-Rr}" y1="${ym(metaSuc).toFixed(1)}" y2="${ym(metaSuc).toFixed(1)}" stroke="var(--tx)" stroke-dasharray="5 5" stroke-width="1.4"/><text x="${W-Rr-4}" y="${(ym(metaSuc)-6).toFixed(1)}" text-anchor="end" font-size="${fs}" font-weight="600" fill="var(--tx)">meta ${pf(metaSuc)}%</text>`:'';
   const ln=pts.length>1?`<polyline points="${pts.map(q=>q.x.toFixed(1)+','+q.y.toFixed(1)).join(' ')}" fill="none" stroke="var(--tx)" stroke-width="2.2" stroke-linejoin="round"/>`:'';
-  const dots=pts.map(q=>`<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="${dia?4:5}" fill="var(--card)" stroke="${ok(q.tx)}" stroke-width="2.4" pointer-events="none"/>`).join('');
+  const dots=pts.map(q=>`<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="${dia?(cp?3:4):(cp?4:5)}" fill="var(--card)" stroke="${ok(q.tx)}" stroke-width="2.4" pointer-events="none"/>`).join('');
   const bt=[['dia','Diário'],['sem','Semanal']].map(([v,t])=>`<button type="button" data-dx-ev="${v}" class="${v===evoV?'on':''}" aria-pressed="${v===evoV}">${t}</button>`).join('');
   const tit='Ganho por dia e taxa de sucesso';
   return `<section class="pn evo"><header class="ph"><h3>${tit}</h3><div class="evc"><div class="lgd"><span><i class="sw b"></i>Ganho (R$)</span><span><i class="sw l"></i>Taxa (%)</span></div>${dia&&curMes?`<div class="seg" role="group" aria-label="Período do gráfico">${[['m','Mês'],['14','14 dias'],['7','7 dias']].map(([v,t])=>`<button type="button" data-dx-z="${v}" class="${v===evoZ?'on':''}" aria-pressed="${v===evoZ}">${t}</button>`).join('')}</div>`:''}<div class="seg" role="group" aria-label="Agrupamento do gráfico">${bt}</div></div></header>
@@ -121,23 +122,34 @@ function dkFitEvo(box,mk,H0=330){
   const H=Math.min(560,Math.round(H0+free*(680/w.clientWidth)));c.outerHTML=mk(H);
 }
 function dkKb(cls,l,v,s){return `<div class="kb ${cls||''}"><div class="kt">${l}</div><div class="kn">${v}</div><div class="kq">${s||''}</div></div>`}
-function dkRes(box,m,comp){
-  const E=empresas(),em=comp?E.find(x=>x.id===comp):null;
+// KPIs: faixa (desktop) ou grade de cartões (celular); K = [[classe, rótulo, valor, subtítulo]]
+function gsKpis(K,n){
+  if(isDesk())return `<section class="kbar" style="--n:${n||4}" aria-label="Indicadores do mês">${K.map(k=>dkKb(k[0],k[1],k[2],k[3])).join('')}</section>`;
+  return `<div class="card kg">${K.map(k=>kc(k[1],k[2],k[3],k[0])).join('')}</div>`;
+}
+// Início do gestor (celular e desktop): mesmos blocos, na mesma ordem
+function dkResHtml(m,comp){
+  const mob=!isDesk(),E=empresas(),em=comp?E.find(x=>x.id===comp):null;
   let rows=inMonth(m);if(comp)rows=rows.map(([k,e])=>[k,visao(e,{emp:comp})]).filter(r=>r[1]);
   const list=rows.map(r=>r[1]),s=calc(list),pe=porEmpresa(list,true);
   const metaSuc=comp?(+em.metaSuc||0):metaSucPond(pe.map(o=>({m:+o.metaSuc||0,w:o.ent+o.fal})));
   const sucCls=isNaN(s.suc)||!(metaSuc>0)?'':(s.suc*100>=metaSuc?'pos':'neg'),bon=list.reduce((t,e)=>t+(+e.bon||0)+(+e.bex||0),0);
   const kSuc=(metaSuc>0?'':'meta não definida'),vl=x=>isNaN(x)?'—':brl(x);
-  const hero=`<div class="hero dkh"><div class="hl2">${comp?'Ganho bruto · '+esc(em.nome):'Ganho no mês'}</div><div class="hv">${brl(s.ger)}</div>${compHero(m,s,comp)}${projHtml(s.ger,m,comp?(+em.metaGanho||0):0)}${comp&&bon?`<div class="hl2">bônus ${brl(bon)}</div>`:''}</div>`;
-  const K=[dkKb('','Pacotes entregues',num(s.ent,0),`${plu(s.fal,'insucesso','insucessos')}`),dkKb(sucCls,'Taxa de sucesso',pct(s.suc),kSuc)];
-  if(comp)K.push(dkKb('','Ganho por pacote',vl(s.ppp),'bruto'),dkKb('','Pacotes por hora',isNaN(s.pph)?'—':num(s.pph,0),`${fmtH(s.hr)} trabalhadas`),dkKb('','Paradas',num(s.par,0),s.par?`${brl(s.gerPar/s.par)} brutos por parada${minParada(s)}`:''));
-  else K.push(dkKb('','Ganho por hora',vl(s.rh),`${isNaN(s.pph)?'—':num(s.pph,0)} pacotes/h`),dkKb('','Ganho por parada',vl(s.rpar),porParada(s)));
-  box.innerHTML=`<div class="hy1">${hero}<section class="kbar" style="--n:${K.length===5?5:K.length>4?3:4}" aria-label="Indicadores do mês">${K.join('')}</section></div>
-    <div class="hy2"><div class="col">${comp?'':dkAvisos(list)}${dkDestaques(rows)}</div>${dkEvo(rows,m,metaSuc)}</div>
-    <div class="hy3 dkrk${comp||porEmpresa(list,true).filter(o=>o.rotas>0).length<2?' one':''}">${rankingHtml(list,comp)}${comp||porEmpresa(list,true).filter(o=>o.rotas>0).length<2?'':rankingHtml(list,comp,'emp')}</div>`;
-  box.insertAdjacentHTML('beforeend',`<div class="an2">${dkSemDiaHtml(rows,metaSuc)}${dkQuinzHtml(rows,m)}</div>${comp?'':dkRentabHtml(rows)+dkTendHtml({},null)}`);
-  dkFitEvo(box,H=>dkEvo(rows,m,metaSuc,680,H));
+  const hero=`<div class="hero dkh"><div class="hl2">${comp?'Ganho bruto · '+esc(em.nome):'Ganho no mês'}</div><div class="hv">${brl(s.ger)}</div>${compHero(m,s,comp)}${projHtml(comp?{emp:comp}:null,m,comp?(+em.metaGanho||0):0)}${comp&&bon?`<div class="hl2">bônus ${brl(bon)}</div>`:''}</div>`;
+  const K=[['','Pacotes entregues',num(s.ent,0),`${plu(s.fal,'insucesso','insucessos')}`],[sucCls,'Taxa de sucesso',pct(s.suc),kSuc]];
+  if(comp)K.push(['','Ganho por pacote',vl(s.ppp),'bruto'],['','Pacotes por hora',isNaN(s.pph)?'—':num(s.pph,0),`${fmtH(s.hr)} trabalhadas`],['','Paradas',num(s.par,0),s.par?`${brl(s.gerPar/s.par)} brutos por parada${minParada(s)}`:'']);
+  else K.push(['','Ganho por hora',vl(s.rh),`${isNaN(s.pph)?'—':num(s.pph,0)} pacotes/h`],['','Ganho por parada',vl(s.rpar),porParada(s)]);
+  const kp=gsKpis(K,K.length===5?5:K.length>4?3:4),av=comp?'':(mob?avisosGestor(list):dkAvisos(list));
+  const dst=dkDestaques(rows),evo=H=>dkEvo(rows,m,metaSuc,mob?340:680,H||(mob?240:330));
+  const muitas=!comp&&pe.filter(o=>o.rotas>0).length>1;
+  let h=mob?av+hero+kp+dst+evo():`<div class="hy1">${hero}${kp}</div><div class="hy2"><div class="col">${av}${dst}</div>${evo()}</div>`;
+  h+=`<div class="an2">${dkSemDiaHtml(rows,metaSuc)}${dkQuinzHtml(rows,m)}</div>`+(comp?'':dkRentabHtml(rows));
+  h+=`<div class="an2">${insucessosHtml(rows,metaSuc)}${evoHtml(m,{rows,campo:'ger',W:mob?320:680,H:mob?150:210})}</div>`;
+  h+=`<div class="hy3 dkrk${muitas?'':' one'}">${rankingHtml(list,comp)}${muitas?rankingHtml(list,comp,'emp'):''}</div>`;
+  h+=dkTendHtml(comp?{emp:comp}:{},null,null,m);
+  return {h,evo};
 }
+function dkRes(box,m,comp){const R=dkResHtml(m,comp);box.innerHTML=R.h;dkFitEvo(box,R.evo)}
 
 /* ---------- Motorista e Empresas: ficha com a mesma estrutura do Início (destaque + indicadores, destaques, gráfico, tabelas) ---------- */
 function dkSel(kind){
@@ -145,17 +157,20 @@ function dkSel(kind){
   if(L.length&&!L.some(x=>x.id===PF[kind].id))PF[kind].id=L[0].id;
   return L.length?PF[kind].id:'';
 }
-const dkHeroF=(tit,s,m,flt,mg)=>`<div class="hero dkh"><div class="hl2">${tit}</div><div class="hv">${brl(s.ger)}</div>${compHero(m,s,flt,'ger')}${projHtml(s.ger,m,mg||0)}</div>`;
-function dkKbF(s,metaSuc,metaG,dp){
+const dkHeroF=(tit,s,m,flt,mg)=>`<div class="hero dkh"><div class="hl2">${tit}</div><div class="hv">${brl(s.ger)}</div>${compHero(m,s,flt,'ger')}${projHtml(flt,m,mg||0)}</div>`;
+// indicadores da ficha (Motorista e Empresas); bon = bônus do mês, dp = dias não trabalhados (só motorista)
+function dkKbF(s,metaSuc,dp,bon){
   const sucCls=isNaN(s.suc)||!(metaSuc>0)?'':(s.suc*100>=metaSuc?'pos':'neg'),vl=x=>isNaN(x)?'—':brl(x);
-  const K=[dkKb('','Pacotes entregues',num(s.ent,0),''),dkKb(sucCls,'Taxa de sucesso',pct(s.suc),(metaSuc>0?'':'meta não definida')),
-    dkKb('','Ganho por hora',vl(s.rh),`${isNaN(s.pph)?'—':num(s.pph,0)} pacotes/h`),dkKb('','Ganho por parada',vl(s.rpar),porParada(s)),
-    dkKb('','Horas trabalhadas',fmtH(s.hr),s.dias?`${fmtH(s.hr/s.dias)} por dia`:'')];
-  K.splice(1,0,dkKb('neg','Insucessos',num(s.fal,0),''));
-  if(dp)K.push(dkKb('','Dias não trabalhados',pct(dp.pct),`${dp.parados} de ${plu(dp.total,'dia','dias')}`));
-  if(metaG>0)K.splice(2,0,dkKb(s.ger>=metaG?'pos':'','Meta de ganho',pct(s.ger/metaG),`faltam ${brl(Math.max(0,metaG-s.ger))} de ${brl(metaG)}`));
-  return `<section class="kbar" style="--n:${K.length>6?4:3}" aria-label="Indicadores do mês">${K.join('')}</section>`;
+  const par=s.par?`${brl(s.gerPar/s.par)} por parada${minParada(s)}`:'';
+  const K=[['','Pacotes entregues',num(s.ent,0),''],['neg','Insucessos',num(s.fal,0),''],[sucCls,'Taxa de sucesso',pct(s.suc),(metaSuc>0?'':'meta não definida')],
+    ['','Ganho por hora',vl(s.rh),`${isNaN(s.pph)?'—':num(s.pph,0)} pacotes/h`],['','Ganho por pacote',vl(s.ppp),'bruto'],['','Paradas',num(s.par,0),par],
+    ['','Horas trabalhadas',fmtH(s.hr),s.dias?`${fmtH(s.hr/s.dias)} por dia`:'']];
+  if(bon>0)K.push(['','Bônus',brl(bon),'automático + manual']);
+  if(dp)K.push(['','Dias não trabalhados',pct(dp.pct),`${dp.parados} de ${plu(dp.total,'dia','dias')}`]);
+  return gsKpis(K,K.length>6?4:3);
 }
+// meta de ganhos do mês (só Empresas)
+const dkMetaCard=(s,mg)=>mg>0?`<div class="card cmp"><div class="row sp"><b>Meta de ganhos do mês</b><b>${pct(s.ger/mg)}</b></div><div class="prog"><i style="width:${Math.min(100,Math.max(0,s.ger/mg*100))}%"></i></div><div class="mut">${brl(s.ger)} de ${brl(mg)} · faltam ${brl(Math.max(0,mg-s.ger))}</div></div>`:'';
 const dkTxCell=(o,mt)=>{const t=dkTx(o);const c=isNaN(t)||!(mt>0)?'':t*100>=mt?'pos':'neg';return `<span class="tx ${c}">${pct(t)}${c==='neg'?'<small class="ab">abaixo</small>':''}</span>`};
 /* ---- Ficha (Motorista e Empresas): calendário do mês, régua de comparação e registros do mês ---- */
 const DKSEG=['var(--rk0)','var(--rk1)','var(--rk2)','var(--rk3)','var(--rk4)'];
@@ -194,51 +209,75 @@ function dkSplit(parts){
   return `<div class="sp2" role="img" aria-label="${parts.map(o=>esc(o.nome)+' '+pf(o.ganho/tg*100)+'%').join(', ')}">${parts.map((o,i)=>`<i style="width:${(o.ganho/tg*100).toFixed(2)}%;background:${DKSEG[i%5]}"></i>`).join('')}</div>
     ${parts.map((o,i)=>`<div class="sl"><span><i style="background:${DKSEG[i%5]}"></i>${esc(o.nome)}</span><b>${brl(o.ganho)} · ${pf(o.ganho/tg*100)}%</b></div>`).join('')}`;
 }
-function dkRegs(tit,cols,L,csv,foot){
+function dkRegs(tit,cols,L,csv,foot,o){
   dkCsvDados.ficha=csv;
+  if(!isDesk()){ // celular: um cartão por dia (mesmos dados da tabela); toque abre o dia
+    const s=o.s,it=L.map(x=>{const e=x.e,c=x.c,lk=travado(x.k,x.mot);
+      return `<div class="it" role="button" tabindex="0" data-mdia="${x.k}" data-m="${esc(x.mot)}"><div><b>${lk?ic('lock','sm')+' ':''}${fd(x.k)}${o.comMot?' · '+esc(motNome(x.mot,(e.rotas||[])[0])):''}</b><div class="mut dmeta"><span>${plu(c.ent,'entregue','entregues')}</span><span>${plu(c.fal,'insucesso','insucessos')}</span>${isNaN(c.suc)?'':`<span>taxa ${pct(c.suc)}</span>`}${+e.hr?`<span>${fmtH(e.hr)}</span>`:''}</div></div><div style="text-align:right"><b>${brl(c.ger)}</b></div></div>`}).join('');
+    return `<section class="pn regs"><header class="ph"><h3>${tit}</h3><button type="button" class="ghost sm" data-dx-csv="ficha">Exportar CSV</button></header><div class="mut sm" style="margin:-4px 0 4px">Toque para abrir ou corrigir o dia</div>${it}<div class="it tot"><div><b>Total</b><div class="mut dmeta"><span>${plu(s.ent,'entregue','entregues')}</span><span>${plu(s.fal,'insucesso','insucessos')}</span>${isNaN(s.suc)?'':`<span>taxa ${pct(s.suc)}</span>`}<span>${fmtH(s.hr)}</span></div></div><div style="text-align:right"><b>${brl(s.ger)}</b></div></div></section>`;
+  }
   const th=cols.map(c=>`<th class="${c.al||'r'}">${c.l}</th>`).join('');
   const tr=L.map(o=>`<tr class="lk-row" tabindex="0" role="button" data-dx-dia="${o.k}" data-m="${esc(o.mot)}">${cols.map(c=>`<td class="${c.al||'r'}">${c.f(o)}</td>`).join('')}</tr>`).join('');
   return `<section class="pn flush"><header class="ph pad"><h3>${tit}</h3><span class="mut sm">Clique para abrir ou corrigir o dia</span><button type="button" class="ghost sm" data-dx-csv="ficha">Exportar CSV</button></header><div class="tw"><table class="dt"><thead><tr>${th}</tr></thead><tbody>${tr}</tbody><tfoot>${foot}</tfoot></table></div></section>`;
 }
-function dkFicha(box,o){
-  box.innerHTML=`<div class="hy1">${o.hero}${o.kb}</div>
-    <div class="fi2"><section class="pn"><header class="ph"><h3>${(x=>x[0].toUpperCase()+x.slice(1))(mname(o.m))} dia a dia</h3><span class="mut sm">Pacotes entregues · verde = na meta</span></header>${dkCal(o.rows,o.m,o.metaSuc,o.mot)}</section>
-    <section class="pn">${o.cmp?`<header class="ph"><h3>${o.cmpT}</h3></header>${o.cmp}`:''}<header class="ph${o.cmp?' sb2':''}"><h3>${o.splT}</h3></header>${dkSplit(o.split)}</section></div>
-    <div class="an2">${dkSemDiaHtml(o.rows,o.metaSuc)}${dkQuinzHtml(o.rows,o.m)}</div>${o.tend||''}
-    ${o.regs}`;
+// ficha (Motorista e Empresas) em celular e desktop: mesmos blocos e mesma ordem
+function dkFichaHtml(o){
+  const mob=!isDesk(),dst=dkDestaques(o.rows),evo=H=>dkEvo(o.rows,o.m,o.metaSuc,mob?340:680,H||(mob?240:330));
+  const top=mob?`${o.hero}${o.kb}${o.metaCard||''}${dst}${evo()}`:`<div class="hy1">${o.hero}${o.kb}</div><div class="hy2"><div class="col">${o.metaCard||''}${dst}</div>${evo()}</div>`;
+  const cal=`<section class="pn"><header class="ph"><h3>${(x=>x[0].toUpperCase()+x.slice(1))(mname(o.m))} dia a dia</h3><span class="mut sm">Pacotes entregues · verde = na meta · toque num dia para ver o ganho</span></header>${dkCal(o.rows,o.m,o.metaSuc,o.mot)}</section>`;
+  const cmp=`<section class="pn">${o.cmp?`<header class="ph"><h3>${o.cmpT}</h3></header>${o.cmp}`:''}${o.split?`<header class="ph${o.cmp?' sb2':''}"><h3>${o.splT}</h3></header>${o.split}`:''}</section>`;
+  const h=top+`<div class="fi2">${cal}${o.cmp||o.split?cmp:''}</div>`
+    +`<div class="an2">${dkSemDiaHtml(o.rows,o.metaSuc)}${dkQuinzHtml(o.rows,o.m)}</div>`
+    +`<div class="an2">${insucessosHtml(o.rows,o.metaSuc)}${evoHtml(o.m,{rows:o.rows,campo:'ger',W:mob?320:680,H:mob?150:210})}</div>`
+    +(o.rank?`<div class="hy3 dkrk one">${o.rank}</div>`:'')+(o.tend||'')+o.regs;
+  return {h,evo};
 }
+function dkFicha(box,o){const R=dkFichaHtml(o);box.innerHTML=R.h;dkFitEvo(box,R.evo)}
 const dkMetricas=[['Taxa de sucesso',o=>(o.ent+o.fal)?o.ent/(o.ent+o.fal):NaN,pct],['Pacotes por dia',o=>o.dias?o.ent/o.dias:NaN,v=>num(v,0)],['Ganho por hora',o=>o.hr?o.ganho/o.hr:NaN,brl]];
 const dkRg=(T,id,nomes)=>{const ids=Object.keys(T).filter(x=>T[x].ent+T[x].fal>0);
   return(T[id]&&ids.includes(id)&&ids.length>=2)?dkMetricas.map(([l,f,fm])=>dkRegua(l,ids.map(x=>({id:x,n:nomes(x),v:f(T[x])})).filter(o=>!isNaN(o.v)),id,fm)).join(''):''};
-function dkMot(box,m){
+const dkVazio=(nome,m,txt)=>`<div class="pn vazio"><b>Sem registros de ${nome} em ${mname(m)}.</b><span class="mut">${txt}</span><button type="button" class="p" data-dx-novo>Registrar dia</button></div>`;
+// "Desempenho por motorista": aparece depois de tocar no nome de um motorista do ranking da empresa (um por vez)
+function pfDmHtml(S,id,mes,list,em){
+  const pm=porMotorista(list,false).filter(o=>o.rotas>0).sort((a,b)=>b.ganho-a.ganho);
+  const dm=S.dm&&S.dm.emp===id&&S.dm.mes===mes?S.dm.mot:'',sel=pm.filter(o=>o.id===dm);
+  if(!sel.length)return '';
+  return `<div class="card" id="pf-dm"><div class="row sp"><b>Desempenho por motorista</b><button type="button" class="fx" data-dmx="1" aria-label="Fechar desempenho do motorista" title="Fechar">${ic('x')}</button></div>${sel.map(o=>{const tx=(o.ent+o.fal)?o.ent/(o.ent+o.fal):NaN,ok=em.metaSuc&&!isNaN(tx)?tx*100>=+em.metaSuc:null;
+    return `<div class="sub"><div class="sbh"><b>${esc(o.nome)}</b><b>${brl(o.ganho)}</b></div>
+      <div class="sg">${[['Entregues',num(o.ent,0),''],['Insucessos',num(o.fal,0),''],['Taxa de sucesso',pct(tx),ok===null?'':ok?'pos':'neg'],['Rotas',String(o.rotas),''],['Horas',fmtH(o.hr),''],...(o.bon+o.bex>0?[['Bônus',brl(o.bon+o.bex),'']]:[])].map(([l,v,c])=>`<div><div class="l">${l}</div><div class="v ${c}">${v}</div></div>`).join('')}</div></div>`}).join('')}</div>`;
+}
+function dkMotHtml(m){
   const id=dkSel('mot');
-  if(!id){box.innerHTML='<div class="pn mut">Nenhum motorista cadastrado. Cadastre em Configurações › Usuários.</div>';return}
+  if(!id)return {h:'<div class="pn mut">Nenhum motorista cadastrado. Cadastre em Configurações › Cadastro de usuários.</div>'};
   const rows=inMonth(m).map(([k,e])=>[k,visao(e,{mot:id})]).filter(r=>r[1]),list=rows.map(r=>r[1]),s=calc(list),nome=motNome(id);
-  if(!rows.length){box.innerHTML=`<div class="pn vazio"><b>Sem registros de ${esc(nome)} em ${mname(m)}.</b><span class="mut">Lance o primeiro dia para ver calendário, comparação e indicadores.</span><button type="button" class="p" data-dx-novo>Registrar dia</button></div>`;return}
-  const metaSuc=metasMot(list)[id]||0,pe=porEmpresa(list,false).filter(o=>o.rotas>0);
+  if(!rows.length)return {h:dkVazio(esc(nome),m,'Lance o primeiro dia para ver calendário, comparação e indicadores.')};
+  const metaSuc=metasMot(list)[id]||0,pe=porEmpresa(list,false).filter(o=>o.rotas>0),bon=list.reduce((t,e)=>t+(+e.bon||0)+(+e.bex||0),0);
   const L=rows.map(([k,e])=>({k,mot:id,c:calc([e]),e})).sort((a,b)=>b.k.localeCompare(a.k));
   const cols=[{l:'Data',al:'l',f:o=>`<b>${fd(o.k)}</b>`},{l:'Entregues',f:o=>num(o.c.ent,0)},{l:'Insucessos',f:o=>num(o.c.fal,0)},{l:'Taxa',f:o=>dkTxCell(o.c,metaSuc)},{l:'Horas',f:o=>+o.e.hr?fmtH(o.e.hr):'—'},{l:'Ganho',f:o=>`<b>${brl(o.c.ger)}</b>`}];
-  dkFicha(box,{m,rows,metaSuc,mot:id,hero:dkHeroF('Ganho no mês · '+esc(nome),s,m,{mot:id}),kb:dkKbF(s,metaSuc,0,diasParados(rows.map(r=>r[0]),m)),tend:dkTendHtml({},[id]),
-    cmpT:'Comparação com a equipe',cmp:dkRg(equipeMot(m),id,x=>motNome(x)),splT:'Por empresa',split:pe,
-    regs:dkRegs('Registros do mês',cols,L,{nome:`motorista-${slug(nome)}-${m}.csv`,cab:['Data','Entregues','Insucessos','Taxa de sucesso','Horas','Ganho'],linhas:L.map(o=>[o.k,o.c.ent,o.c.fal,isNaN(o.c.suc)?'':dkNumCsv(o.c.suc*100)+'%',dkNumCsv(o.e.hr),dkNumCsv(o.c.ger)])},`<tr><td class="l"><b>Total</b></td><td class="r">${num(s.ent,0)}</td><td class="r">${num(s.fal,0)}</td><td class="r">${dkTxCell(s,metaSuc)}</td><td class="r">${fmtH(s.hr)}</td><td class="r"><b>${brl(s.ger)}</b></td></tr>`)});
+  return dkFichaHtml({m,rows,metaSuc,mot:id,hero:dkHeroF('Ganho no mês · '+esc(nome),s,m,{mot:id}),kb:dkKbF(s,metaSuc,diasParados(rows.map(r=>r[0]),m),bon),tend:dkTendHtml({},[id],null,m),
+    cmpT:'Comparação com a equipe',cmp:dkRg(equipeMot(m),id,x=>motNome(x)),splT:'Por empresa',split:pe.length?empContrib(pe,null,'do ganho bruto'):'',
+    regs:dkRegs('Registros do mês',cols,L,{nome:`motorista-${slug(nome)}-${m}.csv`,cab:['Data','Entregues','Insucessos','Taxa de sucesso','Horas','Ganho'],linhas:L.map(o=>[o.k,o.c.ent,o.c.fal,isNaN(o.c.suc)?'':dkNumCsv(o.c.suc*100)+'%',dkNumCsv(o.e.hr),dkNumCsv(o.c.ger)])},`<tr><td class="l"><b>Total</b></td><td class="r">${num(s.ent,0)}</td><td class="r">${num(s.fal,0)}</td><td class="r">${dkTxCell(s,metaSuc)}</td><td class="r">${fmtH(s.hr)}</td><td class="r"><b>${brl(s.ger)}</b></td></tr>`,{s,comMot:false})});
 }
-function dkEmpPg(box,m){
+function dkEmpHtml(m){
   const id=dkSel('emp');
-  if(!id){box.innerHTML='<div class="pn mut">Nenhuma empresa cadastrada. Cadastre em Configurações › Empresas.</div>';return}
+  if(!id)return {h:'<div class="pn mut">Nenhuma empresa cadastrada. Cadastre em Configurações › Cadastro de empresas.</div>'};
   const em=(meta.empresas||[]).find(x=>x.id===id),nome=esc(em.nome||'Empresa'),mg=+em.metaGanho||0,mt=+em.metaSuc||0;
   const all=inMonth(m),rows=all.map(([k,e])=>[k,visao(e,{emp:id})]).filter(r=>r[1]),list=rows.map(r=>r[1]),s=calc(list);
-  if(!rows.length){box.innerHTML=`<div class="pn vazio"><b>Sem registros de ${nome} em ${mname(m)}.</b><span class="mut">Lance o primeiro dia desta empresa para ver calendário, comparação e indicadores.</span><button type="button" class="p" data-dx-novo>Registrar dia</button></div>`;return}
+  if(!rows.length)return {h:dkVazio(nome,m,'Lance o primeiro dia desta empresa para ver calendário, comparação e indicadores.')};
   // todas as empresas no mês (base da régua)
   const T={},E0=empresas()[0].id;
   all.forEach(([k,e])=>{const vistos=new Set();rotasDe(e).forEach(r=>{const i=r.emp||E0,o=T[i]||(T[i]={ent:0,fal:0,hr:0,dias:0,ganho:0});o.ent+=+r.ent||0;o.fal+=+r.fal||0;o.hr+=rotaHoras(r);if(!vistos.has(i)){vistos.add(i);o.dias++}})});
   porEmpresa(all.map(r=>r[1]),false).forEach(o=>{if(T[o.id])T[o.id].ganho=o.ganho});
-  const pm=porMotorista(list,false).filter(o=>o.rotas>0);
+  const pm=porMotorista(list,false).filter(o=>o.rotas>0),bon=list.reduce((t,e)=>t+(+e.bon||0)+(+e.bex||0),0);
   const L=docsMonth(m).map(([k,mot,e])=>({k,mot,e:visao(e,{emp:id})})).filter(o=>o.e).map(o=>({...o,c:calc([o.e])})).sort((a,b)=>b.k.localeCompare(a.k)||a.mot.localeCompare(b.mot));
   const cols=[{l:'Data',al:'l',f:o=>`<b>${fd(o.k)}</b>`},{l:'Motorista',al:'l',f:o=>esc(motNome(o.mot,(o.e.rotas||[])[0]))},{l:'Entregues',f:o=>num(o.c.ent,0)},{l:'Insucessos',f:o=>num(o.c.fal,0)},{l:'Taxa',f:o=>dkTxCell(o.c,mt)},{l:'Horas',f:o=>+o.e.hr?fmtH(o.e.hr):'—'},{l:'Ganho',f:o=>`<b>${brl(o.c.ger)}</b>`}];
-  dkFicha(box,{m,rows,metaSuc:mt,mot:'',hero:dkHeroF('Ganho no mês · '+nome,s,m,{emp:id},mg),kb:dkKbF(s,mt,mg),tend:dkTendHtml({emp:id},null),
-    cmpT:'Comparação com as outras empresas',cmp:dkRg(T,id,x=>empNome(x)),splT:'Por motorista',split:pm,
-    regs:dkRegs('Registros do mês',cols,L,{nome:`empresa-${slug(em.nome||'empresa')}-${m}.csv`,cab:['Data','Motorista','Entregues','Insucessos','Taxa de sucesso','Horas','Ganho'],linhas:L.map(o=>[o.k,motNome(o.mot,(o.e.rotas||[])[0]),o.c.ent,o.c.fal,isNaN(o.c.suc)?'':dkNumCsv(o.c.suc*100)+'%',dkNumCsv(o.e.hr),dkNumCsv(o.c.ger)])},`<tr><td class="l" colspan="2"><b>Total</b></td><td class="r">${num(s.ent,0)}</td><td class="r">${num(s.fal,0)}</td><td class="r">${dkTxCell(s,mt)}</td><td class="r">${fmtH(s.hr)}</td><td class="r"><b>${brl(s.ger)}</b></td></tr>`)});
+  return dkFichaHtml({m,rows,metaSuc:mt,mot:'',hero:dkHeroF('Ganho no mês · '+nome,s,m,{emp:id},mg),kb:dkKbF(s,mt,null,bon),metaCard:dkMetaCard(s,mg),tend:dkTendHtml({emp:id},null,null,m),
+    rank:rankingHtml(list,id)+pfDmHtml(PF.emp,id,m,list,em),
+    cmpT:'Comparação com as outras empresas',cmp:dkRg(T,id,x=>empNome(x)),splT:'Por motorista',split:pm.length?dkSplit(pm):'',
+    regs:dkRegs('Registros do mês',cols,L,{nome:`empresa-${slug(em.nome||'empresa')}-${m}.csv`,cab:['Data','Motorista','Entregues','Insucessos','Taxa de sucesso','Horas','Ganho'],linhas:L.map(o=>[o.k,motNome(o.mot,(o.e.rotas||[])[0]),o.c.ent,o.c.fal,isNaN(o.c.suc)?'':dkNumCsv(o.c.suc*100)+'%',dkNumCsv(o.e.hr),dkNumCsv(o.c.ger)])},`<tr><td class="l" colspan="2"><b>Total</b></td><td class="r">${num(s.ent,0)}</td><td class="r">${num(s.fal,0)}</td><td class="r">${dkTxCell(s,mt)}</td><td class="r">${fmtH(s.hr)}</td><td class="r"><b>${brl(s.ger)}</b></td></tr>`,{s,comMot:true})});
 }
+function dkMot(box,m){const R=dkMotHtml(m);box.innerHTML=R.h;if(R.evo)dkFitEvo(box,R.evo)}
+function dkEmpPg(box,m){const R=dkEmpHtml(m);box.innerHTML=R.h;if(R.evo)dkFitEvo(box,R.evo)}
 
 /* ---------- Dias: tabela de registros (ordenar, filtrar por motorista/empresa/quinzena, buscar, mostrar mais, CSV) ---------- */
 let dkDEmp='',dkDPer='',dkDQ='',dkDLim=100;
@@ -361,6 +400,18 @@ document.addEventListener('change',ev=>{
 try{new MutationObserver(()=>{if(eu)render()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-layout']})}catch(e){}
 try{const st=$('#st');if(st)new MutationObserver(()=>dkShell()).observe(st,{childList:true,characterData:true,subtree:true,attributes:true})}catch(e){}
 
+// celular (gestor): os mesmos botões dos blocos compartilhados (gráfico, CSV, registros e dia vazio)
+document.addEventListener('click',ev=>{
+  if(isDesk()||!isG())return;const t=ev.target,z=t.closest('[data-dx-z]'),vv=t.closest('[data-dx-ev]'),cs=t.closest('[data-dx-csv]'),nv=t.closest('[data-dx-novo]'),md=t.closest('[data-mdia]');
+  if(z){evoZ=z.dataset.dxZ;try{localStorage.setItem('entregas_evoz',evoZ)}catch(e){}render();return}
+  if(vv){evoV=vv.dataset.dxEv==='sem'?'sem':'dia';try{localStorage.setItem(EVOK,evoV)}catch(e){}render();return}
+  if(cs){dkCsv(cs.dataset.dxCsv);return}
+  if(nv){openForm();return}
+  if(md){const k=md.dataset.mdia,mot=md.dataset.m;if(travado(k,mot))bloqueioAcao(k);else openForm(k,mot)}
+});
+document.addEventListener('keydown',ev=>{
+  if(isDesk()||!isG()||(ev.key!=='Enter'&&ev.key!==' '))return;const r=ev.target.closest&&ev.target.closest('.it[data-mdia]');if(r){ev.preventDefault();r.click()}
+});
 // Dias: busca e filtros atualizam só a tabela (a caixa de busca mantém o foco)
 document.addEventListener('input',ev=>{if(isDesk()&&ev.target&&ev.target.id==='dx-q'){dkDQ=ev.target.value;dkDLim=100;dkDiasTab()}});
 document.addEventListener('change',ev=>{const t=ev.target;if(!isDesk()||!t)return;if(t.id==='dx-e'){dkDEmp=t.value;dkDLim=100;dkDiasTab()}else if(t.id==='dx-p'){dkDPer=t.value;dkDLim=100;dkDiasTab()}});

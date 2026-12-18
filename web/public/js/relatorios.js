@@ -360,6 +360,7 @@ function drawConta(){
   [['claro','Claro'],['escuro','Escuro'],['auto','Automático']].forEach(([v,t])=>{const b=mk$('button',t);b.type='button';b.dataset.tema=v;if(v===temaAtual())b.className='on';b.onclick=()=>{setTema(v);tg.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))};tg.append(b)});
   tc.append(tg,mk$('div','Automático segue o tema do seu aparelho. A escolha vale neste aparelho.','mut'));box.append(tc);
   const s=mk$('button','Sair');s.type='button';s.onclick=sair;box.append(s);
+  box.append(mk$('div','Versão '+WEB_VERSAO,'mut vers'));
 }
 
 // ao voltar para o app (depois de 1 min), atualiza pedidos, liberações e dados — sem interromper quem está digitando

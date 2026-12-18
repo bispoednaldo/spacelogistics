@@ -13,7 +13,7 @@ import { api, errMsg } from '../api';
 import { compartilharTexto } from '../arquivos';
 import { C } from '../theme';
 
-const SECOES = { fech: ['Fechamento', Fechamento], hist: ['Histórico', Historico], usu: ['Usuários', Usuarios], emp: ['Empresas', Empresas], bkp: ['Backup', Backup] } as const;
+const SECOES = { fech: ['Fechamento', Fechamento], hist: ['Histórico', Historico], usu: ['Cadastro de usuários', Usuarios], emp: ['Cadastro de empresas', Empresas], bkp: ['Backup', Backup] } as const;
 
 // sem id mostra o menu; com id, a seção (voltar do cabeçalho e do aparelho retornam ao menu)
 export default function Config({ id }: { id?: string }) {
@@ -37,8 +37,8 @@ export default function Config({ id }: { id?: string }) {
           { icone: 'relogio', titulo: 'Histórico', sub: 'Quem alterou o quê e quando', rota: { tela: 'config', id: 'hist' } },
         ]],
         ['Cadastros', [
-          { icone: 'pessoas', titulo: 'Usuários', sub: 'Acessos, veículos e empresas liberadas', rota: { tela: 'config', id: 'usu' } },
-          { icone: 'empresas', titulo: 'Empresas', sub: 'Valores por pacote, metas e bônus', rota: { tela: 'config', id: 'emp' } },
+          { icone: 'pessoas', titulo: 'Cadastro de usuários', sub: 'Acessos, veículos e empresas liberadas', rota: { tela: 'config', id: 'usu' } },
+          { icone: 'empresas', titulo: 'Cadastro de empresas', sub: 'Valores por pacote, metas e bônus', rota: { tela: 'config', id: 'emp' } },
         ]],
         ['Segurança dos dados', [
           { icone: 'nuvem', titulo: 'Backup', sub: 'Exportar e importar os registros', rota: { tela: 'config', id: 'bkp' } },
@@ -52,7 +52,7 @@ function Empresas() {
   const app = useApp(), nav = useNav();
   return (
     <>
-      <T v="mut">Cadastre as empresas para as quais há rotas. Para uma empresa aparecer nas rotas, libere-a a um motorista em Configurações › Usuários.</T>
+      <T v="mut">Cadastre as empresas para as quais há rotas. Para uma empresa aparecer nas rotas, libere-a a um motorista em Configurações › Cadastro de usuários.</T>
       {app.empresas.map((e) => {
         const mots = app.boot!.usuarios.filter((u) => u.motorista && u.emps.includes(e.id)).map((u) => u.nome);
         return (
@@ -61,8 +61,8 @@ function Empresas() {
               <T v="b" style={{ flex: 1 }}>{e.nome}</T>
               <Botao tipo="sec" titulo="Editar" onPress={() => nav.ir({ tela: 'empresa', id: e.id })} />
             </View>
-            <T v="mut">{[`${brl(e.un)}/pacote`, e.fx ? `${brl(e.fx)} fixo/rota` : '', e.metaGanho ? `meta ${brl(e.metaGanho)}` : '', e.regras.length ? `${e.regras.length} bônus` : ''].filter(Boolean).join(' · ')}</T>
-            <T v="mut">{mots.length ? 'Motoristas: ' + mots.join(', ') : 'Nenhum motorista associado. Associe em Configurações › Usuários.'}</T>
+            <T v="mut">{[e.un ? `${brl(e.un)}/pacote` : '', e.fx ? `${brl(e.fx)} fixo/rota` : '', e.regras.some((r) => r.val) ? 'Bonificações: ' + e.regras.filter((r) => r.val).map((r, n) => r.nome || `Bonificação ${n + 1}`).join(', ') : '', e.metaGanho ? `meta ${brl(e.metaGanho)}` : ''].filter(Boolean).join(' · ') || 'Ainda sem valores, metas ou bônus.'}</T>
+            <T v="mut">{mots.length ? 'Motoristas: ' + mots.join(', ') : 'Nenhum motorista associado. Associe em Configurações › Cadastro de usuários.'}</T>
           </Card>
         );
       })}

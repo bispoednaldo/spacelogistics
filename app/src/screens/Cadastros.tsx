@@ -4,13 +4,13 @@ import { avisar, confirmar, useApp } from '../store';
 import { useNav } from '../nav';
 import { C } from '../theme';
 import { api, errMsg } from '../api';
-import { Botao, Campo, Card, Chips, Par, T, s } from '../ui';
+import { Abas, Botao, Campo, Card, Chips, Par, T, s } from '../ui';
 import { brl, dataBR, deBR, mascaraData, num, parseBR } from '../format';
 import type { Empresa, Regra } from '../types';
 
 const txt = (v?: number) => (v ? String(v).replace('.', ',') : '');
 
-type Rg = { nome: string; dia: string; min: string; tipo: Regra['tipo']; val: string; modo: Regra['modo']; ini: string; fim: string };
+type Rg = { nome: string; dia: string; min: string; tipo: Regra['tipo']; val: string; modo: Regra['modo']; ini: string; fim: string; tem: boolean };
 export function EditarEmpresa({ id }: { id?: string }) {
   const app = useApp(), nav = useNav();
   const e = app.empresas.find((x) => x.id === id);
@@ -20,19 +20,22 @@ export function EditarEmpresa({ id }: { id?: string }) {
   const [mg, setMg] = useState(txt(e?.metaGanho));
   const [ms, setMs] = useState(txt(e?.metaSuc));
   const [regras, setRegras] = useState<Rg[]>(() => (e?.regras || []).map((r) => ({
-    nome: r.nome, dia: String(r.dia), min: String(r.min), tipo: r.tipo, val: txt(r.val), modo: r.modo, ini: r.ini ? dataBR(r.ini) : '', fim: r.fim ? dataBR(r.fim) : '',
+    nome: r.nome, dia: String(r.dia), min: String(r.min), tipo: r.tipo, val: txt(r.val), modo: r.modo, ini: r.ini ? dataBR(r.ini) : '', fim: r.fim ? dataBR(r.fim) : '', tem: !!(r.ini || r.fim),
   })));
+  const [aba, setAba] = useState<'met' | 'bon' | 'val'>('met');
+  const [vt, setVt] = useState<'pct' | 'fix'>('pct');
+  const mots = app.boot!.usuarios.filter((u) => u.motorista && e && u.emps.includes(e.id)).map((u) => u.nome);
   const muda = (i: number, p: Partial<Rg>) => setRegras((L) => L.map((r, j) => (j === i ? { ...r, ...p } : r)));
 
   // o servidor grava a lista inteira de empresas: mantemos as demais como estão
   const gravar = async (lista: Empresa[]) => { if (await app.acao('PUT', '/config', { empresas: lista })) nav.voltar(); };
   const salvar = () => {
     if (!nome.trim()) return avisar('Informe o nome da empresa');
-    if (regras.some((r) => (r.ini || r.fim) && !(deBR(r.ini) && deBR(r.fim) && deBR(r.fim)! >= deBR(r.ini)!))) return avisar('Período inválido', 'Preencha início e fim do bônus, ou deixe os dois em branco.');
+    if (regras.some((r) => r.tem && !(deBR(r.ini) && deBR(r.fim) && deBR(r.fim)! >= deBR(r.ini)!))) return avisar('Período inválido', 'Preencha início e fim do bônus, ou deixe os dois em branco.');
     const nova: Empresa = {
       id: e?.id || 'e' + Date.now().toString(36), nome: nome.trim(), un: parseBR(un), fx: parseBR(fx), metaGanho: parseBR(mg), metaSuc: parseBR(ms),
-      regras: regras.map((r) => ({ nome: r.nome, dia: +r.dia, min: parseBR(r.min), tipo: r.tipo, val: parseBR(r.val), modo: r.modo,
-        ...(r.ini ? { ini: deBR(r.ini)!, fim: deBR(r.fim)! } : {}) })),
+      regras: regras.map((r, n) => ({ nome: r.nome.trim().slice(0, 40) || `Bonificação ${n + 1}`, dia: +r.dia, min: parseBR(r.min), tipo: r.tipo, val: parseBR(r.val), modo: r.modo,
+        ...(r.tem && r.ini ? { ini: deBR(r.ini)!, fim: deBR(r.fim)! } : {}) })),
     };
     gravar(e ? app.empresas.map((x) => (x.id === e.id ? nova : x)) : [...app.empresas, nova]);
   };
@@ -40,43 +43,67 @@ export function EditarEmpresa({ id }: { id?: string }) {
     <>
       <T v="h1">{e ? e.nome : 'Nova empresa'}</T>
       <Card>
-        <Campo rotulo="Nome" value={nome} onChangeText={setNome} maxLength={40} />
-        <Par>
-          <Campo rotulo="R$ por pacote" value={un} onChangeText={setUn} keyboardType="decimal-pad" />
-          <Campo rotulo="Fixo por rota (R$)" value={fx} onChangeText={setFx} keyboardType="decimal-pad" />
-        </Par>
-        <Par>
-          <Campo rotulo="Meta de ganhos (R$)" value={mg} onChangeText={setMg} keyboardType="decimal-pad" />
-          <Campo rotulo="Meta de sucesso (%)" value={ms} onChangeText={setMs} keyboardType="decimal-pad" />
-        </Par>
+        <Campo rotulo="Nome da empresa" value={nome} onChangeText={setNome} maxLength={40} placeholder="Ex.: Empresa A" />
+        {mots.length ? <T v="mut">Motoristas: {mots.join(', ')}</T> : <T v="mut" cor={C.errText}>Nenhum motorista associado. Associe em Configurações › Cadastro de usuários.</T>}
       </Card>
-      {regras.map((r, i) => (
-        <Card key={i}>
-          <T v="h2">Bônus {i + 1}</T>
-          <Campo rotulo="Nome" value={r.nome} onChangeText={(v) => muda(i, { nome: v })} />
-          <Chips opcoes={[['-1', 'Todo dia'], ['0', 'dom'], ['1', 'seg'], ['2', 'ter'], ['3', 'qua'], ['4', 'qui'], ['5', 'sex'], ['6', 'sáb']]} valor={r.dia} onChange={(v) => muda(i, { dia: v })} />
-          <Chips opcoes={[['fixo', 'Valor fixo'], ['todos', 'Por pacote (todos)'], ['pkg', 'Por pacote (a partir da faixa)']]} valor={r.tipo} onChange={(v) => muda(i, { tipo: v })} />
-          <Par>
-            <Campo rotulo="A partir de (pacotes)" value={r.min} onChangeText={(v) => muda(i, { min: v.replace(/\D/g, '') })} keyboardType="number-pad" />
-            <Campo rotulo="Valor (R$)" value={r.val} onChangeText={(v) => muda(i, { val: v })} keyboardType="decimal-pad" />
-          </Par>
-          <Chips opcoes={[['acum', 'Acumula'], ['cond', 'Só a maior faixa']]} valor={r.modo} onChange={(v) => muda(i, { modo: v })} />
-          <Par>
-            <Campo rotulo="Vale de (opcional)" value={r.ini} onChangeText={(v) => muda(i, { ini: mascaraData(v) })} keyboardType="number-pad" />
-            <Campo rotulo="Até" value={r.fim} onChangeText={(v) => muda(i, { fim: mascaraData(v) })} keyboardType="number-pad" />
-          </Par>
-          <Botao tipo="perigo" titulo="Remover bônus" onPress={() => setRegras((L) => L.filter((_, j) => j !== i))} />
+      <Abas opcoes={[['met', 'Metas'], ['bon', 'Bonificação'], ['val', 'Valores']]} valor={aba} onChange={setAba} />
+      {aba === 'met' ? (
+        <Card>
+          <T v="mut">Meta da empresa no mês. O ganho considerado é o bruto: pacotes, valor fixo e bônus.</T>
+          <Campo rotulo="Meta de ganhos / mês (R$, bruto)" value={mg} onChangeText={setMg} keyboardType="decimal-pad" placeholder="0,00" />
+          <Campo rotulo="Meta de taxa de sucesso (%)" value={ms} onChangeText={setMs} keyboardType="decimal-pad" placeholder="98,00" />
         </Card>
-      ))}
-      <Botao tipo="sec" titulo="+ Adicionar bônus" onPress={() => setRegras((L) => [...L, { nome: '', dia: '-1', min: '0', tipo: 'fixo', val: '', modo: 'acum', ini: '', fim: '' }])} />
-      <Botao titulo="Salvar empresa" onPress={salvar} />
-      {e ? <Botao tipo="sec" titulo="Recalcular bônus dos dias já lançados" onPress={() => confirmar('Recalcular bônus',
+      ) : null}
+      {aba === 'val' ? (
+        <Card>
+          <Abas opcoes={[['pct', 'Valor por pacote'], ['fix', 'Valor fixo']]} valor={vt} onChange={setVt} />
+          {vt === 'pct' ? <>
+            <T v="mut">Quanto a empresa paga por pacote entregue. É o valor sugerido ao escolher a empresa numa rota, e você ainda pode alterá-lo na rota.</T>
+            <Campo rotulo="Valor por pacote (R$)" value={un} onChangeText={setUn} keyboardType="decimal-pad" placeholder="0,00" />
+          </> : <>
+            <T v="mut">Quantia fixa que a empresa paga por rota realizada, somada ao ganho por pacote. Deixe em zero se não houver. O campo só aparece na rota quando alguma empresa tiver valor fixo.</T>
+            <Campo rotulo="Valor fixo por rota (R$)" value={fx} onChangeText={setFx} keyboardType="decimal-pad" placeholder="0,00" />
+          </>}
+        </Card>
+      ) : null}
+      {aba === 'bon' ? <>
+        <T v="mut">Regras de bônus da empresa. Em cada dia, o bônus é calculado sobre os pacotes de cada motorista nessa empresa. Cada regra é acumulativa (soma com as outras) ou condicional (por faixas: vale só a de maior mínimo atingida).</T>
+        <T v="mut">"Valor fixo" paga uma vez. "Em todos os pacotes": ao atingir o mínimo, cada pacote do dia recebe o adicional. "Só nos pacotes acima do mínimo": paga apenas do pacote de número mínimo em diante.</T>
+        {regras.map((r, i) => (
+          <Card key={i}>
+            <Campo rotulo="Nome da bonificação / campanha" value={r.nome} onChangeText={(v) => muda(i, { nome: v })} maxLength={40} placeholder="Ex.: Campanha de Natal" />
+            <T v="mut">Dia</T>
+            <Chips opcoes={[['-1', 'Todos os dias'], ['0', 'dom'], ['1', 'seg'], ['2', 'ter'], ['3', 'qua'], ['4', 'qui'], ['5', 'sex'], ['6', 'sáb']]} valor={r.dia} onChange={(v) => muda(i, { dia: v })} />
+            <T v="mut">Tipo</T>
+            <Chips opcoes={[['fixo', 'Valor fixo (R$)'], ['todos', 'R$ em todos os pacotes'], ['pkg', 'R$ só nos pacotes acima do mínimo']]} valor={r.tipo} onChange={(v) => muda(i, { tipo: v })} />
+            <Par>
+              <Campo rotulo="A partir de (pacotes)" value={r.min} onChangeText={(v) => muda(i, { min: v.replace(/\D/g, '') })} keyboardType="number-pad" placeholder="70" />
+              <Campo rotulo="Valor (R$)" value={r.val} onChangeText={(v) => muda(i, { val: v })} keyboardType="decimal-pad" placeholder="0,00" />
+            </Par>
+            <T v="mut">Tipo de bonificação</T>
+            <Chips opcoes={[['acum', 'Acumulativa: soma com as outras'], ['cond', 'Condicional: vale a de maior faixa atingida']]} valor={r.modo} onChange={(v) => muda(i, { modo: v })} />
+            <T v="mut">Validade</T>
+            <Chips opcoes={[['nao', 'Sem validade: recorrente e automática'], ['sim', 'Com período (início e fim)']]} valor={r.tem ? 'sim' : 'nao'} onChange={(v) => muda(i, v === 'sim' ? { tem: true } : { tem: false, ini: '', fim: '' })} />
+            {r.tem ? (
+              <Par>
+                <Campo rotulo="Início" value={r.ini} onChangeText={(v) => muda(i, { ini: mascaraData(v) })} keyboardType="number-pad" placeholder="dd/mm/aaaa" />
+                <Campo rotulo="Fim" value={r.fim} onChangeText={(v) => muda(i, { fim: mascaraData(v) })} keyboardType="number-pad" placeholder="dd/mm/aaaa" />
+              </Par>
+            ) : null}
+            <Botao tipo="perigo" titulo="Remover regra" onPress={() => setRegras((L) => L.filter((_, j) => j !== i))} />
+          </Card>
+        ))}
+        {!regras.length ? <T v="mut">Nenhuma regra de bônus.</T> : null}
+        <Botao tipo="sec" titulo="+ Adicionar regra" onPress={() => setRegras((L) => [...L, { nome: '', dia: '-1', min: '0', tipo: 'fixo', val: '', modo: 'acum', ini: '', fim: '', tem: false }])} />
+      </> : null}
+      <Botao titulo="Salvar" onPress={salvar} />
+      {e && aba === 'bon' ? <Botao tipo="sec" titulo="Recalcular bônus dos dias já lançados" onPress={() => confirmar('Recalcular bônus',
         'Aplica as regras salvas a todos os dias já lançados, inclusive de meses fechados.', async () => {
           try { const r = await api('POST', '/recalcular'); await app.carregar(); avisar(r.alterados ? `Bônus recalculado em ${r.alterados} dia(s).` : 'Nenhum dia precisou de ajuste.', r.preservados ? `${r.preservados} dia(s) de mês fechado não mudaram.` : ''); }
           catch (x) { avisar('Não foi possível recalcular', errMsg(x)); }
         })} /> : null}
-      {e ? <T v="mut">Mudar uma regra não altera os dias passados. Salve e use o botão acima para aplicá-la a eles.</T> : null}
-      {e ? <Botao tipo="perigo" titulo="Excluir empresa" onPress={() => confirmar('Excluir empresa', `${e.nome} será removida dos cadastros e dos acessos dos motoristas.`,
+      {e && aba === 'bon' ? <T v="mut">Mudar uma regra não altera os dias passados. Use o botão acima para aplicar a regra nova a eles.</T> : null}
+      {e ? <Botao tipo="perigo" titulo="Remover empresa" onPress={() => confirmar('Excluir empresa', `${e.nome} será removida dos cadastros e dos acessos dos motoristas.`,
         () => gravar(app.empresas.filter((x) => x.id !== e.id)))} /> : null}
     </>
   );

@@ -1,6 +1,6 @@
 /* ---------- configurações ---------- */
 let edraft=[], mdraft=[];
-const cfgS={ct:'emp',eid:null,uid:null,st:'met',vt:'pct',bt:'exp'};
+const cfgS={ct:'fech',eid:null,uid:null,st:'met',vt:'pct',bt:'exp'};
 const cmsg=t=>document.querySelectorAll('.cmsg').forEach(x=>x.textContent=t);
 const cloneEmp=e=>({...e,regras:(e.regras||[]).map(r=>({...r}))});
 const empTitulo=(em,i)=>(em.nome||'').trim()||('Empresa '+(i+1));
@@ -55,7 +55,7 @@ function drawLista(){
     const ed=mk$('button','Editar');ed.type='button';ed.onclick=()=>{cfgS.eid=em.id;showCfg()};
     head.append(mk$('b',empTitulo(em,i)),ed);
     const ms=motsDaEmp(em.id);
-    const l2=mk$('div',ms.length?'Motoristas: '+ms.join(', '):'Nenhum motorista associado. Associe na aba Usuários.','mut');l2.style.marginTop='6px';if(!ms.length)l2.classList.add('neg');
+    const l2=mk$('div',ms.length?'Motoristas: '+ms.join(', '):'Nenhum motorista associado. Associe em Configurações › Cadastro de usuários.','mut');l2.style.marginTop='6px';if(!ms.length)l2.classList.add('neg');
     const l1=mk$('div',resumoEmp(em),'mut');l1.style.marginTop='4px';
     c.append(head,l1,l2);box.append(c);
   });
@@ -66,7 +66,7 @@ function drawEdit(){
   $('#e_nome').value=em.nome||'';
   $('#edel').style.display='';
   const ms=motsDaEmp(em.id);
-  $('#e_mots').textContent=ms.length?'Motoristas: '+ms.join(', '):'Nenhum motorista associado. Associe na aba Usuários.';
+  $('#e_mots').textContent=ms.length?'Motoristas: '+ms.join(', '):'Nenhum motorista associado. Associe em Configurações › Cadastro de usuários.';
   $('#e_mots').classList.toggle('neg',!ms.length);
   const {st,vt}=cfgS;
   if(st==='met'){const box=$('#l-met');box.innerHTML='';const g=mk$('div',null,'f2');g.style.marginBottom='0';g.style.gridTemplateColumns='1fr';
@@ -130,7 +130,7 @@ function drawUserEdit(){
   if(u.motorista){
     const g=mk$('div',null,'f2');g.style.margin='8px 0';g.append(fld('Veículo','veic','Ex.: Fiorino',40),fld('Placa','placa','ABC1D23',10));f.append(g);
     f.append(mk$('label','Empresas liberadas (obrigatório)'));
-    if(!(meta.empresas||[]).length){const a=mk$('div','Cadastre e salve pelo menos uma empresa na aba Empresas.','mut');a.classList.add('neg');f.append(a)}
+    if(!(meta.empresas||[]).length){const a=mk$('div','Cadastre e salve pelo menos uma empresa em Configurações › Cadastro de empresas.','mut');a.classList.add('neg');f.append(a)}
     {
       const E=meta.empresas||[],dd=document.createElement('details');dd.className='dd';
       const sm=document.createElement('summary');sm.setAttribute('aria-label','Empresas liberadas');

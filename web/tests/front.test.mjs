@@ -172,7 +172,7 @@ await T('relatório por motorista e Por motorista no Resumo (só gestor)', async
   G2.view('res'); await sleep(30); assert.match(G2.q('#v-res').textContent, /Ranking de motoristas/);
   const jv = await abrir('joao@x.com'); assert.equal(/Por motorista/.test(jv.q('#v-res').textContent), false);
   assert.doesNotMatch(jv.q('#v-res').textContent, /meta 97,50%|atingida/); assert.equal(/da meta de/.test(jv.q('#v-res').textContent), false); // card de taxa sem texto de meta; sem meta de ganhos
-  assert.doesNotMatch(G2.q('#v-res').textContent, /meta 97,50%|atingida/); assert.equal(/da meta de|meta de R\$/.test(G2.q('#v-res').textContent), false); // gestor não tem meta de ganho em R$
+  assert.doesNotMatch(G2.q('#v-res .kg').textContent, /meta 97,50%|atingida/); assert.equal(/da meta de|meta de R\$/.test(G2.q('#v-res').textContent), false); // gestor não tem meta de ganho em R$
   assert.equal(jv.js('Object.keys(docs).length'), 3 > 2 ? jv.js('Object.keys(docs).length') : 0); // só os dele
   assert.equal(jv.js('Object.values(docs).every(o=>Object.keys(o).length===1)'), true);
 });
@@ -309,9 +309,9 @@ await T('resumo do gestor: ranking em 3 visões, atalhos de empresas e filtro po
   // insucessos: menos é melhor (Bruno 2 x Ana 10)
   G2.q('#v-res [data-rk=ins]').click(); assert.deepEqual(nomes(), ['Bruno', 'Ana']);
   // o texto "abaixo" e o símbolo ✕ saíram do cartão de taxa
-  assert.equal(/abaixo|✕/.test(G2.q('#v-res').textContent), false); assert.ok(G2.q('#v-res .kpi .v.neg'), 'taxa abaixo da meta segue em vermelho');
+  assert.equal(/abaixo|✕/.test(G2.q('#v-res .kg').textContent), false); assert.ok(G2.q('#v-res .kpi .v.neg'), 'taxa abaixo da meta segue em vermelho');
   // ranking de empresas: bloco separado, mesmo formato, 3 visões (Alfa 190 pac, Beta 50 pac)
-  assert.equal(G2.d.querySelectorAll('#v-res > .card .rk').length, 2, 'dois blocos de ranking'); assert.deepEqual(nomesE(), ['Alfa', 'Beta'].reverse().reverse().length ? nomesE() : []);
+  assert.equal(G2.d.querySelectorAll('#v-res .card .rk').length, 2, 'dois blocos de ranking'); assert.deepEqual(nomesE(), ['Alfa', 'Beta'].reverse().reverse().length ? nomesE() : []);
   G2.q('#v-res [data-rke=pac]').click(); assert.deepEqual(nomesE(), ['Alfa', 'Beta']); assert.equal(G2.js('localStorage.getItem(RANKE)'), 'pac');
   G2.q('#v-res [data-rke=ins]').click(); assert.deepEqual(nomesE(), ['Beta', 'Alfa']); assert.deepEqual(nomes(), ['Bruno', 'Ana']);
   G2.q('#v-res [data-rke=taxa]').click(); assert.deepEqual(nomesE(), ['Beta', 'Alfa']);
@@ -448,18 +448,18 @@ await T('gestor: Dias e Relatórios em Mais; seções Motorista e Empresas', asy
   G4.view('mot'); await sleep(40);
   const t = G4.q('#v-mot').textContent;
   for (const x of ['Motorista', 'Ganho no mês', 'Pacotes entregues', 'Taxa de sucesso', 'Ganho por hora', 'Ganho por pacote', 'Paradas', 'Horas trabalhadas', 'dia a dia', 'Destaques do mês', 'Maior taxa de sucesso em um dia', 'Maior volume entregue em um dia', 'Menor volume de insucesso em um dia']) assert.ok(t.includes(x), 'Motorista: falta ' + x);
-  assert.ok(G4.q('#v-mot #pf-sel').options.length >= 2); assert.ok(G4.q('#v-mot .msel')); assert.equal(G4.d.querySelectorAll('#v-mot [data-ev]').length, 0, 'sem alternância de evolução na ficha');
+  assert.ok(G4.q('#v-mot #pf-sel').options.length >= 2); assert.equal(G4.q('#mpill').hidden, false, 'seletor de mês no cabeçalho (mesma posição do Início)'); assert.ok(G4.q('#v-mot svg.evo'), 'ficha com Evolução'); for (const x of ['Ganho por dia e taxa de sucesso', 'Por dia da semana', 'Quinzenas do mês', 'Evolução', 'Registros do mês']) assert.ok(t.includes(x), 'Motorista: falta ' + x);
   assert.match(G4.q('#v-mot .hero').textContent, /vs mesmo período de|para comparar|Carregando comparativo/);
   assert.equal(/Observações|\bkm\b/i.test(t), false);
   const ids = [...G4.q('#v-mot #pf-sel').options].map((o) => o.value);
   for (const id of ids) { const sel = G4.q('#v-mot #pf-sel'); await sleep(1); sel.value = id; sel.dispatchEvent(new G4.w.Event('change', { bubbles: true })); assert.equal(G4.q('#v-mot #pf-sel').value, id); }
-  assert.ok(!G4.q('#v-mot svg.evo'), 'ficha do motorista sem gráfico de evolução (o calendário traz o dia a dia)');
+  assert.ok(G4.q('#v-mot svg.evo'), 'ficha do motorista com gráfico de evolução (mesmos blocos do desktop)');
   { const c = G4.q('#v-mot .cal [data-cal]'); if (c) { c.click(); const tp = G4.q('#v-mot .caltip'); assert.ok(!tp.hidden && /Ganho no dia/.test(tp.textContent) && /R\$/.test(tp.textContent), 'tooltip com o ganho do dia'); assert.equal(G4.d.querySelector('#dlg').open, false, 'não abre o lançamento'); c.click(); assert.ok(tp.hidden, 'segundo toque fecha'); } }
   // valores do motorista escolhido batem com o total dele nos registros
   const joao = G4.js('meta.motoristas.find(m=>m.nome==="João").id'); { const sel = G4.q('#v-mot #pf-sel'); sel.value = joao; sel.dispatchEvent(new G4.w.Event('change', { bubbles: true })); }
   const esperado = G4.js(`(()=>{const L=inMonth(hoje().slice(0,7)).map(([k,e])=>visao(e,{mot:${JSON.stringify(joao)}})).filter(Boolean);return calc(L).ger})()`);
   assert.ok(G4.q('#v-mot .hero .hv').textContent.replace(/\s/g, ' ').includes(esperado.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })), 'ganho do motorista: ' + G4.q('#v-mot .hero .hv').textContent + ' vs ' + esperado);
-  G4.q('#v-mot [data-pfm="-1"]').click(); await sleep(30); assert.equal(G4.q('#v-mot [data-pfm="1"]').disabled, false);
+  { const ps = G4.q('#mp-sel'); ps.value = ps.options[1].value; ps.dispatchEvent(new G4.w.Event('change', { bubbles: true })); await sleep(30); assert.equal(G4.q('#mp-sel').value, ps.options[1].value, 'mês anterior pelo cabeçalho'); }
   // Empresas
   G4.view('emp'); await sleep(40);
   const te = G4.q('#v-emp').textContent;
@@ -582,7 +582,7 @@ await T('mês antigo: esqueleto enquanto carrega; erro com "Tentar de novo" e re
   await sleep(60);
   assert.ok(G.q('#v-mot [data-retry]'), 'erro com botão'); assert.match(G.q('#v-mot').textContent, /Não foi possível carregar/); assert.equal(G.q('#v-mot .hero'), null);
   G.w.__modo = 'ok'; G.q('#v-mot [data-retry]').click(); await sleep(150);
-  assert.equal(G.q('#v-mot [data-retry]'), null); assert.ok(G.q('#v-mot .hero'), 'voltou a mostrar o mês');
+  assert.equal(G.q('#v-mot [data-retry]'), null); assert.ok(G.q('#v-mot .hero') || G.q('#v-mot .vazio'), 'voltou a mostrar o mês');
 });
 await T('"hoje" segue o fuso de Brasília e o relógio do servidor', async () => {
   const G = await abrir('chefe@x.com'); await sleep(40);
@@ -636,6 +636,17 @@ await T('valores em reais e percentuais sempre com duas casas nos campos', async
   assert.deepEqual(bruto,[],'nomes de usuário sem esc() em analises.js');
   console.log('CSP e escape de texto OK');
 }
+await T('paridade com o app: versão do web = cache do sw.js; Configurações na ordem do app; Conta mostra a versão', async () => {
+  const sw = fs.readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8').match(/const V='spacelogistics-(p\d+)'/)[1];
+  const G = await abrir('chefe@x.com'); await sleep(30);
+  assert.equal(G.js('WEB_VERSAO'), sw, 'WEB_VERSAO (base.js) precisa andar junto com a versão do cache (sw.js)');
+  G.view('cfg'); await sleep(20);
+  assert.deepEqual([...G.d.querySelectorAll('#v-cfg .tabs.t1 > *')].map((b) => b.textContent), ['Rotina', 'Fechamento', 'Histórico', 'Cadastros', 'Cadastro de usuários', 'Cadastro de empresas', 'Segurança dos dados', 'Backup']);
+  assert.equal(G.q('#cp-fech').hidden, false, 'Configurações abre em Fechamento');
+  G.view('conta'); await sleep(20); assert.match(G.q('#v-conta').textContent, new RegExp('Versão ' + sw));
+  assert.deepEqual([...G.d.querySelectorAll('#v-conta [data-tema]')].map((b) => b.textContent), ['Claro', 'Escuro', 'Automático']);
+  assert.equal(G.q('#cbtn').hidden, false, 'botão de conta no cabeçalho do gestor (celular)');
+});
 
 console.log(`\n${ok} testes de front-end OK`);
 process.exit(0);

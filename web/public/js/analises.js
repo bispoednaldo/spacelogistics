@@ -22,7 +22,7 @@ function dkQuinzHtml(rows,m){
   const dl=(a,b)=>(isNaN(a)||isNaN(b)||!b)?'—':(a>=b?'↑ ':'↓ ')+pf(Math.abs((a-b)/b*100))+'%';
   const rw=(t,f)=>`<tr><td class="l">${t}</td>${R.map(r=>`<td class="r">${f(r)}</td>`).join('')}</tr>`;
   const cl=R[1].dias&&R[0].dias?(R[1].mg>=R[0].mg?'pos':'neg'):'';
-  return `<section class="pn"><header class="ph"><h3>Quinzenas de ${mname(m)}</h3></header><div class="tw"><table class="dt"><thead><tr><th class="l"></th><th class="r">1ª (dia 1 a 15)</th><th class="r">2ª (dia 16 em diante)</th></tr></thead><tbody>
+  return `<section class="pn"><header class="ph"><h3>Quinzenas do mês</h3></header><div class="tw"><table class="dt qz"><thead><tr><th class="l"></th><th class="r">1ª (dia 1 a 15)</th><th class="r">2ª (dia 16 em diante)</th></tr></thead><tbody>
     ${rw('Ganho bruto',r=>`<b>${brl(r.c.ger)}</b>`)}${rw('Pacotes entregues',r=>num(r.c.ent,0))}${rw('Taxa de sucesso',r=>r.c.ent+r.c.fal?pct(r.c.suc):'—')}${rw('Dias com registro',r=>r.dias)}${rw('Ganho por dia',r=>r.dias?brl(r.mg):'—')}
     </tbody><tfoot><tr><td class="l">2ª sobre a 1ª (ganho por dia)</td><td class="r"></td><td class="r ${cl}"><b>${dl(R[1].mg,R[0].mg)}</b></td></tr></tfoot></table></div></section>`;
 }
@@ -32,12 +32,12 @@ function dkRentabHtml(rows){
   const E=empresas().map(em=>{const L=rows.map(([k,e])=>visao(e,{emp:em.id})).filter(Boolean);return L.length?{em,c:calc(L)}:null}).filter(Boolean);
   if(E.length<2)return ''; // com uma só empresa os mesmos números já estão nos indicadores do topo
   const f=v=>isNaN(v)?'—':brl(v);
-  return `<section class="pn"><header class="ph"><h3>Rentabilidade por empresa</h3><span class="mut sm">O que cada empresa paga pelo tempo e pela rota</span></header><div class="tw"><table class="dt"><thead><tr><th class="l">Empresa</th><th class="r">Ganho por hora</th><th class="r">Ganho por parada</th><th class="r">Pacotes por hora</th><th class="r">Taxa</th></tr></thead><tbody>${E.map(({em,c})=>`<tr><td class="l"><b>${esc(em.nome)}</b></td><td class="r">${f(c.rh)}</td><td class="r">${f(c.rpar)}</td><td class="r">${isNaN(c.pph)?'—':num(c.pph,0)}</td><td class="r">${dkTxCell(c,+em.metaSuc||0)}</td></tr>`).join('')}</tbody></table></div></section>`;
+  return `<section class="pn"><header class="ph"><h3>Rentabilidade por empresa</h3><span class="mut sm">O que cada empresa paga pelo tempo e pela rota</span></header><div class="tw"><table class="dt rs"><thead><tr><th class="l">Empresa</th><th class="r">Ganho por hora</th><th class="r">Ganho por parada</th><th class="r">Pacotes por hora</th><th class="r">Taxa</th></tr></thead><tbody>${E.map(({em,c})=>`<tr><td class="l"><b>${esc(em.nome)}</b></td><td class="r" data-l="Ganho por hora">${f(c.rh)}</td><td class="r" data-l="Ganho por parada">${f(c.rpar)}</td><td class="r" data-l="Pacotes por hora">${isNaN(c.pph)?'—':num(c.pph,0)}</td><td class="r" data-l="Taxa">${dkTxCell(c,+em.metaSuc||0)}</td></tr>`).join('')}</tbody></table></div></section>`;
 }
 
 // tendência: taxa de sucesso nas últimas 4 semanas (janelas de 7 dias terminando hoje, ou no fim do mês consultado)
-function dkTendencia(pred,quem){
-  const hk=hoje(),curMes=dkMes===hk.slice(0,7),fim=curMes?hk:dkMes+'-'+String(new Date(+dkMes.slice(0,4),+dkMes.slice(5),0).getDate()).padStart(2,'0');
+function dkTendencia(pred,quem,mes){
+  mes=mes||dkMes;const hk=hoje(),curMes=mes===hk.slice(0,7),fim=curMes?hk:mes+'-'+String(new Date(+mes.slice(0,4),+mes.slice(5),0).getDate()).padStart(2,'0');
   const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
   const f0=new Date(fim+'T12:00:00'),W=[0,1,2,3].map(i=>{const a=new Date(f0);a.setDate(a.getDate()-i*7-6);const b=new Date(f0);b.setDate(b.getDate()-i*7);return [iso(a),iso(b)]}).reverse();
   const ids=quem||[...new Set(Object.keys(docs).flatMap(k=>Object.keys(docs[k])))];
@@ -46,13 +46,13 @@ function dkTendencia(pred,quem){
     return {id,nome:motNome(id),C};
   }).filter(r=>r.C.some(Boolean)).map(r=>({...r,W}));
 }
-function dkTendHtml(pred,quem,titulo){
-  const T=dkTendencia(pred||{},quem);if(!T.length)return '';
+function dkTendHtml(pred,quem,titulo,mes){
+  const T=dkTendencia(pred||{},quem,mes);if(!T.length)return '';
   const W=T[0].W,ht=W.map(([a,b])=>`<th class="r">${dbr(a)} a ${dbr(b)}</th>`).join('');
   const lin=T.map(r=>{
     const v=r.C.map(c=>c&&c.ent+c.fal?c.suc:NaN),ok=v.filter(x=>!isNaN(x)),d=ok.length>1?(ok[ok.length-1]-ok[0])*100:NaN;
-    return `<tr><td class="l"><b>${esc(r.nome)}</b></td>${v.map(x=>`<td class="r">${isNaN(x)?'—':pct(x)}</td>`).join('')}<td class="r ${isNaN(d)?'':d>=0?'pos':'neg'}"><b>${isNaN(d)?'—':(d>=0?'↑ ':'↓ ')+num(Math.abs(d),2)+' pp'}</b></td></tr>`}).join('');
-  return `<section class="pn"><header class="ph"><h3>${titulo||'Taxa de sucesso nas últimas 4 semanas'}</h3><span class="mut sm">Janelas de 7 dias, da mais antiga para a mais recente</span></header><div class="tw"><table class="dt"><thead><tr><th class="l">${pred&&pred.mot?'Motorista':'Motorista'}</th>${ht}<th class="r">Variação</th></tr></thead><tbody>${lin}</tbody></table></div></section>`;
+    return `<tr><td class="l"><b>${esc(r.nome)}</b></td>${v.map((x,i)=>`<td class="r" data-l="${dbr(W[i][0])} a ${dbr(W[i][1])}">${isNaN(x)?'—':pct(x)}</td>`).join('')}<td class="r ${isNaN(d)?'':d>=0?'pos':'neg'}" data-l="Variação"><b>${isNaN(d)?'—':(d>=0?'↑ ':'↓ ')+num(Math.abs(d),2)+' pp'}</b></td></tr>`}).join('');
+  return `<section class="pn"><header class="ph"><h3>${titulo||'Taxa de sucesso nas últimas 4 semanas'}</h3><span class="mut sm">Janelas de 7 dias, da mais antiga para a mais recente</span></header><div class="tw"><table class="dt rs"><thead><tr><th class="l">Motorista</th>${ht}<th class="r">Variação</th></tr></thead><tbody>${lin}</tbody></table></div></section>`;
 }
 
 // dias com insucesso acima do normal (média + 1,5 desvio, no mínimo 3 insucessos, com pelo menos 5 dias no mês)

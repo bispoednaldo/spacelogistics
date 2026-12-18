@@ -177,4 +177,5 @@ document.addEventListener('click',async ev=>{
   const l=obAll();l.push({u:x.u,method:x.method,path:x.path,body:x.body,v:x.erro==='conflito'?x.vs:x.v});obSave(l);tirar();
   await flush();await carregar(true);
 });
-
+// versão do aplicativo web (a mesma do cache em sw.js; um teste confere que as duas andam juntas)
+const WEB_VERSAO='p67';

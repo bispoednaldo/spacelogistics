@@ -8,7 +8,8 @@ import { Botao, Card, Chips, Folha, Icone, SeletorMes, T, s } from '../ui';
 import { C } from '../theme';
 import { brl, dbr, num, pct, somaMes } from '../format';
 import { fmtH, metaSucesso, plural, porEmpresa, porMotorista, recorte, somar } from '../stats';
-import { Calendario, ContribuicaoEmpresas, Destaque, DespesasMes, Evolucao, Indicadores, Insucessos, Ranking, corSucesso, horasPorDia, porParada, projecao } from '../secoes';
+import { GanhoTaxa, PorDiaSemana, Quinzenas, Rentabilidade, Tendencia } from '../analises';
+import { Calendario, ContribuicaoEmpresas, Destaque, DestaquesMes, DespesasMes, Evolucao, Indicadores, Insucessos, Ranking, corSucesso, horasPorDia, porParada, projecao } from '../secoes';
 import type { Registro } from '../types';
 
 const resumo = (metodo: string, d: any) => metodo === 'DELETE' ? 'excluir o dia'
@@ -155,11 +156,19 @@ export default function Inicio({ mes: m, onMes }: { mes?: string; onMes?: (m: st
         </Card>
       )}
 
+      {G ? <>
+        <GanhoTaxa L={L} mes={mes} meta={metaSuc} />
+        <PorDiaSemana L={L} meta={metaSuc} />
+        <Quinzenas L={L} />
+        {!sel ? <Rentabilidade L={L} /> : null}
+      </> : null}
       <Insucessos L={L} meta={metaSuc} />
       {G ? <>
         <Evolucao L={L} mes={mes} />
+        {!sel ? <Tendencia mes={mes} /> : null}
         <Ranking L={L} onNome={(id) => nav.ir({ tela: 'motorista', mot: id, data: mes })} />
         {!sel && motGer ? <Ranking L={L} tipo="emp" /> : null}
+        <DestaquesMes L={L} />
       </> : <>
         <Calendario L={L} mes={mes} meta={metaSuc} />
         {E.length > 1 || E.some((e) => e.metaGanho || e.metaSuc) ? <ContribuicaoEmpresas L={L} liq={x.liq} texto="da receita líquida" /> : null}

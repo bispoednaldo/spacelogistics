@@ -253,31 +253,6 @@ export function DestaquesMes({ L }: { L: Registro[] }) {
   );
 }
 
-export function ComparacaoEquipe({ L, id }: { L: Registro[]; id: string }) {
-  const app = useApp();
-  const T2 = porMotorista(L, app.nome).filter((m) => m.ent + m.fal > 0), eu = T2.find((m) => m.id === id);
-  if (!eu || T2.length < 2) return null;
-  const M: [string, (o: NonNullable<typeof eu>) => number, (v: number) => string][] = [
-    ['Taxa de sucesso', (o) => o.suc, pct], ['Pacotes por dia', (o) => (o.dias ? o.ent / o.dias : NaN), (v) => num(v)], ['Ganho por hora', (o) => (o.hr ? o.ger / o.hr : NaN), brl]];
-  return (
-    <Card>
-      <T v="b">Comparação com a equipe</T>
-      <T v="mut">Média dos motoristas com registro no mês</T>
-      {M.map(([l, f, fm]) => {
-        const vals = T2.map(f).filter((v) => !isNaN(v)), v = f(eu);
-        if (isNaN(v)) return null;
-        const med = vals.reduce((a, b) => a + b, 0) / vals.length, dp = med > 0 ? (v - med) / med : NaN;
-        return (
-          <View key={l} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <View style={{ flex: 1 }}><T v="b">{l}</T><T v="mut">equipe {fm(med)} · {vals.filter((x) => x > v).length + 1}º de {vals.length}</T></View>
-            <View style={{ alignItems: 'flex-end' }}><T v="b">{fm(v)}</T>{isNaN(dp) ? null : <T v="mut" cor={dp >= 0 ? C.okText : C.errText}>{dp >= 0 ? '↑' : '↓'} {num(Math.abs(dp) * 100, 2)}%</T>}</View>
-          </View>
-        );
-      })}
-    </Card>
-  );
-}
-
 export function DespesasMes({ L }: { L: Registro[] }) {
   const cats: Record<string, number> = {};
   L.forEach((r) => (r.dia.desp || []).forEach((d) => { cats[d.cat] = (cats[d.cat] || 0) + (+d.val || 0); }));
