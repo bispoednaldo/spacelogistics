@@ -48,7 +48,8 @@ with sync_playwright() as p:
     assert pg.locator('#v-res .hero.dkh').count()==1 and pg.locator('#v-res .kbar .kb').count()==4,'destaque escuro + 4 indicadores'
     assert pg.locator('#v-res .dka .al').count()>=1 and pg.locator('#v-res .dka .bdg').count()==1,'Precisa de atenção em lista'
     assert pg.locator('#v-res svg.dkc').count()==1 and pg.locator('#v-res svg.dkc polyline').count()==1 and pg.locator('#v-res svg.dkc line[stroke-dasharray]').count()==1,'gráfico combinado: barras + linha de taxa + meta'
-    assert pg.locator('#v-res .heat .hc').count()==31 and pg.locator('#v-res .heat .hc.on').count()==1,'faixa de dias do mês com o dia atual marcado'
+    assert pg.locator('#v-res .heat').count()==0 and pg.locator('#v-res .cal').count()==0 and 'Evolução' not in pg.inner_text('#v-res'),'sem faixa de dias, calendário nem Evolução (redundantes com o gráfico)'
+    assert 'Melhor dia' in pg.inner_text('#v-res .pn.evo') and 'Dias não trabalhados' in pg.inner_text('#v-res'),'rodapé melhor/pior dia e bloco Dias não trabalhados'
     assert pg.locator('#v-res .dkrk .card').count()==2 and pg.locator('#v-res .dkrk table.dt').count()==0,'rankings de motoristas e de empresas'
     pg.locator('#v-res .evh').first.click();pg.wait_for_timeout(100);assert pg.is_visible('#v-res .evtip') and 'taxa' in pg.inner_text('#v-res .evtip'),'tooltip com ganho e taxa'
     pg.click('#v-res [data-dx-ev=sem]');pg.wait_for_timeout(150);assert pg.locator('#v-res svg.dkc .evh').count()<=6,'semanal'
@@ -63,9 +64,9 @@ with sync_playwright() as p:
     if pg.is_enabled('#dm-prev'):
         m0=pg.input_value('#dm-sel');pg.click('#dm-prev');pg.wait_for_timeout(300);assert pg.input_value('#dm-sel')!=m0,'mês anterior'
         pg.click('#dm-next');pg.wait_for_timeout(300);assert pg.input_value('#dm-sel')==m0,'volta ao mês atual'
-    pg.click('#side [data-v=mot]');pg.wait_for_timeout(150);assert pg.locator('#dpills [data-dx-sel]').count()==3 and pg.locator('#v-mot .hy1 .kbar').count()==1 and pg.locator('#v-mot .cal .cd').count()>=28 and pg.locator('#v-mot .cal .cd.ok,#v-mot .cal .cd.bad').count()>=1 and pg.locator('#v-mot .rgr').count()==3 and pg.locator('#v-mot .rgr .gd.me').count()==3 and pg.locator('#v-mot tbody tr.lk-row').count()>=1,'Motorista: ficha com calendário, régua de comparação (ponto vermelho) e registros do mês'
+    pg.click('#side [data-v=mot]');pg.wait_for_timeout(150);assert pg.locator('#dpills [data-dx-sel]').count()==3 and pg.locator('#v-mot .hy1 .kbar').count()==1 and pg.locator('#v-mot .cal').count()==0 and pg.locator('#v-mot .rgr').count()==3 and pg.locator('#v-mot .rgr .gd.me').count()==3 and pg.locator('#v-mot tbody tr.lk-row').count()>=1,'Motorista: ficha sem calendário, régua de comparação (ponto vermelho) e registros do mês'
     pg.click('#dpills [data-dx-sel]:nth-child(2)');pg.wait_for_timeout(200);assert pg.locator('#dpills [data-dx-sel].on').count()==1,'troca de motorista'
-    pg.click('#side [data-v=emp]');pg.wait_for_timeout(150);assert pg.locator('#dpills [data-dx-sel]').count()==3 and pg.locator('#v-emp .hy1 .kbar').count()==1 and pg.locator('#v-emp .cal .cd').count()>=28 and pg.locator('#v-emp .sp2').count()==1 and pg.locator('#v-emp tbody tr.lk-row').count()>=1,'Empresas: seletor na barra + ficha no mesmo desenho'
+    pg.click('#side [data-v=emp]');pg.wait_for_timeout(150);assert pg.locator('#dpills [data-dx-sel]').count()==3 and pg.locator('#v-emp .hy1 .kbar').count()==1 and pg.locator('#v-emp .cal').count()==0 and pg.locator('#v-emp .sp2').count()==1 and pg.locator('#v-emp tbody tr.lk-row').count()>=1,'Empresas: seletor na barra + ficha no mesmo desenho'
     pg.click('#side [data-v=dias]');pg.wait_for_timeout(150);assert pg.locator('#v-dias table.dt tbody tr').count()>=1,'Dias: tabela'
     n0=pg.locator('#v-dias table.dt tbody tr').count();pg.click('#dpills [data-dx-dmot]:nth-child(2)');pg.wait_for_timeout(150);assert pg.locator('#v-dias table.dt tbody tr').count()<n0,'Dias: filtro por motorista'
     pg.click('#side [data-v=conta]');pg.wait_for_timeout(150);assert not pg.is_visible('#dpills'),'seletores só nas telas que os usam'
@@ -113,6 +114,7 @@ with sync_playwright() as p:
     assert pg3.evaluate("document.documentElement.scrollWidth<=innerWidth"),'sem rolagem horizontal'
     # calendário: o tooltip nunca sai do bloco do calendário; registro do dia aberto trava a rolagem da página de trás
     pg3.evaluate("setView('emp')");pg3.wait_for_timeout(400)
+    assert pg3.locator('.cal').count()==0,'gestor: calendário só existe na versão do motorista'
     for i in range(pg3.locator('.cal [data-cal]').count()):
         c=pg3.locator('.cal [data-cal]').nth(i);c.scroll_into_view_if_needed();c.click();pg3.wait_for_timeout(50)
         r=pg3.evaluate("(()=>{const t=document.querySelector('.caltip:not([hidden])'),w=t.closest('.calw').getBoundingClientRect(),a=t.getBoundingClientRect();return a.top>=w.top-1&&a.bottom<=w.bottom+1&&a.left>=w.left-1&&a.right<=w.right+1})()")

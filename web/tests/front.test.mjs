@@ -447,13 +447,13 @@ await T('gestor: Dias e Relatórios em Mais; seções Motorista e Empresas', asy
   // Motorista
   G4.view('mot'); await sleep(40);
   const t = G4.q('#v-mot').textContent;
-  for (const x of ['Motorista', 'Ganho no mês', 'Pacotes entregues', 'Taxa de sucesso', 'Ganho por hora', 'Ganho por pacote', 'Paradas', 'Horas trabalhadas', 'dia a dia', 'Destaques do mês', 'Maior taxa de sucesso em um dia', 'Maior volume entregue em um dia', 'Menor volume de insucesso em um dia']) assert.ok(t.includes(x), 'Motorista: falta ' + x);
-  assert.ok(G4.q('#v-mot #pf-sel').options.length >= 2); assert.equal(G4.q('#mpill').hidden, false, 'seletor de mês no cabeçalho (mesma posição do Início)'); assert.ok(G4.q('#v-mot svg.evo'), 'ficha com Evolução'); for (const x of ['Ganho por dia e taxa de sucesso', 'Por dia da semana', 'Quinzenas do mês', 'Evolução', 'Registros do mês']) assert.ok(t.includes(x), 'Motorista: falta ' + x);
+  for (const x of ['Motorista', 'Ganho no mês', 'Pacotes entregues', 'Taxa de sucesso', 'Ganho por hora', 'Ganho por pacote', 'Paradas', 'Horas trabalhadas', 'Destaques do mês', 'Maior taxa de sucesso em um dia', 'Maior volume entregue em um dia', 'Menor volume de insucesso em um dia']) assert.ok(t.includes(x), 'Motorista: falta ' + x);
+  assert.ok(G4.q('#v-mot #pf-sel').options.length >= 2); assert.equal(G4.q('#mpill').hidden, false, 'seletor de mês no cabeçalho (mesma posição do Início)'); assert.ok(G4.q('#v-mot svg.dkc'), 'ficha com o gráfico unificado'); assert.ok(!G4.q('#v-mot .cal') && !G4.q('#v-mot svg.evo'), 'gestor: sem calendário nem Evolução (redundantes)'); assert.ok(/Melhor (dia|semana)/.test(t), 'rodapé melhor/pior dia no gráfico'); for (const x of ['Ganho por dia e taxa de sucesso', 'Por dia da semana', 'Quinzenas do mês', 'Registros do mês']) assert.ok(t.includes(x), 'Motorista: falta ' + x); assert.equal(t.includes('Evolução'), false);
   assert.match(G4.q('#v-mot .hero').textContent, /vs mesmo período de|para comparar|Carregando comparativo/);
   assert.equal(/Observações|\bkm\b/i.test(t), false);
   const ids = [...G4.q('#v-mot #pf-sel').options].map((o) => o.value);
   for (const id of ids) { const sel = G4.q('#v-mot #pf-sel'); await sleep(1); sel.value = id; sel.dispatchEvent(new G4.w.Event('change', { bubbles: true })); assert.equal(G4.q('#v-mot #pf-sel').value, id); }
-  assert.ok(G4.q('#v-mot svg.evo'), 'ficha do motorista com gráfico de evolução (mesmos blocos do desktop)');
+  assert.ok(G4.q('#v-mot svg.dkc'), 'ficha do motorista com o gráfico unificado');
   { const c = G4.q('#v-mot .cal [data-cal]'); if (c) { c.click(); const tp = G4.q('#v-mot .caltip'); assert.ok(!tp.hidden && /Ganho no dia/.test(tp.textContent) && /R\$/.test(tp.textContent), 'tooltip com o ganho do dia'); assert.equal(G4.d.querySelector('#dlg').open, false, 'não abre o lançamento'); c.click(); assert.ok(tp.hidden, 'segundo toque fecha'); } }
   // valores do motorista escolhido batem com o total dele nos registros
   const joao = G4.js('meta.motoristas.find(m=>m.nome==="João").id'); { const sel = G4.q('#v-mot #pf-sel'); sel.value = joao; sel.dispatchEvent(new G4.w.Event('change', { bubbles: true })); }
@@ -463,7 +463,7 @@ await T('gestor: Dias e Relatórios em Mais; seções Motorista e Empresas', asy
   // Empresas
   G4.view('emp'); await sleep(40);
   const te = G4.q('#v-emp').textContent;
-  for (const x of ['Empresas', 'Ganho no mês', 'Pacotes entregues', 'Taxa de sucesso', 'Ganho por pacote', 'Paradas', 'dia a dia', 'Ranking de motoristas', 'Maior taxa de sucesso em um dia', 'Maior volume entregue em um dia', 'Menor volume de insucesso em um dia']) assert.ok(te.includes(x), 'Empresas: falta ' + x);
+  for (const x of ['Empresas', 'Ganho no mês', 'Pacotes entregues', 'Taxa de sucesso', 'Ganho por pacote', 'Paradas', 'Ranking de motoristas', 'Maior taxa de sucesso em um dia', 'Maior volume entregue em um dia', 'Menor volume de insucesso em um dia']) assert.ok(te.includes(x), 'Empresas: falta ' + x);
   assert.ok(G4.q('#v-emp #pf-sel').options.length >= 1); assert.ok(G4.q('#v-emp .rk'));
   G4.q('#v-emp [data-rk=pac]').click(); assert.ok(G4.q('#v-emp [data-rk=pac]').classList.contains('on'));
   // top 5 com cores diferentes (sem vermelho); sub-blocos por motorista; destaques coloridos; clique no nome abre o Motorista
@@ -551,11 +551,11 @@ await T('backup automático semanal das despesas: sem alerta, cópia só no apar
   D.js("DESPL={};gravDesp()"); const b = [...D.d.querySelectorAll('#v-conta button')].find((x) => /Restaurar cópia automática/.test(x.textContent)); b.click();
   assert.equal(D.js("DESPL['2026-12-01'][0].val"), 20);
 });
-await T('Evolução: sem valores sobre as barras; tooltip ao tocar na barra; "Por empresa" sem "(meta …)"', async () => {
+await T('Gráfico unificado (ganho + taxa): sem valores sobre as barras; tooltip ao tocar na barra; "Por empresa" sem "(meta …)"', async () => {
   const G = await abrir('chefe@x.com'); await sleep(60);
   G.view('res'); await sleep(40); { const b = G.q('#v-res [data-rm="-1"]'); if (b) b.click(); } await sleep(150);
-  assert.equal(G.d.querySelectorAll('#v-res svg.evo text').length > 0, true, 'rótulos dos eixos continuam');
-  assert.equal([...G.d.querySelectorAll('#v-res svg.evo text')].some((t) => /,\d\d|mil/.test(t.textContent)), false, 'sem valores nas barras');
+  assert.equal(G.d.querySelectorAll('#v-res svg.dkc text').length > 0, true, 'rótulos dos eixos continuam');
+  assert.equal([...G.d.querySelectorAll('#v-res svg.dkc text')].some((t) => /R\$/.test(t.textContent)), false, 'sem valores nas barras');
   const hs = [...G.d.querySelectorAll('#v-res .evh')]; assert.ok(hs.length >= 1);
   const tip = G.q('#v-res .evtip'); assert.equal(tip.hidden, true);
   hs[0].dispatchEvent(new G.w.MouseEvent('click', { bubbles: true })); assert.equal(tip.hidden, false); assert.match(tip.textContent, /\d\d\/\d\d/); assert.match(tip.textContent, /R\$/);

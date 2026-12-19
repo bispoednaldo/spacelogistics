@@ -227,28 +227,6 @@ function despDonut(ce,s){
 }
 const EVOK='entregas_evo';
 let evoV=(()=>{try{return localStorage.getItem(EVOK)==='sem'?'sem':'dia'}catch(e){return 'dia'}})();
-// líquido por dia ou por semana (domingo a sábado) do mês exibido
-function evoHtml(cur,o){
-  o=o||{};const campo=o.campo||'liq',rot=campo==='liq'?'líquido':'ganho';
-  const ult=new Date(+cur.slice(0,4),+cur.slice(5),0).getDate(),pd=n=>cur+'-'+String(n).padStart(2,'0');
-  const rows=o.rows||inMonth(cur),liqDe=(a,b)=>calc(rows.filter(([k])=>k>=pd(a)&&k<=pd(b)).map(r=>r[1]))[campo];
-  let V=[];
-  if(evoV==='dia'){for(let n=1;n<=ult;n++)V.push({a:n,b:n,t:String(n),v:liqDe(n,n)})}
-  else{let a=1;for(let n=1;n<=ult;n++){const dow=new Date(+cur.slice(0,4),+cur.slice(5)-1,n).getDay();if(dow===6||n===ult){V.push({a,b:n,t:a===n?String(a):a+'–'+n,v:liqDe(a,n)});a=n+1}}}
-  const mx=Math.max(1,...V.map(x=>x.v)),W=320,H=150,top=22,bot=22,ph=H-top-bot,st=(W-20)/V.length,dia=evoV==='dia',bw=dia?Math.max(3,st-3):Math.min(36,st-12);
-  const k=n=>n>=1000?pf(n/1000)+' mil':pf(n),maxI=V.findIndex(x=>x.v===mx&&x.v>0);
-  const hojeK=hoje(),bars=V.map((x,i)=>{const h=Math.max(2,x.v/mx*ph),cx=10+st*i+st/2,y=top+ph-h,on=hojeK>=pd(x.a)&&hojeK<=pd(x.b),fut=pd(x.a)>hojeK&&cur===hojeK.slice(0,7);
-    const lab=dia?(i===maxI):x.v>0,tl=dia?(x.a===1||(x.a%5===0&&ult-x.a>=3)||x.a===ult):true;
-    return (fut||!(x.v>0)?'':`<rect x="${(cx-bw/2).toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="${dia?2:5}" fill="${on?'var(--acb)':'var(--acl)'}"/>`)
-      +(!fut&&x.v>0?`<rect class="evh" data-evb="${i}" data-evt="${esc(dia?dbr(pd(x.a)):(x.a===x.b?dbr(pd(x.a)):dbr(pd(x.a))+' a '+dbr(pd(x.b))))}" data-evv="${esc(brl(x.v))}" x="${(10+st*i).toFixed(1)}" y="${top-4}" width="${st.toFixed(1)}" height="${ph+4}" fill="transparent" tabindex="0" role="button" aria-label="${esc((dia?dbr(pd(x.a)):x.t)+': '+brl(x.v))}"/>`:'')
-      +(tl?`<text x="${cx.toFixed(1)}" y="${H-6}" text-anchor="middle" font-size="${dia?10:11}" font-weight="${on?700:500}" fill="${on?'var(--tx)':'var(--mut)'}">${x.t}</text>`:'')}).join('');
-  const bt=[['dia','Diário'],['sem','Semanal']].map(([v,t])=>`<button type="button" data-ev="${v}" class="${v===evoV?'on':''}" aria-pressed="${v===evoV}">${t}</button>`).join('');
-  return `<div class="card"><div class="row sp"><b>Evolução</b><span class="mut">${rot} · ${mname(cur).split(' ')[0]}</span></div>
-    <div class="tabs s2" role="group" aria-label="Visualização da evolução" style="margin:10px 0 0">${bt}</div>
-    <div class="evw"><svg class="evo" role="group" aria-label="Gráfico de ${rot} ${dia?'por dia':'por semana'}; toque numa barra para ver o valor" viewBox="0 0 ${W} ${H}">${bars}</svg><div class="evtip" role="status" hidden></div></div>
-${(()=>{const P=V.filter(x=>x.v>0);if(!P.length)return '';const b=P.reduce((a,x)=>x.v>a.v?x:a),md=P.reduce((s,x)=>s+x.v,0)/P.length;return `<div class="evsum"><span><span class="mut">${dia?'Melhor dia':'Melhor semana'}</span> <b>${b.a===b.b?dbr(pd(b.a)):dbr(pd(b.a))+' a '+dbr(pd(b.b))}</b> · ${brl(b.v)}</span><span><span class="mut">Média ${dia?'por dia com registro':'por semana'}</span> <b>${brl(md)}</b></span></div>`})()}
-    <table class="sr"><caption>${cap(rot)} ${dia?'por dia':'por semana'} em ${esc(mname(cur))}</caption><thead><tr><th scope="col">${dia?'Dia':'Semana'}</th><th scope="col">${cap(rot)}</th></tr></thead><tbody>${V.filter(x=>x.v>0).map(x=>`<tr><th scope="row">${x.t}</th><td>${brl(x.v)}</td></tr>`).join('')||'<tr><td colspan="2">Sem registros</td></tr>'}</tbody></table></div>`;
-}
 // tooltip das barras do gráfico de evolução: toque/clique na barra mostra data e valor; toque fora fecha
 function evoTip(el){
   const w=el.closest('.evw');if(!w)return;const tip=w.querySelector('.evtip'),on=w.querySelector('.evh.on');
@@ -305,6 +283,7 @@ function renderRes(){
   }
   h+=insucessosHtml(rows,metaSuc);
   if(!G&&rows.length)h+=`<div class="card"><b style="display:block;margin-bottom:8px">${(x=>x[0].toUpperCase()+x.slice(1))(mname(cur))} dia a dia</b><div class="mut" style="margin-bottom:8px;font-size:12px">Pacotes entregues${metaSuc>0?' · verde = na meta':''} · toque num dia para ver o ganho</div>${dkCal(rows,cur,metaSuc,eu.id)}</div>`;
+  if(!G){h+=dkCompMesHtml(cur,rows,null,'liq','card')+dkDiasNaoHtml(cur,rows,false,'card')}
   if(!comp){
     const E=empresas(), pe=pe0;
     if(!G&&pe.some(o=>o.rotas>0)&&(E.length>1||E.some(x=>+x.metaGanho||+x.metaSuc))){
@@ -350,12 +329,11 @@ function renderPf(kind){
 ['mot','emp'].forEach(kind=>{
   const box=$('#v-'+kind);
   box.addEventListener('click',ev=>{
-    const S=PF[kind],km=ev.target.closest('[data-rkm]'),ve=ev.target.closest('[data-ev]'),r=ev.target.closest('[data-rk]'),re=ev.target.closest('[data-rke]');
+    const S=PF[kind],km=ev.target.closest('[data-rkm]'),r=ev.target.closest('[data-rk]'),re=ev.target.closest('[data-rke]');
     if(km&&kind==='emp'){const id=km.dataset.rkm,igual=S.dm&&S.dm.emp===S.id&&S.dm.mes===S.mes&&S.dm.mot===id;S.dm=igual?null:{emp:S.id,mes:S.mes,mot:id};render();
       const bl=$('#pf-dm');if(bl){if(bl.scrollIntoView)bl.scrollIntoView({block:'nearest',behavior:(window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches)?'auto':'smooth'});anunciar('Desempenho de '+((km.textContent||'').replace(/^\d+\.\s*/,'').trim()))}}
     else if(ev.target.closest('[data-dmx]')){S.dm=null;render()}
     else if(km)abrirMot(km.dataset.rkm,S.mes);
-    else if(ve){evoV=ve.dataset.ev==='sem'?'sem':'dia';try{localStorage.setItem(EVOK,evoV)}catch(e){}render();reFoco('data-ev',evoV)}
     else if(re){rankVE=re.dataset.rke;try{localStorage.setItem(RANKE,rankVE)}catch(e){}render();reFoco('data-rke',rankVE)}
     else if(r){rankV=r.dataset.rk;try{localStorage.setItem(RANKK,rankV)}catch(e){}render();reFoco('data-rk',rankV)}
   });
@@ -396,14 +374,13 @@ function drawMeta(){
 document.addEventListener('click',ev=>{const b=ev.target.closest('[data-retry]');if(!b)return;const m=b.dataset.retry;delete mesErro[m];const pc=garantirMes(m);render();pc.then(ch=>{if(ch)render()})});
 function reFoco(attr,val){const f=[...document.querySelectorAll('#v-'+view+' ['+attr+']')].find(x=>x.getAttribute(attr)===val);if(f)f.focus({preventScroll:true})}
 $('#v-res').addEventListener('click',ev=>{
-  const c=ev.target.closest('[data-emp]'),r=ev.target.closest('[data-rk]'),re=ev.target.closest('[data-rke]'),rm=ev.target.closest('[data-rm]'),hj=ev.target.closest('[data-hoje]'),ve=ev.target.closest('[data-ev]'),wa=ev.target.closest('[data-wall]');
+  const c=ev.target.closest('[data-emp]'),r=ev.target.closest('[data-rk]'),re=ev.target.closest('[data-rke]'),rm=ev.target.closest('[data-rm]'),hj=ev.target.closest('[data-hoje]'),wa=ev.target.closest('[data-wall]');
   if(wa){const ab=wa.getAttribute('aria-expanded')!=='true';document.querySelectorAll('#v-res [data-wx]').forEach(x=>x.hidden=!ab);wa.setAttribute('aria-expanded',String(ab));wa.textContent=ab?'Ver menos':'Ver todos';return}
   const km=ev.target.closest('[data-rkm]');
   if(ev.target.closest('[data-ped]')){setView('cfg');cfgS.ct='fech';showCfg();return}
   if(km)abrirMot(km.dataset.rkm,(typeof isDesk==='function'&&isDesk())?dkMes:resMes);
   else if(hj){const k=hoje();if(entries[k]){if(travado(k,eu.id))bloqueioAcao(k);else openForm(k,eu.id)}else openForm()}
   else if(rm){if(rm.disabled)return;const n=dMes(resMes,+rm.dataset.rm);resMes=n;const pc=garantirMes(n);renderRes();reFoco('data-rm',rm.dataset.rm);pc.then(ch=>{if(ch&&view==='res'&&resMes===n)renderRes()})}
-  else if(ve){evoV=ve.dataset.ev==='sem'?'sem':'dia';try{localStorage.setItem(EVOK,evoV)}catch(e){}render();reFoco('data-ev',evoV)}
   else if(re){rankVE=re.dataset.rke;try{localStorage.setItem(RANKE,rankVE)}catch(e){}render();reFoco('data-rke',rankVE)}
   else if(c){resEmp=c.dataset.emp;render();reFoco('data-emp',resEmp)}
   else if(r){rankV=r.dataset.rk;try{localStorage.setItem(RANKK,rankV)}catch(e){}render();reFoco('data-rk',rankV)}

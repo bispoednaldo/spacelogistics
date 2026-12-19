@@ -5,21 +5,11 @@ import { Pressable, View } from 'react-native';
 import { useApp } from '../store';
 import { useNav } from '../nav';
 import { Barra, Card, Icone, Seletor, T } from '../ui';
-import { brl, nomeMes, num, pct, somaMes, ultimoDia } from '../format';
+import { brl, nomeMes, num, pct, somaMes } from '../format';
 import { C } from '../theme';
 import { fmtH, metaSucesso, plural, porMotorista, recorte, somar } from '../stats';
 import { ComparacaoEmpresas, ComparacaoEquipe, GanhoTaxa, PorDiaSemana, PorMotorista, Quinzenas, RegistrosMes, Tendencia } from '../analises';
-import { Calendario, ContribuicaoEmpresas, Destaque, DestaquesMes, Evolucao, Indicadores, Insucessos, Ranking, corSucesso, porParada, projecao, type Item } from '../secoes';
-
-// dias do mês sem registro: no mês corrente contam só os dias já passados
-function diasParados(datas: string[], mes: string, hoje: string) {
-  if (mes > hoje.slice(0, 7)) return null;
-  const feitos = new Set(datas);
-  const total = mes < hoje.slice(0, 7) ? ultimoDia(mes) : +hoje.slice(8) - (feitos.has(hoje) ? 0 : 1);
-  if (total < 1) return null;
-  const trab = [...feitos].filter((k) => k.startsWith(mes) && k <= hoje).length;
-  return { total, parados: total - trab, pct: (total - trab) / total };
-}
+import { ComparaMesAnterior, ContribuicaoEmpresas, Destaque, DestaquesMes, Indicadores, diasParados, Insucessos, Ranking, corSucesso, porParada, projecao, type Item } from '../secoes';
 
 function Desempenho({ tipo, mot, data, mes: mG, onMes }: { tipo: 'mot' | 'emp'; mot?: string; data?: string; mes?: string; onMes?: (m: string) => void }) {
   const app = useApp(), nav = useNav(), hoje = app.hoje(), M = tipo === 'mot';
@@ -70,15 +60,14 @@ function Desempenho({ tipo, mot, data, mes: mG, onMes }: { tipo: 'mot' | 'emp'; 
       {L.length ? <>
         <DestaquesMes L={L} />
         <GanhoTaxa L={L} mes={mes} meta={meta} />
+        <ComparaMesAnterior L={L} anteriores={todos} mes={mes} />
       </> : <Card><T v="mut">Sem registros de {nome} em {nomeMes(mes)}.</T></Card>}
-      <Calendario L={L} mes={mes} meta={meta} />
       {M ? <ComparacaoEquipe L={app.registros.filter((r) => r.data.startsWith(mes))} id={atual} /> : <ComparacaoEmpresas L={app.registros.filter((r) => r.data.startsWith(mes))} id={atual} />}
       {M ? <ContribuicaoEmpresas L={L} texto="do ganho bruto" /> : <PorMotorista L={L} />}
       {L.length ? <>
         <PorDiaSemana L={L} meta={meta} />
         <Quinzenas L={L} />
         <Insucessos L={L} meta={meta} />
-        <Evolucao L={L} mes={mes} />
       </> : null}
       {M ? null : <Ranking L={L} onNome={(i) => setDm(dm === i ? '' : i)} />}
       {sel ? (

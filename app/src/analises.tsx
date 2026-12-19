@@ -42,6 +42,7 @@ export function GanhoTaxa({ L, mes, meta }: { L: Registro[]; mes: string; meta: 
   const pts = V.map((x, i) => (!fut(x) && !isNaN(x.tx) ? { i, x: Le + st * i + st / 2, y: ym(x.tx * 100), tx: x.tx } : null)).filter(Boolean) as { i: number; x: number; y: number; tx: number }[];
   const nome = (x: { a: number; b: number }) => (x.a === x.b ? dbr(pd(x.a)) : `${dbr(pd(x.a))} a ${dbr(pd(x.b))}`);
   const grade = C.line, rotulo = C.mut, linha = C.tx, barra = C.act;
+  const D = V.filter((x) => x.v > 0 && !fut(x)), melhor = D.length ? D.reduce((a, x) => (x.v > a.v ? x : a)) : null, pior = D.length > 1 ? D.reduce((a, x) => (x.v < a.v ? x : a)) : null;
   const nTick = Math.max(1, Math.ceil(V.length / Math.max(1, Math.floor(pw / 26))));
   return (
     <Card>
@@ -92,6 +93,10 @@ export function GanhoTaxa({ L, mes, meta }: { L: Registro[]; mes: string; meta: 
           {pts.map((p) => <Circle key={p.i} cx={p.x} cy={p.y} r={dia && V.length > 20 ? 3 : 4.5} fill={C.card} stroke={meta > 0 ? (p.tx * 100 >= meta ? C.okText : C.errText) : C.tx} strokeWidth={2.2} />)}
         </Svg>
       </Pressable>
+      {melhor ? <View style={{ gap: 2 }}>
+        <T v="mut">{dia ? 'Melhor dia' : 'Melhor semana'} <T v="b">{nome(melhor)}</T> · {brl(melhor.v)}{pior ? <T v="mut">  ·  {dia ? 'pior' : 'pior semana'} <T v="b">{nome(pior)}</T> · {brl(pior.v)}</T> : null}</T>
+        <T v="mut">Média {dia ? 'por dia com registro' : 'por semana'} <T v="b">{brl(D.reduce((a, x) => a + x.v, 0) / D.length)}</T></T>
+      </View> : null}
       <T v="mut">{meta > 0 ? 'Contorno verde = taxa na meta, vermelho = abaixo. ' : ''}Linha tracejada = meta de sucesso.</T>
     </Card>
   );

@@ -126,7 +126,7 @@ As tabelas `auditoria`, `fechamentos` e `liberacoes` são criadas sozinhas pela 
 - **Início:** seletor de mês em largura total; motorista com cartão escuro (anel de meta, líquido, bruto − despesas), cartão "Hoje" e donut de despesas (só neste aparelho).
 - **Meta (motorista):** meta mensal em R$ e meta de pacotes (semanal/mensal), salvas apenas no aparelho.
 - **Gestor:** "Ganho no mês" com comparativo contra o mesmo período do mês anterior, cartão "Precisa de atenção" (claro #FFEB9C/#9C5700; escuro #3A2E0B/#F5C451), rankings de motoristas e de empresas em blocos separados.
-- **Evolução (motorista):** gráfico de barras do líquido do mês exibido, com botões Diário e Semanal (domingo a sábado), acima de "Por empresa".
+- **Evolução removida:** o gráfico "Ganho por dia e taxa de sucesso" (gestor) absorveu a Evolução (rodapé com melhor/pior dia ou semana e média). O calendário existe só no Início do motorista; novos blocos: "Comparação com {mês anterior}" e "Dias não trabalhados".
 - **Comparativo:** os cartões "Ganho no mês" (gestor) e "Líquido no mês" (motorista) comparam com o mesmo período do mês anterior; o app carrega o mês anterior automaticamente.
 - **Registro do dia:** o campo Km foi substituído por **Paradas**; indicadores "por km" viraram "por parada" (valores antigos de km continuam guardados).
 - **Fonte:** Inter (variável, licença OFL) embutida em `public/fonts/` e carregada via `@font-face`, sem depender do Google Fonts (CSP `font-src 'self'`).

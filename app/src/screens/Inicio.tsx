@@ -9,7 +9,7 @@ import { C } from '../theme';
 import { brl, dbr, num, pct, somaMes } from '../format';
 import { fmtH, metaSucesso, plural, porEmpresa, porMotorista, recorte, somar } from '../stats';
 import { GanhoTaxa, PorDiaSemana, Quinzenas, Rentabilidade, Tendencia } from '../analises';
-import { Calendario, ContribuicaoEmpresas, Destaque, DestaquesMes, DespesasMes, Evolucao, Indicadores, Insucessos, Ranking, corSucesso, horasPorDia, porParada, projecao } from '../secoes';
+import { Calendario, ComparaMesAnterior, ContribuicaoEmpresas, DiasNaoTrabalhados, Destaque, DestaquesMes, DespesasMes, Indicadores, Insucessos, Ranking, corSucesso, horasPorDia, porParada, projecao } from '../secoes';
 import type { Registro } from '../types';
 
 const resumo = (metodo: string, d: any) => metodo === 'DELETE' ? 'excluir o dia'
@@ -165,12 +165,15 @@ export default function Inicio({ mes: m, onMes }: { mes?: string; onMes?: (m: st
       </> : null}
       <Insucessos L={L} meta={metaSuc} />
       {G ? <>
-        <Evolucao L={L} mes={mes} />
+        <ComparaMesAnterior L={L} anteriores={rec} mes={mes} />
         <Ranking L={L} onNome={(id) => nav.ir({ tela: 'motorista', mot: id, data: mes })} />
         {!sel && motGer ? <Ranking L={L} tipo="emp" /> : null}
+        {!sel ? <DiasNaoTrabalhados L={L} mes={mes} equipe /> : null}
         {!sel ? <Tendencia mes={mes} /> : null}
       </> : <>
         <Calendario L={L} mes={mes} meta={metaSuc} />
+        <ComparaMesAnterior L={L} anteriores={rec} mes={mes} campo="liq" />
+        <DiasNaoTrabalhados L={L} mes={mes} />
         {E.length > 1 || E.some((e) => e.metaGanho || e.metaSuc) ? <ContribuicaoEmpresas L={L} liq={x.liq} texto="da receita líquida" /> : null}
         <DespesasMes L={L} />
       </>}

@@ -69,3 +69,31 @@ function dkOutliers(rows){
   const mu=v.reduce((a,b)=>a+b,0)/v.length,sd=Math.sqrt(v.reduce((a,b)=>a+(b-mu)*(b-mu),0)/v.length),out={};
   ks.forEach(k=>{if(P[k]>=3&&P[k]>mu+1.5*sd)out[k]={fal:P[k],mu}});return out;
 }
+
+// Comparação com o mesmo período do mês anterior (dias 1 a N dos dois meses); só aparece com registro nos dois. campo: 'ger' (gestor) ou 'liq' (motorista)
+function dkCompMesHtml(cur,rows,flt,campo,cls){
+  campo=campo||'ger';const {pm,d,lim}=periodoAnt(cur),nm=mname(pm).split(' ')[0],cn=mname(cur).split(' ')[0];
+  const lc=cur+'-'+String(d).padStart(2,'0'),A=rows.filter(([k])=>k<=lc).map(r=>r[1]);
+  const B=inMonth(pm).filter(([k])=>k<=lim).map(r=>flt?visao(r[1],flt):r[1]).filter(Boolean);
+  if(!A.length||!B.length)return '';
+  const a=calc(A),b=calc(B),liq=campo==='liq';
+  const rel=(x,y)=>(isFinite(x)&&isFinite(y)&&y>0)?`<span class="${x>=y?'pos':'neg'}">${x>=y?'↑ +':'↓ −'}${num(Math.abs((x-y)/y)*100,1)}%</span>`:'';
+  const pp=isFinite(a.suc)&&isFinite(b.suc)?`<span class="${a.suc>=b.suc?'pos':'neg'}">${a.suc>=b.suc?'↑ +':'↓ −'}${num(Math.abs(a.suc-b.suc)*100,2)} pp</span>`:'';
+  const v=x=>isNaN(x)?'—':brl(x);
+  const L=[[liq?'Líquido por dia':'Ganho por dia',v(a[campo]/a.dias),v(b[campo]/b.dias),rel(a[campo]/a.dias,b[campo]/b.dias)],['Pacotes entregues',num(a.ent,0),num(b.ent,0),rel(a.ent,b.ent)],['Taxa de sucesso',pct(a.suc),pct(b.suc),pp],[liq?'Líquido por hora':'Ganho por hora',v(a.rh),v(b.rh),rel(a.rh,b.rh)],['Dias com registro',String(a.dias),String(b.dias),'']];
+  const tb=`<div class="tw"><table class="dt qz"><thead><tr><th class="l"></th><th class="r">${cap(cn)}</th><th class="r">${cap(nm)}</th><th class="r">Variação</th></tr></thead><tbody>${L.map(r=>`<tr><td class="l">${r[0]}</td><td class="r"><b>${r[1]}</b></td><td class="r">${r[2]}</td><td class="r">${r[3]}</td></tr>`).join('')}</tbody></table></div>`;
+  return cls==='card'?`<div class="card"><b>Comparação com ${nm}</b><div class="mut" style="margin:2px 0 8px">Dias 1 a ${d} dos dois meses</div>${tb}</div>`
+    :`<section class="pn"><header class="ph"><h3>Comparação com ${nm}</h3><span class="mut sm">Dias 1 a ${d} dos dois meses</span></header>${tb}</section>`;
+}
+// Dias não trabalhados em % do mês: uma linha por motorista ativo (gestor, maior % primeiro) ou só a própria (motorista)
+function dkDiasNaoHtml(m,rows,equipe,cls){
+  const D=docsMonth(m);let ids,datas;
+  if(equipe){ids=[...new Set([...USERS.filter(u=>u.motorista&&u.ativo).map(u=>u.id),...D.map(x=>x[1])])];datas=id=>D.filter(x=>x[1]===id).map(x=>x[0])}
+  else{ids=[eu.id];datas=()=>rows.map(r=>r[0])}
+  const R=ids.map(id=>({id,nome:motNome(id),d:diasParados(datas(id),m)})).filter(x=>x.d).sort((a,b)=>b.d.pct-a.d.pct);
+  if(!R.length)return '';
+  const sub='Dias sem registro em % dos dias do mês'+(m===hoje().slice(0,7)?' até hoje':'');
+  const li=R.map(x=>`<div style="margin-top:12px"><div class="row sp"><b>${equipe?esc(x.nome):x.d.parados+' de '+plu(x.d.total,'dia','dias')}</b><b>${pct(x.d.pct)}</b></div><div class="prog" role="img" aria-label="${esc(x.nome)}: ${pct(x.d.pct)} dos dias sem registro"><i style="width:${(x.d.pct*100).toFixed(1)}%"></i></div>${equipe?`<div class="mut">${x.d.parados} de ${plu(x.d.total,'dia','dias')}</div>`:''}</div>`).join('');
+  return cls==='card'?`<div class="card"><b>Dias não trabalhados</b><div class="mut">${sub}</div>${li}</div>`
+    :`<section class="pn"><header class="ph"><h3>Dias não trabalhados</h3><span class="mut sm">${sub}</span></header>${li}</section>`;
+}

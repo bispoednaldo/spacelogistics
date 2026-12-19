@@ -86,45 +86,73 @@ export function Insucessos({ L, meta }: { L: Registro[]; meta: number }) {
   );
 }
 
-export function Evolucao({ L, mes, campo = 'ger' }: { L: Registro[]; mes: string; campo?: 'ger' | 'liq' }) {
+// dias do mês sem registro: no mês corrente contam só os dias já passados
+export function diasParados(datas: string[], mes: string, hoje: string) {
+  if (mes > hoje.slice(0, 7)) return null;
+  const feitos = new Set(datas);
+  const total = mes < hoje.slice(0, 7) ? ultimoDia(mes) : +hoje.slice(8) - (feitos.has(hoje) ? 0 : 1);
+  if (total < 1) return null;
+  const trab = [...feitos].filter((k) => k.startsWith(mes) && k <= hoje).length;
+  return { total, parados: total - trab, pct: (total - trab) / total };
+}
+
+// Dias não trabalhados em % do mês: uma linha por motorista (equipe) ou só a própria (motorista)
+export function DiasNaoTrabalhados({ L, mes, equipe }: { L: Registro[]; mes: string; equipe?: boolean }) {
   const app = useApp(), hoje = app.hoje();
-  const [modo, setModo] = useState<'dia' | 'sem'>('dia');
-  const [sel, setSel] = useState<number | null>(null);
-  const [larg, setLarg] = useState(0);
-  useEffect(() => { AsyncStorage.getItem('evo').then((v) => v === 'sem' && setModo('sem')); }, []);
-  useEffect(() => setSel(null), [mes, modo]);
-  const ult = ultimoDia(mes), pd = (n: number) => `${mes}-${String(n).padStart(2, '0')}`;
-  const valor = (a: number, b: number) => somar(L.filter((r) => r.data >= pd(a) && r.data <= pd(b)))[campo];
-  const V: { a: number; b: number; v: number }[] = [];
-  if (modo === 'dia') for (let n = 1; n <= ult; n++) V.push({ a: n, b: n, v: valor(n, n) });
-  else for (let a = 1, n = 1; n <= ult; n++) if (new Date(pd(n) + 'T12:00:00').getDay() === 6 || n === ult) { V.push({ a, b: n, v: valor(a, n) }); a = n + 1; }
-  const mx = Math.max(1, ...V.map((x) => x.v)), com = V.filter((x) => x.v > 0);
-  const nome = (x: { a: number; b: number }) => (x.a === x.b ? dbr(pd(x.a)) : `${dbr(pd(x.a))} a ${dbr(pd(x.b))}`);
-  const melhor = com.length ? com.reduce((a, x) => (x.v > a.v ? x : a)) : null;
+  const ids = equipe ? [...new Set([...app.boot!.usuarios.filter((u) => u.motorista && u.ativo).map((u) => u.id), ...L.map((r) => r.mot)])] : [app.eu.id];
+  const R = ids.map((id) => ({ id, nome: app.nome(id), d: diasParados(L.filter((r) => r.mot === id).map((r) => r.data), mes, hoje) }))
+    .filter((x) => x.d).sort((a, b) => b.d!.pct - a.d!.pct);
+  if (!R.length) return null;
   return (
     <Card>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><T v="b">Evolução</T><T v="mut">{campo === 'liq' ? 'líquido' : 'ganho'} · {nomeMes(mes).split(' ')[0]}</T></View>
-      <Abas opcoes={[['dia', 'Diário'], ['sem', 'Semanal']]} valor={modo} onChange={(v) => { setModo(v); AsyncStorage.setItem('evo', v); }} />
-      {sel != null && V[sel] ? <T v="b" style={{ textAlign: 'center' }}>{nome(V[sel])} · {brl(V[sel].v)}</T> : <T v="mut" style={{ textAlign: 'center' }}>Toque numa barra para ver o valor</T>}
-      <Pressable accessibilityLabel="Gráfico de evolução" onLayout={(e) => setLarg(e.nativeEvent.layout.width)} onPress={(e) => {
-        const n = e.nativeEvent as any, px = n.locationX ?? n.offsetX;
-        if (!larg || !isFinite(px)) return;
-        const i = Math.max(0, Math.min(V.length - 1, Math.floor((px / larg) * V.length)));
-        // dia sem valor: pega a barra com valor mais próxima
-        const perto = V.map((x, j) => ({ j, v: x.v })).filter((x) => x.v > 0).sort((a, b) => Math.abs(a.j - i) - Math.abs(b.j - i))[0];
-        if (perto) setSel(perto.j);
-      }} style={{ flexDirection: 'row', alignItems: 'flex-end', height: 110, gap: modo === 'dia' ? 2 : 10 }}>
-        {V.map((x, i) => (
-          <View key={x.a} pointerEvents="none" style={{ flex: 1, height: '100%', justifyContent: 'flex-end' }}>
-            <View style={{ height: x.v > 0 ? Math.max(3, (x.v / mx) * 108) : 0, borderRadius: 3, backgroundColor: i === sel || (hoje >= pd(x.a) && hoje <= pd(x.b)) ? C.btn : C.act, opacity: i === sel ? 1 : 0.75 }} />
+      <T v="b">Dias não trabalhados</T>
+      <T v="mut">Dias sem registro em % dos dias do mês{mes === hoje.slice(0, 7) ? ' até hoje' : ''}</T>
+      {R.map((x) => (
+        <View key={x.id} style={{ gap: 4 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <T v="b" style={{ flex: 1 }}>{equipe ? x.nome : `${x.d!.parados} de ${plural(x.d!.total, 'dia', 'dias')}`}</T>
+            <T v="b">{pct(x.d!.pct)}</T>
           </View>
-        ))}
-      </Pressable>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><T v="m">1</T><T v="m">{Math.ceil(ult / 2)}</T><T v="m">{ult}</T></View>
-      {melhor ? <View style={{ gap: 2 }}>
-        <T v="mut">{modo === 'dia' ? 'Melhor dia' : 'Melhor semana'} <T v="b">{nome(melhor)}</T> · {brl(melhor.v)}</T>
-        <T v="mut">Média {modo === 'dia' ? 'por dia com registro' : 'por semana'} <T v="b">{brl(com.reduce((a, x) => a + x.v, 0) / com.length)}</T></T>
-      </View> : null}
+          <Barra valor={x.d!.pct} cor={C.act} />
+          {equipe ? <T v="mut">{x.d!.parados} de {plural(x.d!.total, 'dia', 'dias')}</T> : null}
+        </View>
+      ))}
+    </Card>
+  );
+}
+
+// Mesmo período do mês anterior, lado a lado, para o que o cartão do topo não mostra (só ele compara o ganho)
+export function ComparaMesAnterior({ L, anteriores, mes, campo = 'ger' }: { L: Registro[]; anteriores: Registro[]; mes: string; campo?: 'ger' | 'liq' }) {
+  const app = useApp(), hoje = app.hoje();
+  const pm = somaMes(mes, -1), dia = mes === hoje.slice(0, 7) ? +hoje.slice(8) : ultimoDia(mes), d = Math.min(dia, ultimoDia(pm));
+  const lim = `${pm}-${String(d).padStart(2, '0')}`, nm = nomeMes(pm).split(' ')[0];
+  const a = somar(L.filter((r) => r.data <= `${mes}-${String(d).padStart(2, '0')}`)), b = somar(anteriores.filter((r) => r.data.startsWith(pm) && r.data <= lim));
+  if (!b.dias || !a.dias) return null;
+  const rel = (x: number, y: number) => (isFinite(x) && isFinite(y) && y > 0 ? { t: `${x >= y ? '↑ +' : '↓ −'}${num(Math.abs((x - y) / y) * 100, 1)}%`, ok: x >= y } : null);
+  const pp = isFinite(a.suc) && isFinite(b.suc) ? { t: `${a.suc >= b.suc ? '↑ +' : '↓ −'}${num(Math.abs(a.suc - b.suc) * 100, 2)} pp`, ok: a.suc >= b.suc } : null;
+  const hr = campo === 'liq' ? 'Líquido por hora' : 'Ganho por hora', gd = campo === 'liq' ? 'Líquido por dia' : 'Ganho por dia';
+  const linhas: [string, string, string, { t: string; ok: boolean } | null][] = [
+    [gd, a.dias ? brl(a[campo] / a.dias) : '—', b.dias ? brl(b[campo] / b.dias) : '—', rel(a[campo] / a.dias, b[campo] / b.dias)],
+    ['Pacotes entregues', num(a.ent), num(b.ent), rel(a.ent, b.ent)],
+    ['Taxa de sucesso', pct(a.suc), pct(b.suc), pp],
+    [hr, isNaN(a.rh) ? '—' : brl(a.rh), isNaN(b.rh) ? '—' : brl(b.rh), rel(a.rh, b.rh)],
+    ['Dias com registro', String(a.dias), String(b.dias), null],
+  ];
+  return (
+    <Card>
+      <T v="b">Comparação com {nm}</T>
+      <T v="mut">Dias 1 a {d} dos dois meses</T>
+      <View style={{ flexDirection: 'row', gap: E.s2 }}>
+        <View style={{ flex: 1.3 }} /><T v="mut" style={{ flex: 1, textAlign: 'right' }}>{Maiuscula(nomeMes(mes).split(' ')[0])}</T><T v="mut" style={{ flex: 1, textAlign: 'right' }}>{Maiuscula(nm)}</T>
+      </View>
+      {linhas.map(([l, x, y, v]) => (
+        <View key={l} style={{ borderTopWidth: 1, borderTopColor: C.line, paddingTop: E.s2, gap: 2 }}>
+          <View style={{ flexDirection: 'row', gap: E.s2, alignItems: 'center' }}>
+            <T v="b" style={{ flex: 1.3 }}>{l}</T><T v="b" style={{ flex: 1, textAlign: 'right' }}>{x}</T><T v="mut" style={{ flex: 1, textAlign: 'right' }}>{y}</T>
+          </View>
+          {v ? <T v="b" cor={v.ok ? C.okText : C.errText} style={{ textAlign: 'right' }}>{v.t}</T> : null}
+        </View>
+      ))}
     </Card>
   );
 }
