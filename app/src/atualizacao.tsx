@@ -8,6 +8,8 @@ import * as IntentLauncher from 'expo-intent-launcher';
 import { File, Paths } from 'expo-file-system';
 import { Botao, T, s } from './ui';
 import { C } from './theme';
+import { sujo, useTelaAtual } from './lembrar';
+import { confirmar } from './store';
 
 const RELEASES = 'https://github.com/bispoednaldo/spacelogistics/releases';
 const INTERVALO = 10 * 60 * 1000;
@@ -31,6 +33,8 @@ export default function Atualizacao() {
   const [depois, setDepois] = useState(0);
   const [progresso, setProgresso] = useState<number | null>(null);
   const [erro, setErro] = useState('');
+  const [semPermissao, setSemPermissao] = useState(false);
+  const tela = useTelaAtual();
   const ultima = useRef(0);
   const ocupado = useRef(false);
 
@@ -45,10 +49,11 @@ export default function Atualizacao() {
     return () => h.remove();
   }, [verificar]);
 
-  const atualizar = async () => {
+  const instalar = async () => {
     if (!nova || ocupado.current) return;
     ocupado.current = true;
-    setErro('');
+    setErro(''); setSemPermissao(false);
+    let etapa: 'rede' | 'md5' | 'instalar' = 'rede';
     try {
       const destino = new File(Paths.cache, `space-${nova.versionCode}.apk`);
       if (!conferido(destino, nova)) {
@@ -57,29 +62,43 @@ export default function Atualizacao() {
           idempotent: true,
           onProgress: ({ bytesWritten }) => setProgresso(Math.min(99, Math.floor((bytesWritten / nova.size) * 100))),
         });
-        if (!conferido(destino, nova)) { destino.delete(); throw new Error('incompleto'); }
+        etapa = 'md5';
+        if (!conferido(destino, nova)) { destino.delete(); throw new Error('md5'); }
       }
+      etapa = 'instalar';
       setProgresso(null);
       await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
         data: destino.contentUri, type: 'application/vnd.android.package-archive', flags: 1, // permissão de leitura
       });
-    } catch {
-      setErro('Não foi possível atualizar. Confira a internet e toque em Atualizar de novo.');
+    } catch (e: any) {
+      const m = String(e?.message || e);
+      if (etapa === 'instalar' && /permission|denied|security|unknown|install/i.test(m)) {
+        setSemPermissao(true);
+        setErro('O Android não deixou abrir o instalador. Permita "Instalar apps desconhecidos" para o Space Logistics e toque em Atualizar de novo.');
+      } else if (etapa === 'md5') setErro('O arquivo baixado não confere com o publicado (verificação md5). Toque em Atualizar para baixar de novo.');
+      else if (etapa === 'instalar') setErro('Não foi possível abrir o instalador. Toque em Atualizar de novo.');
+      else setErro('Sem conexão para baixar a atualização. Confira a internet e toque em Atualizar de novo.');
     } finally {
       setProgresso(null);
       ocupado.current = false;
     }
   };
+  // com formulário alterado, o app pode ser fechado pelo instalador: pergunta antes
+  const atualizar = () => (sujo.v ? confirmar('Há um lançamento em andamento', 'Se atualizar agora, o que você digitou pode ser perdido. Atualizar mesmo assim?', instalar) : instalar());
+  const abrirAjustes = () => IntentLauncher.startActivityAsync('android.settings.MANAGE_UNKNOWN_APP_SOURCES', { data: `package:${Application.applicationId}` }).catch(() => setErro('Abra Ajustes › Apps › Space Logistics › Instalar apps desconhecidos.'));
 
-  if (!nova || nova.versionCode === depois) return null;
+  const formulario = ['registro', 'usuario', 'empresa'].includes(tela);
+  if (!nova || nova.versionCode === depois || (formulario && !erro && progresso === null)) return null;
   const baixando = progresso !== null;
   return (
-    <View accessibilityLiveRegion="polite" style={[s.card, { position: 'absolute', left: 16, right: 16, bottom: bottom + 96, gap: 8, elevation: 12, borderWidth: 2, borderColor: C.act }]}>
-      <T v="b">Atualização disponível</T>
-      <T v="mut">Versão {nova.versionName}. O app baixa e abre o instalador; toque em Instalar. Seus dados são mantidos.</T>
+    <View accessibilityLiveRegion="polite" style={[s.card, { position: 'absolute', left: 16, right: 16, bottom: bottom + 80, gap: 4, elevation: 12, borderWidth: 2, borderColor: C.act, paddingVertical: 8 }]}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+        <T v="b" style={{ flex: 1, minWidth: 120 }}>Atualização {nova.versionName}</T>
+        <Botao titulo={baixando ? `Baixando… ${progresso}%` : 'Atualizar agora'} off={baixando} onPress={atualizar} style={{ minHeight: 44, paddingVertical: 4 }} />
+        {baixando ? null : <Botao titulo="Depois" tipo="sec" onPress={() => setDepois(nova.versionCode)} style={{ minHeight: 44, paddingVertical: 4 }} />}
+      </View>
       {erro ? <T v="mut">{erro}</T> : null}
-      <Botao titulo={baixando ? `Baixando… ${progresso}%` : 'Atualizar agora'} off={baixando} onPress={atualizar} />
-      {baixando ? null : <Botao titulo="Depois" tipo="sec" onPress={() => setDepois(nova.versionCode)} />}
+      {semPermissao ? <Botao titulo="Abrir ajustes de instalação" tipo="sec" onPress={abrirAjustes} /> : null}
     </View>
   );
 }

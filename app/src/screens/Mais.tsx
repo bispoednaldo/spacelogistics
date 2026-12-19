@@ -54,16 +54,27 @@ export function Mais() {
         ['Acompanhamento', [
           { icone: 'dias', titulo: 'Dias', sub: 'Registros do mês: abrir, editar e excluir', rota: { tela: 'dias' } },
           { icone: 'relatorios', titulo: 'Relatórios', sub: 'PDF, Excel e planilha do período', rota: { tela: 'relatorios' } },
+          { icone: 'cadeado', titulo: 'Fechamento da quinzena', sub: 'Uma linha por motorista: dias, pacotes, taxa, bônus e ganho', rota: { tela: 'quinzena' } },
         ]],
         ['Ajustes', [
           { icone: 'engrenagem', titulo: 'Configurações', sub: 'Fechamento, cadastros e backup', rota: { tela: 'config' }, aviso: pedidos },
-          { icone: 'conta', titulo: 'Conta', sub: 'Tema, perfil e sair', rota: { tela: 'conta' } },
         ]],
       ]} />
     </>
   );
 }
 
+// mesma limpeza da web: só datas válidas, categoria conhecida (senão "Outros"), no máximo 60 lançamentos por dia e valor até R$ 1.000.000
+export const CATEGORIAS = ['Combustível', 'Alimentação', 'Manutenção', 'Pedágio / Estacionamento', 'Lavagem', 'Multa', 'Outros'];
+export function limparDesp(d: unknown) {
+  const out: Record<string, { cat: string; val: number }[]> = {};
+  Object.entries((d && typeof d === 'object' ? d : {}) as Record<string, unknown>).forEach(([k, L]) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || !Array.isArray(L)) return;
+    const l = L.slice(0, 60).map((x: any) => ({ cat: CATEGORIAS.includes(x?.cat) ? x.cat : 'Outros', val: Math.min(1e6, +x?.val || 0) })).filter((x) => x.val > 0);
+    if (l.length) out[k] = l;
+  });
+  return out;
+}
 export function Conta() {
   const app = useApp(), { tema, mudar } = useTema(), u = app.eu;
   const importar = async () => {
@@ -73,8 +84,8 @@ export function Conta() {
       const a = r.assets[0];
       const j = JSON.parse(a.file ? await a.file.text() : await new File(a.uri).text());
       if (j.t !== 'despesas' || !j.d || typeof j.d !== 'object') throw new Error();
-      const d: any = {};
-      for (const [k, v] of Object.entries(j.d)) if (/^\d{4}-\d\d-\d\d$/.test(k) && Array.isArray(v)) d[k] = v.filter((x) => +x.val > 0).map((x) => ({ cat: String(x.cat), val: +x.val }));
+      const d = limparDesp(j.d);
+      if (!Object.keys(d).length) throw new Error();
       confirmar('Restaurar despesas', `${Object.keys(d).length} dia(s) do arquivo substituem os do aparelho.`, async () => { await app.restaurarDesp(d); avisar('Despesas restauradas'); });
     } catch { avisar('Arquivo inválido', 'Escolha um backup de despesas.'); }
   };
@@ -86,6 +97,7 @@ export function Conta() {
         <T v="b">{u.nome}</T>
         {u.email ? <T v="mut">{u.email}</T> : null}
         <T v="mut">Perfil: {[u.gestor && 'Gestor', u.motorista && 'Motorista'].filter(Boolean).join(' e ')}</T>
+        {u.motorista ? <T v="mut">Veículo: {u.veic || 'não informado'}{u.placa ? ` · placa ${u.placa}` : ''}</T> : null}
       </Card>
       {u.gestor && u.motorista ? (
         <Card><T v="b">Modo de uso</T>
@@ -102,7 +114,8 @@ export function Conta() {
           <Botao tipo="sec" titulo="Restaurar cópia automática" onPress={async () => {
             const c = await app.copiaDesp();
             if (!c) return avisar('Ainda não há cópia automática', 'Ela é feita uma vez por semana, quando as despesas mudam.');
-            confirmar('Restaurar cópia automática', `Cópia de ${dataBR(c.em)}, com ${Object.keys(c.d).length} dia(s). Ela substitui os dias correspondentes.`, async () => { await app.restaurarDesp(c.d); avisar('Despesas restauradas'); });
+            const lim = limparDesp(c.d);
+            confirmar('Restaurar cópia automática', `Cópia de ${dataBR(c.em)}, com ${Object.keys(lim).length} dia(s). Ela substitui os dias correspondentes.`, async () => { await app.restaurarDesp(lim); avisar('Despesas restauradas'); });
           }} />
         </Card>
       ) : null}

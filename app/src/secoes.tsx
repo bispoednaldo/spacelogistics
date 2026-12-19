@@ -5,7 +5,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Svg, { Circle } from 'react-native-svg';
 import CALC from './calc';
 import { useApp } from './store';
-import { Abas, Barra, Card, Icone, T, s } from './ui';
+import { useNav } from './nav';
+import { Abas, Barra, Botao, Card, Icone, T, s } from './ui';
 import { C, E, F, escuro } from './theme';
 import { brl, dbr, num, nomeMes, pct, semana, somaMes, ultimoDia } from './format';
 import { fmtH, plural, porEmpresa, porMotorista, somar, type Soma } from './stats';
@@ -17,8 +18,8 @@ export const Maiuscula = (t: string) => t[0].toUpperCase() + t.slice(1);
 const cores = () => (escuro ? ['#7FA6FF', '#18C7D8', '#C5D0E4', '#FF9457', '#35C476'] : ['#1650E0', '#0B7E8C', '#0B1F3A', '#C94509', '#56627A']);
 
 /* comparativo com o mesmo período do mês anterior + projeção, dentro do cartão escuro */
-export function Destaque({ rotulo, mes, atual, anteriores, campo = 'ger', extra, anel, children }: {
-  rotulo: string; mes: string; atual: Soma; anteriores: Registro[]; campo?: 'ger' | 'liq'; extra?: string; anel?: number; children?: React.ReactNode;
+export function Destaque({ rotulo, mes, atual, anteriores, campo = 'ger', extra, anel, meta, children }: {
+  rotulo: string; mes: string; atual: Soma; anteriores: Registro[]; campo?: 'ger' | 'liq'; extra?: string; anel?: number; meta?: number; children?: React.ReactNode;
 }) {
   const app = useApp(), hoje = app.hoje();
   const pm = somaMes(mes, -1), dia = mes === hoje.slice(0, 7) ? +hoje.slice(8) : ultimoDia(mes), d = Math.min(dia, ultimoDia(pm));
@@ -44,6 +45,14 @@ export function Destaque({ rotulo, mes, atual, anteriores, campo = 'ger', extra,
           <T v="mut" cor={C.onDark}>1 a {d} de {nm}: {brl(base)}</T>
         </> : <T v="mut" cor={C.onDark}>Sem registros de 1 a {d} de {nm} para comparar.</T>}
         {extra ? <T v="mut" cor={C.onDark}>{extra}</T> : null}
+        {meta && meta > 0 ? (
+          <View accessible accessibilityLabel={`${pct(v / meta)} da meta de ganhos de ${brl(meta)}`} style={{ gap: 4, marginTop: E.s1 }}>
+            <View style={{ height: 8, borderRadius: 4, backgroundColor: '#FFFFFF33', overflow: 'hidden' }}>
+              <View style={{ height: 8, width: `${Math.max(0, Math.min(1, v / meta)) * 100}%`, backgroundColor: C.orange }} />
+            </View>
+            <T v="mut" cor={C.onDark}>{pct(v / meta)} da meta de {brl(meta)}</T>
+          </View>
+        ) : null}
         {children}
       </View>
     </Card>
@@ -56,13 +65,27 @@ export function projecao(L: Registro[], hoje: string, mes: string, meta = 0) {
   return p == null ? '' : `Projeção do mês ${brl(p)}${meta > 0 ? ' · ' + pct(p / meta) + ' da meta' : ''}`;
 }
 
-export type Item = { l: string; v: string; s?: string; cor?: string };
+// variação dos indicadores em relação ao mesmo período do mês anterior (dias 1 a d dos dois meses), para mostrar dentro dos KPIs
+export function useVariacoes(L: Registro[], anteriores: Registro[], mes: string) {
+  const app = useApp(), hoje = app.hoje();
+  const pm = somaMes(mes, -1), dia = mes === hoje.slice(0, 7) ? +hoje.slice(8) : ultimoDia(mes), d = Math.min(dia, ultimoDia(pm));
+  const lim = `${pm}-${String(d).padStart(2, '0')}`, nm = nomeMes(pm).split(' ')[0].slice(0, 3);
+  const a = somar(L.filter((r) => r.data <= `${mes}-${String(d).padStart(2, '0')}`)), b = somar(anteriores.filter((r) => r.data.startsWith(pm) && r.data <= lim));
+  const tem = a.dias > 0 && b.dias > 0;
+  const rel = (x: number, y: number): Var => (tem && isFinite(x) && isFinite(y) && y > 0 ? { t: `${x >= y ? '↑ +' : '↓ −'}${num(Math.abs((x - y) / y) * 100, 1)}% vs ${nm}`, ok: x >= y } : null);
+  const pp: Var = tem && isFinite(a.suc) && isFinite(b.suc) ? { t: `${a.suc >= b.suc ? '↑ +' : '↓ −'}${num(Math.abs(a.suc - b.suc) * 100, 2)} pp vs ${nm}`, ok: a.suc >= b.suc } : null;
+  return { ent: rel(a.ent, b.ent), suc: pp, rh: rel(a.rh, b.rh), ppp: rel(a.ppp, b.ppp), pph: rel(a.pph, b.pph), liqHora: rel(a.rh, b.rh) };
+}
+
+export type Var = { t: string; ok: boolean } | null;
+export type Item = { l: string; v: string; s?: string; cor?: string; d?: Var };
 export function Indicadores({ itens }: { itens: Item[] }) {
   return (
     <View style={[s.card, { padding: 0, gap: 0, flexDirection: 'row', flexWrap: 'wrap', overflow: 'hidden' }]}>
       {itens.map((k, i) => (
         <View key={k.l} style={{ width: '50%', flexGrow: 1, padding: E.s4, gap: 2, borderColor: C.line, borderTopWidth: i > 1 ? 1 : 0, borderLeftWidth: i % 2 ? 1 : 0 }}>
           <T v="mut">{k.l}</T><T v="h2" cor={k.cor}>{k.v}</T>{k.s ? <T v="mut">{k.s}</T> : null}
+          {k.d ? <T v="b" cor={k.d.ok ? C.okText : C.errText} style={{ fontSize: 13 }}>{k.d.t}</T> : null}
         </View>
       ))}
     </View>
@@ -71,17 +94,46 @@ export function Indicadores({ itens }: { itens: Item[] }) {
 export const corSucesso = (suc: number, meta: number) => (!(meta > 0) || !isFinite(suc) ? undefined : suc * 100 >= meta ? C.okText : C.errText);
 export const porParada = (x: Soma) => `${num(x.par)} paradas no mês${x.par && x.hrPar ? ` · ${num((x.hrPar * 60) / x.par, 1)} min cada` : ''}`;
 
-export function Insucessos({ L, meta }: { L: Registro[]; meta: number }) {
+export function Insucessos({ L }: { L: Registro[]; meta?: number }) {
   const D = L.filter((r) => r.dia.ent + r.dia.fal > 0);
-  if (!D.some((r) => r.dia.fal > 0)) return null;
-  const tot = (r: Registro) => r.dia.ent + r.dia.fal;
-  const pior = D.reduce((a, r) => (r.dia.fal / tot(r) > a.dia.fal / tot(a) ? r : a));
-  const na = meta > 0 ? D.filter((r) => (r.dia.ent / tot(r)) * 100 >= meta).length : 0;
+  const x = somar(D), fal = x.fal;
+  if (!fal) return null;
+  const dias = x.dias, limpos = new Set(D.map((r) => r.data)).size - new Set(D.filter((r) => r.dia.fal > 0).map((r) => r.data)).size;
   return (
     <Card>
       <T v="b">Onde estão os insucessos</T>
-      <T>Pior dia: <T v="b">{semana(pior.data)} {dbr(pior.data)}</T>, {plural(pior.dia.fal, 'insucesso', 'insucessos')} em {num(tot(pior))} pacotes ({pct(pior.dia.ent / tot(pior))} de sucesso).</T>
-      {meta > 0 ? <T v="mut">{na} de {plural(D.length, 'dia', 'dias')} na meta de {num(meta, 2)}%</T> : null}
+      <T>{plural(fal, 'insucesso', 'insucessos')} em {num(x.ent + fal)} pacotes ({pct(x.suc)} de sucesso).</T>
+      <T v="mut">Média de {num(fal / dias, 1)} por dia com registro · {plural(limpos, 'dia', 'dias')} sem nenhum insucesso</T>
+    </Card>
+  );
+}
+
+/* Dias de destaque: maior e menor ganho, maior e pior taxa e quantos dias ficaram na meta (reúne o que eram três blocos) */
+export function DiasDestaque({ L, meta }: { L: Registro[]; meta: number }) {
+  const por = new Map<string, Registro[]>();
+  L.forEach((r) => por.set(r.data, [...(por.get(r.data) || []), r]));
+  const D = [...por.entries()].map(([k, l]) => { const c = somar(l); return { k, ger: c.ger, ent: c.ent, fal: c.fal, tot: c.ent + c.fal, tx: c.ent / (c.ent + c.fal) }; });
+  if (!D.length) return null;
+  const G = D.filter((d) => d.ger > 0), Tx = D.filter((d) => d.tot > 0);
+  const maior = G.length ? G.reduce((a, d) => (d.ger > a.ger ? d : a)) : null, menor = G.length > 1 ? G.reduce((a, d) => (d.ger < a.ger ? d : a)) : null;
+  const melhor = Tx.length ? Tx.reduce((a, d) => (d.tx > a.tx || (d.tx === a.tx && d.tot > a.tot) ? d : a)) : null;
+  const pior = Tx.length > 1 ? Tx.reduce((a, d) => (d.tx < a.tx || (d.tx === a.tx && d.tot > a.tot) ? d : a)) : null;
+  const na = meta > 0 ? Tx.filter((d) => d.tx * 100 >= meta).length : 0;
+  const item = (n: keyof typeof ICONES, cor: string, l: string, k: string, v: string, sub?: string) => (
+    <View key={l} accessible accessibilityLabel={`${l}: ${semana(k)} ${dbr(k)}, ${v}${sub ? ', ' + sub : ''}`} style={{ flexDirection: 'row', alignItems: 'center', gap: E.s3, paddingVertical: E.s2 }}>
+      <Icone n={n} cor={cor} />
+      <View style={{ flex: 1 }}><T v="b">{l}</T><T v="mut">{semana(k)} {dbr(k)}{sub ? ` · ${sub}` : ''}</T></View>
+      <T v="b" cor={cor}>{v}</T>
+    </View>
+  );
+  return (
+    <Card>
+      <T v="b">Dias de destaque</T>
+      {maior ? item('acima', C.okText, 'Maior ganho em um dia', maior.k, brl(maior.ger)) : null}
+      {menor && menor.k !== maior?.k ? item('abaixo', C.errText, 'Menor ganho em um dia', menor.k, brl(menor.ger)) : null}
+      {melhor ? item('certo', C.okText, 'Maior taxa de sucesso em um dia', melhor.k, pct(melhor.tx), plural(melhor.ent, 'pacote', 'pacotes')) : null}
+      {pior && pior.k !== melhor?.k ? item('alerta', C.errText, 'Pior taxa de sucesso em um dia', pior.k, pct(pior.tx), plural(pior.fal, 'insucesso', 'insucessos') + ' em ' + num(pior.tot)) : null}
+      {meta > 0 && Tx.length ? <T v="mut">{na} de {plural(Tx.length, 'dia', 'dias')} na meta de {num(meta, 2)}%</T> : null}
     </Card>
   );
 }
@@ -121,22 +173,19 @@ export function DiasNaoTrabalhados({ L, mes, equipe }: { L: Registro[]; mes: str
   );
 }
 
-// Mesmo período do mês anterior, lado a lado, para o que o cartão do topo não mostra (só ele compara o ganho)
-export function ComparaMesAnterior({ L, anteriores, mes, campo = 'ger' }: { L: Registro[]; anteriores: Registro[]; mes: string; campo?: 'ger' | 'liq' }) {
+// Mesmo período do mês anterior: só o que os indicadores não trazem (ganho por dia e dias com registro).
+// Pacotes, taxa e ganho por hora aparecem com a variação dentro dos próprios indicadores.
+export function ComparaMesAnterior({ L, anteriores, mes, campo = 'ger', semDias }: { L: Registro[]; anteriores: Registro[]; mes: string; campo?: 'ger' | 'liq'; semDias?: boolean }) {
   const app = useApp(), hoje = app.hoje();
   const pm = somaMes(mes, -1), dia = mes === hoje.slice(0, 7) ? +hoje.slice(8) : ultimoDia(mes), d = Math.min(dia, ultimoDia(pm));
   const lim = `${pm}-${String(d).padStart(2, '0')}`, nm = nomeMes(pm).split(' ')[0];
   const a = somar(L.filter((r) => r.data <= `${mes}-${String(d).padStart(2, '0')}`)), b = somar(anteriores.filter((r) => r.data.startsWith(pm) && r.data <= lim));
   if (!b.dias || !a.dias) return null;
   const rel = (x: number, y: number) => (isFinite(x) && isFinite(y) && y > 0 ? { t: `${x >= y ? '↑ +' : '↓ −'}${num(Math.abs((x - y) / y) * 100, 1)}%`, ok: x >= y } : null);
-  const pp = isFinite(a.suc) && isFinite(b.suc) ? { t: `${a.suc >= b.suc ? '↑ +' : '↓ −'}${num(Math.abs(a.suc - b.suc) * 100, 2)} pp`, ok: a.suc >= b.suc } : null;
-  const hr = campo === 'liq' ? 'Líquido por hora' : 'Ganho por hora', gd = campo === 'liq' ? 'Líquido por dia' : 'Ganho por dia';
+  const gd = campo === 'liq' ? 'Líquido por dia' : 'Ganho por dia';
   const linhas: [string, string, string, { t: string; ok: boolean } | null][] = [
     [gd, a.dias ? brl(a[campo] / a.dias) : '—', b.dias ? brl(b[campo] / b.dias) : '—', rel(a[campo] / a.dias, b[campo] / b.dias)],
-    ['Pacotes entregues', num(a.ent), num(b.ent), rel(a.ent, b.ent)],
-    ['Taxa de sucesso', pct(a.suc), pct(b.suc), pp],
-    [hr, isNaN(a.rh) ? '—' : brl(a.rh), isNaN(b.rh) ? '—' : brl(b.rh), rel(a.rh, b.rh)],
-    ['Dias com registro', String(a.dias), String(b.dias), null],
+    ...(semDias ? [] : [['Dias com registro', String(a.dias), String(b.dias), null] as [string, string, string, null]]),
   ];
   return (
     <Card>
@@ -161,38 +210,45 @@ type Crit = 'taxa' | 'pac' | 'ins';
 export function Ranking({ L, tipo = 'mot', emp, onNome }: { L: Registro[]; tipo?: 'mot' | 'emp'; emp?: string; onNome?: (id: string) => void }) {
   const app = useApp(), K = tipo === 'emp' ? 'rank_emp' : 'rank';
   const [crit, setCrit] = useState<Crit>('taxa');
+  const [todos, setTodos] = useState(false);
   useEffect(() => { AsyncStorage.getItem(K).then((v) => (v === 'pac' || v === 'ins') && setCrit(v)); }, []);
   const base = (tipo === 'emp' ? porEmpresa(L, app.empresas) : porMotorista(L, app.nome)).filter((o) => o.rotas > 0)
     .map((o) => ({ id: o.id, nome: o.nome, ent: o.ent, fal: o.fal, tx: o.suc }));
   // 1º lugar = melhor desempenho (em Insucessos, quem tem menos)
   const linhas = (crit === 'taxa' ? base.filter((o) => o.ent + o.fal > 0).sort((a, b) => b.tx - a.tx || b.ent - a.ent)
-    : crit === 'pac' ? base.sort((a, b) => b.ent - a.ent) : base.sort((a, b) => a.fal - b.fal || b.ent - a.ent)).slice(0, 5);
+    : crit === 'pac' ? base.sort((a, b) => b.ent - a.ent) : base.sort((a, b) => a.fal - b.fal || b.ent - a.ent));
   const mx = Math.max(1, ...linhas.map((o) => (crit === 'pac' ? o.ent : o.fal)));
+  const vis = todos ? linhas : linhas.slice(0, 5);
   const titulo = tipo === 'emp' ? 'Ranking de empresas' : 'Ranking de motoristas';
   return (
     <Card>
       <T v="b">{titulo}</T>
       <Abas opcoes={[['taxa', 'Taxa'], ['pac', 'Pacotes'], ['ins', 'Insucessos']]} valor={crit} onChange={(v) => { setCrit(v); AsyncStorage.setItem(K, v); }} />
-      {linhas.map((o, i) => (
+      {vis.map((o, i) => (
         <Pressable key={o.id} disabled={!onNome} onPress={() => onNome?.(o.id)} style={{ gap: 6, paddingVertical: E.s1, minHeight: onNome ? 44 : undefined, justifyContent: 'center' }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
             <T v="b" style={{ flex: 1 }} cor={onNome ? C.act : undefined}>{i + 1}. {o.nome}</T>
             <T v="b">{crit === 'taxa' ? pct(o.tx) : num(crit === 'pac' ? o.ent : o.fal)}</T>
           </View>
-          <Barra valor={crit === 'taxa' ? o.tx : (crit === 'pac' ? o.ent : o.fal) / mx} cor={cores()[i]} />
+          <Barra valor={crit === 'taxa' ? o.tx : (crit === 'pac' ? o.ent : o.fal) / mx} cor={cores()[i % 5]} />
         </Pressable>
       ))}
-      {linhas.length ? <T v="mut">Top 5{onNome ? ' · toque no nome para ver o desempenho' : ''}</T> : <T v="mut">Sem registros neste mês.</T>}
+      {linhas.length > 5 ? <Pressable accessibilityRole="button" accessibilityState={{ expanded: todos }} onPress={() => setTodos(!todos)} style={{ minHeight: 44, justifyContent: 'center' }}>
+        <T v="b" cor={C.act}>{todos ? 'Ver só os 5 primeiros' : `Ver todos (${linhas.length})`}</T></Pressable> : null}
+      {linhas.length ? <T v="mut">{todos || linhas.length <= 5 ? `${linhas.length} no ranking` : 'Top 5'}{onNome ? ' · toque no nome para ver o desempenho' : ''}</T> : <T v="mut">Sem registros neste mês.</T>}
     </Card>
   );
 }
 
-// um quadrado por dia com os pacotes; verde = taxa na meta, vermelho = abaixo; tracejado = ainda não chegou
-export function Calendario({ L, mes, meta }: { L: Registro[]; mes: string; meta: number }) {
-  const app = useApp(), hoje = app.hoje();
+// um quadrado por dia com os pacotes; verde ✓ = taxa na meta, vermelho ↓ = abaixo; tracejado = ainda não chegou
+// naoTrab (motorista): rodapé com os dias sem registro, que antes era um cartão à parte
+export function Calendario({ L, mes, meta, naoTrab }: { L: Registro[]; mes: string; meta: number; naoTrab?: boolean }) {
+  const app = useApp(), nav = useNav(), hoje = app.hoje();
   const [sel, setSel] = useState('');
-  useEffect(() => setSel(''), [mes]);
-  if (!L.length) return null;
+  const [lista, setLista] = useState(false);
+  useEffect(() => { setSel(''); setLista(false); }, [mes]);
+  const dp = naoTrab ? diasParados(L.map((r) => r.data), mes, hoje) : null;
+  if (!L.length && !dp) return null;
   const ult = ultimoDia(mes), ini = new Date(mes + '-01T12:00:00').getDay();
   const porDia = new Map<string, Registro[]>();
   L.forEach((r) => porDia.set(r.data, [...(porDia.get(r.data) || []), r]));
@@ -202,25 +258,33 @@ export function Calendario({ L, mes, meta }: { L: Registro[]; mes: string; meta:
     const k = `${mes}-${String(n).padStart(2, '0')}`, x = porDia.get(k), o = x ? somar(x) : null;
     const fora = !!o && o.fal > media;
     const ruim = o && meta > 0 && isFinite(o.suc) && o.suc * 100 < meta, bom = o && meta > 0 && !ruim && isFinite(o.suc);
+    const estado = bom ? 'na meta' : ruim ? 'abaixo da meta' : '';
     celas.push(
       <View key={k} style={cel}>
-        <Pressable disabled={!o} accessibilityLabel={o ? `${dbr(k)}: ${o.ent} pacotes` : `${dbr(k)}: sem registro`} onPress={() => setSel(sel === k ? '' : k)}
+        <Pressable disabled={!o} accessibilityRole={o ? 'button' : undefined} accessibilityState={{ selected: k === sel }}
+          accessibilityLabel={o ? `${dbr(k)}: ${o.ent} pacotes${estado ? ', ' + estado : ''}${fora ? ', insucessos acima da média' : ''}` : `${dbr(k)}: sem registro`} onPress={() => setSel(sel === k ? '' : k)}
           style={{
             flex: 1, borderRadius: 8, padding: 3, justifyContent: 'space-between', borderWidth: k === hoje || k === sel || fora ? 2 : 1,
             borderColor: k === hoje ? C.tx : k === sel ? C.act : fora ? C.err : C.line,
             borderStyle: !o && k > hoje ? 'dashed' : 'solid', backgroundColor: bom ? C.okBg : ruim ? C.errBg : o ? C.seg : 'transparent',
           }}>
-          <Text maxFontSizeMultiplier={1.2} style={{ fontFamily: F.t, fontSize: 11, color: C.mut }}>{n}</Text>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <Text maxFontSizeMultiplier={1.2} style={{ fontFamily: F.t, fontSize: 11, color: C.mut }}>{n}</Text>
+            {estado ? <Text maxFontSizeMultiplier={1.2} style={{ fontFamily: F.tb, fontSize: 11, color: bom ? C.okText : C.errText }}>{bom ? '✓' : '↓'}</Text> : null}
+          </View>
           {o ? <Text adjustsFontSizeToFit numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontFamily: F.h, fontSize: 15, color: C.tx }}>{num(o.ent)}</Text> : null}
         </Pressable>
       </View>,
     );
   }
   const d = sel && porDia.get(sel) ? somar(porDia.get(sel)!) : null;
+  const feitos = new Set(L.map((r) => r.data));
+  // dias já passados sem registro (hoje só entra depois de lançado: o dia ainda está aberto)
+  const faltam = dp ? Array.from({ length: ult }, (_, i) => `${mes}-${String(i + 1).padStart(2, '0')}`).filter((k) => k < hoje && !feitos.has(k)) : [];
   return (
     <Card style={{ paddingHorizontal: E.s3 }}>
       <T v="b">{Maiuscula(nomeMes(mes))} dia a dia</T>
-      <T v="mut">Pacotes entregues{meta > 0 ? ' · verde = na meta' : ''} · toque num dia para ver o ganho</T>
+      <T v="mut">Pacotes entregues{meta > 0 ? ' · ✓ verde = na meta, ↓ vermelho = abaixo da meta' : ''} · toque num dia para ver o ganho</T>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
         {['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'].map((x) => <View key={x} style={{ width: '14.285%', alignItems: 'center' }}><T v="mut">{x}</T></View>)}
         {celas}
@@ -230,6 +294,29 @@ export function Calendario({ L, mes, meta }: { L: Registro[]; mes: string; meta:
         <T v="mut">{plural(d.ent, 'pacote', 'pacotes')} · taxa {pct(d.suc)} · {plural(d.fal, 'insucesso', 'insucessos')}{isFinite(media) ? ` (média ${num(media, 0)}/dia${d.fal > media ? ', acima da média' : ''})` : ''}</T>
         {app.gestor && d.dep === 0 ? null : <T v="mut">Ganho bruto {brl(d.ger)}</T>}
       </View> : null}
+      {dp ? (
+        <View style={{ gap: E.s2, borderTopWidth: 1, borderTopColor: C.line, paddingTop: E.s3 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: E.s2 }}>
+            <T v="b" style={{ flex: 1 }}>Dias não trabalhados</T><T v="b">{pct(dp.pct)}</T>
+          </View>
+          <Barra valor={dp.pct} cor={C.act} />
+          <T v="mut">{dp.parados} de {plural(dp.total, 'dia', 'dias')} sem registro{mes === hoje.slice(0, 7) ? ' até hoje' : ''}</T>
+          {faltam.length ? <>
+            <Pressable accessibilityRole="button" accessibilityState={{ expanded: lista }} onPress={() => setLista(!lista)} style={{ minHeight: 44, justifyContent: 'center' }}>
+              <T v="b" cor={C.act}>{lista ? '▾ Esconder as datas' : '▸ Ver as datas sem registro'}</T>
+            </Pressable>
+            {lista ? faltam.map((k) => {
+              const trava = app.travado(k, app.eu.id);
+              return (
+                <View key={k} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: E.s2, minHeight: 44 }}>
+                  <T style={{ flex: 1 }}>{semana(k)}, {dbr(k)}{trava ? ' · bloqueado' : ''}</T>
+                  <Botao tipo="sec" titulo={trava ? 'Pedir liberação' : 'Registrar'} onPress={() => nav.ir({ tela: 'registro', data: k, mot: app.eu.id })} />
+                </View>
+              );
+            }) : null}
+          </> : null}
+        </View>
+      ) : null}
     </Card>
   );
 }
@@ -254,29 +341,6 @@ export function ContribuicaoEmpresas({ L, liq, texto }: { L: Registro[]; liq?: n
           </View>
         );
       })}
-    </Card>
-  );
-}
-
-export function DestaquesMes({ L }: { L: Registro[] }) {
-  if (!L.length) return null;
-  const tx = (r: Registro) => r.dia.ent / (r.dia.ent + r.dia.fal || 1);
-  const com = L.filter((r) => r.dia.ent + r.dia.fal > 0);
-  const mt = (com.length ? com : L).reduce((a, r) => (tx(r) > tx(a) ? r : a));
-  const vol = L.reduce((a, r) => (r.dia.ent > a.dia.ent ? r : a)), mi = L.reduce((a, r) => (r.dia.fal < a.dia.fal ? r : a));
-  const item = (n: keyof typeof ICONES, cor: string, l: string, r: Registro, v: string) => (
-    <View key={l} style={{ flexDirection: 'row', alignItems: 'center', gap: E.s3, paddingVertical: E.s2 }}>
-      <Icone n={n} cor={cor} />
-      <View style={{ flex: 1 }}><T v="b">{l}</T><T v="mut">{dbr(r.data)}</T></View>
-      <T v="b" cor={cor}>{v}</T>
-    </View>
-  );
-  return (
-    <Card>
-      <T v="b">Destaques do mês</T>
-      {item('acima', C.okText, 'Maior taxa de sucesso em um dia', mt, pct(tx(mt)))}
-      {item('caixa', C.act, 'Maior volume entregue em um dia', vol, plural(vol.dia.ent, 'pacote', 'pacotes'))}
-      {item('certo', C.okText, 'Menor volume de insucesso em um dia', mi, plural(mi.dia.fal, 'insucesso', 'insucessos'))}
     </Card>
   );
 }

@@ -1,13 +1,13 @@
 // API do Entregas Gerencial (Cloudflare Pages Functions + D1).
 // Autenticação: Cloudflare Access (JWT). Autorização: tabela `usuarios`, gerida pelo gestor no app.
 import CALC from '../public/lib/calc.js'; // o mesmo cálculo do app: o servidor refaz a conta ao salvar
-import { TABELAS, MIGRAR } from './esquema.js';
-import { lerConfig, cmdsConfig, empsDe, mapaEmps, cmdsEmps, cmdsDias, cmdApagarDia, lerDias, lerDia, estavel, versaoDe, novaVersao } from './repo.js';
+import { TABELAS, MIGRAR, VERSAO_ESQUEMA } from './esquema.js';
+import { lerConfig, cmdsConfig, empsDe, mapaEmps, cmdsEmps, cmdsDias, cmdApagarDia, lerDias, lerDiaV, estavel, novaVersao } from './repo.js';
 
 const J = (obj, status = 200) =>
   new Response(JSON.stringify(obj), {
     status,
-    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' },
   });
 const erro = (status, codigo, extra = {}) => J({ erro: codigo, ...extra }, status);
 
@@ -19,28 +19,52 @@ const b64u = (s) => {
   return Uint8Array.from(bin, (c) => c.charCodeAt(0));
 };
 const dec = (s) => JSON.parse(new TextDecoder().decode(b64u(s)));
-const jwksCache = {}; // por team domain: { at, keys }
+const jwksCache = {}; // por team domain: { at, keys, forcadoEm }
+const jwksNeg = new Map(); // team|kid -> até quando o kid desconhecido é recusado sem nova busca
+const JWKS_TIMEOUT = 3000, JWKS_TTL = 10 * 60e3, KID_NEG_TTL = 60e3, JWKS_FORCA_MIN = 10e3;
+const KID_OK = /^[A-Za-z0-9._-]{1,128}$/;
 
 async function chaves(team, forcar) {
-  const c = jwksCache[team];
-  if (c && !forcar && Date.now() - c.at < 10 * 60 * 1000) return c.keys;
-  const r = await fetch(`https://${team}/cdn-cgi/access/certs`);
-  if (!r.ok) throw new Error('jwks');
-  const j = await r.json();
-  jwksCache[team] = { at: Date.now(), keys: j.keys || [] };
-  return jwksCache[team].keys;
+  const c = jwksCache[team], agora = Date.now();
+  if (c && !forcar && agora - c.at < JWKS_TTL) return c.keys;
+  // atualização forçada (kid novo) no máximo 1 vez a cada 10 s por team: kid inventado não vira fila de buscas
+  if (c && forcar && c.forcadoEm && agora - c.forcadoEm < JWKS_FORCA_MIN) return c.keys;
+  if (c && forcar) c.forcadoEm = agora;
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), JWKS_TIMEOUT);
+  try {
+    const r = await fetch(`https://${team}/cdn-cgi/access/certs`, { signal: ctl.signal });
+    if (!r.ok) throw new Error('jwks');
+    const j = await r.json();
+    jwksCache[team] = { at: Date.now(), keys: Array.isArray(j.keys) ? j.keys : [], forcadoEm: c && c.forcadoEm };
+    return jwksCache[team].keys;
+  } catch (e) {
+    // falha ou lentidão da Cloudflare: segue com as chaves que já temos e tenta de novo em ~30 s
+    if (c) { c.at = Date.now() - JWKS_TTL + 30e3; return c.keys; }
+    throw e;
+  } finally { clearTimeout(t); }
 }
 
 export async function verificarJwt(token, env) {
-  const p = String(token || '').split('.');
-  if (p.length !== 3) throw new Error('formato');
-  const head = dec(p[0]), pay = dec(p[1]);
+  if (typeof token !== 'string' || token.length > 4096) throw new Error('formato');
+  const p = token.split('.');
+  if (p.length !== 3 || !p[0] || !p[1] || !p[2]) throw new Error('formato');
+  let head, pay;
+  try { head = dec(p[0]); pay = dec(p[1]); } catch { throw new Error('formato'); }
+  // cabeçalho malformado é recusado antes de qualquer busca de chaves
+  if (!head || typeof head !== 'object' || !pay || typeof pay !== 'object') throw new Error('formato');
   if (head.alg !== 'RS256') throw new Error('alg');
-  const team = env.TEAM_DOMAIN;
-  let ks = await chaves(team, false);
-  let jwk = ks.find((k) => k.kid === head.kid);
-  if (!jwk) { ks = await chaves(team, true); jwk = ks.find((k) => k.kid === head.kid); }
-  if (!jwk) throw new Error('kid');
+  if (typeof head.kid !== 'string' || !KID_OK.test(head.kid)) throw new Error('kid');
+  const team = env.TEAM_DOMAIN, nk = team + '|' + head.kid;
+  let jwk = (await chaves(team, false)).find((k) => k.kid === head.kid);
+  if (!jwk) {
+    if ((jwksNeg.get(nk) || 0) > Date.now()) throw new Error('kid'); // kid desconhecido visto há pouco: sem nova busca
+    jwk = (await chaves(team, true)).find((k) => k.kid === head.kid);
+    if (!jwk) {
+      if (jwksNeg.size > 200) for (const [k, ate] of jwksNeg) if (ate <= Date.now()) jwksNeg.delete(k);
+      if (jwksNeg.size <= 400) jwksNeg.set(nk, Date.now() + KID_NEG_TTL);
+      throw new Error('kid');
+    }
+  }
   const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
   const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, b64u(p[2]), new TextEncoder().encode(p[0] + '.' + p[1]));
   if (!ok) throw new Error('assinatura');
@@ -70,8 +94,15 @@ async function emailDaRequisicao(request, env) {
 /* ---------------- esquema do banco ---------------- */
 const prontos = new WeakSet();
 const legado_ = async (env) => (await env.DB.prepare('PRAGMA table_info(dias)').all()).results.some((c) => c.name === 'json');
+const UPSERT_META = "INSERT INTO meta (chave,valor) VALUES (?,?) ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor";
+async function versaoEsquema(env) {
+  try { const r = await env.DB.prepare("SELECT valor FROM meta WHERE chave='esquema'").first(); return r ? +r.valor || 0 : 0; }
+  catch { return 0; } // sem a tabela `meta`: banco anterior a esta versão
+}
 async function garantirEsquema(env) {
   if (prontos.has(env.DB)) return;
+  // versão já aplicada: nenhuma instrução de DDL (nem PRAGMA) por requisição
+  if ((await versaoEsquema(env)) >= VERSAO_ESQUEMA) { prontos.add(env.DB); return; }
   // banco antigo (dias em JSON, empresas em `config`): migra uma vez, numa transação
   if (await legado_(env)) {
     try { await env.DB.batch(MIGRAR.map((q) => env.DB.prepare(q))); }
@@ -82,6 +113,7 @@ async function garantirEsquema(env) {
   if ((await env.DB.prepare('PRAGMA table_info(dias)').all()).results.some((c) => c.name === 'km')) {
     try { await env.DB.prepare('ALTER TABLE dias DROP COLUMN km').run(); } catch (e) { /* outra requisição removeu primeiro */ }
   }
+  await env.DB.prepare(UPSERT_META).bind('esquema', String(VERSAO_ESQUEMA)).run();
   prontos.add(env.DB);
 }
 
@@ -105,6 +137,7 @@ function faixa(escopo, data) {
 
 /* ---------------- saneamento ---------------- */
 const n = (x) => (isFinite(+x) ? +x : 0);
+const n0 = (x) => Math.max(0, n(x));
 const idc = (x) => String(x == null ? '' : x).replace(/[^\w-]/g, '').slice(0, 40);
 const tm = (x) => (/^\d{1,2}:\d{2}$/.test(x || '') ? x : '');
 const DATA = /^\d{4}-\d{2}-\d{2}$/;
@@ -112,24 +145,44 @@ const DATA = /^\d{4}-\d{2}-\d{2}$/;
 // `semDesp` também limpa registros antigos que ainda tenham o campo.
 const semDesp = (d) => (d && (d.desp || d.dep) ? { ...d, desp: [], dep: 0 } : d);
 
-export function cleanRegra(r) {
+// Valor fora do que é plausível: 400 valor_implausivel com { campo, msg } para o app mostrar ao gestor/motorista
+export class ValorInvalido extends Error {
+  constructor(campo, msg) { super('valor_implausivel'); this.http = 400; this.extra = { campo, msg }; }
+}
+// tetos realistas (rota = uma linha do dia; config = por empresa)
+export const TETOS = { ent: 5000, fal: 5000, par: 5000, km: 2000, hr: 24, un: 1000, fx: 1000, bex: 50000, metaGanho: 1e6, regraMin: 100000, regraVal: 100000, regraValPacote: 1000 };
+// número do pedido dentro de [min, max]; vazio/ausente = 0; texto que não é número também (como antes)
+// `zera`: abaixo do mínimo vira 0 em silêncio (comportamento antigo dos campos do dia); sem ele, é recusado
+function lim(v, max, rotulo, campo, min = 0, zera = false) {
+  if (v == null || v === '' || !isFinite(+v)) return 0;
+  const x = +v;
+  if (zera && x < min) return 0;
+  if (x < min || x > max) throw new ValorInvalido(campo, `${rotulo}: ${x} fora do permitido (${min} a ${max})`);
+  return x;
+}
+
+export function cleanRegra(r, rotulo = 'Regra') {
   r = r || {};
+  const tipo = ['fixo', 'todos', 'pkg'].includes(r.tipo) ? r.tipo : 'fixo';
   return {
     nome: String(r.nome || '').trim().slice(0, 40),
-    dia: isFinite(+r.dia) ? +r.dia : -1, min: n(r.min),
-    tipo: ['fixo', 'todos', 'pkg'].includes(r.tipo) ? r.tipo : 'fixo',
-    val: n(r.val), modo: r.modo === 'cond' ? 'cond' : 'acum',
+    dia: isFinite(+r.dia) ? +r.dia : -1, min: lim(r.min, TETOS.regraMin, rotulo + ' (mínimo)', 'regras.min'),
+    tipo,
+    val: lim(r.val, tipo === 'fixo' ? TETOS.regraVal : TETOS.regraValPacote, rotulo + ' (valor)', 'regras.val'), modo: r.modo === 'cond' ? 'cond' : 'acum',
     ...(DATA.test(r.ini || '') && DATA.test(r.fim || '') && r.fim >= r.ini ? { ini: r.ini, fim: r.fim } : {}),
   };
 }
 export function cleanConfig(c) {
   c = c || {};
-  const emps = (Array.isArray(c.empresas) ? c.empresas : []).slice(0, 40).map((e, i) => ({
-    id: idc(e && e.id) || 'e' + i,
-    nome: String((e && e.nome) || 'Empresa ' + (i + 1)).slice(0, 40),
-    un: n(e && e.un), fx: n(e && e.fx), metaGanho: n(e && e.metaGanho), metaSuc: n(e && e.metaSuc),
-    regras: (Array.isArray(e && e.regras) ? e.regras : []).slice(0, 40).map(cleanRegra),
-  }));
+  const emps = (Array.isArray(c.empresas) ? c.empresas : []).slice(0, 40).map((e, i) => {
+    const nome = String((e && e.nome) || 'Empresa ' + (i + 1)).slice(0, 40), R = nome + ': ';
+    return {
+      id: idc(e && e.id) || 'e' + i, nome,
+      un: lim(e && e.un, TETOS.un, R + 'valor por pacote', 'un'), fx: lim(e && e.fx, TETOS.fx, R + 'valor fixo', 'fx'),
+      metaGanho: lim(e && e.metaGanho, TETOS.metaGanho, R + 'meta de ganhos', 'metaGanho'), metaSuc: lim(e && e.metaSuc, 100, R + 'meta de sucesso (%)', 'metaSuc'),
+      regras: (Array.isArray(e && e.regras) ? e.regras : []).slice(0, 40).map((r, j) => cleanRegra(r, R + 'regra ' + (j + 1))),
+    };
+  });
   return { empresas: emps };
 }
 
@@ -140,13 +193,13 @@ export function cleanDiaBackup(v, u) {
   const mot = u.id, mn = String(u.nome || u.email || '').slice(0, 40);
   const rotas = (Array.isArray(v.rotas) ? v.rotas : []).slice(0, 30).map((r) => ({
     nome: String((r && r.nome) || '').slice(0, 40), emp: idc(r && r.emp), en: String((r && r.en) || '').slice(0, 40),
-    mot, mn, un: n(r && r.un), fx: n(r && r.fx), ent: n(r && r.ent), fal: n(r && r.fal), par: n(r && r.par),
-    km: n(r && r.km), bex: n(r && r.bex), ini: tm(r && r.ini), fim: tm(r && r.fim), hr: n(r && r.hr),
+    mot, mn, un: n0(r && r.un), fx: n0(r && r.fx), ent: n0(r && r.ent), fal: n0(r && r.fal), par: n0(r && r.par),
+    km: n0(r && r.km), bex: n(r && r.bex), ini: tm(r && r.ini), fim: tm(r && r.fim), hr: n0(r && r.hr),
   }));
   const o = {
-    ent: n(v.ent), fal: n(v.fal), par: n(v.par), km: n(v.km), ini: tm(v.ini), fim: tm(v.fim), hr: n(v.hr), bex: n(v.bex),
+    ent: n0(v.ent), fal: n0(v.fal), par: n0(v.par), km: n0(v.km), ini: tm(v.ini), fim: tm(v.fim), hr: n0(v.hr), bex: n(v.bex),
     bon: n(v.bon), gan: n(v.gan), obs: '',
-    dep: 0, un: n(v.un), rotas, desp: [],
+    dep: 0, un: n0(v.un), rotas, desp: [],
     bonL: (Array.isArray(v.bonL) ? v.bonL : []).slice(0, 60).map((b) => ({ m: mot, e: idc(b && b.e), v: n(b && b.v) })),
   };
   o.bonE = {}; o.bonL.forEach((b) => { o.bonE[b.e] = (o.bonE[b.e] || 0) + b.v; });
@@ -166,24 +219,37 @@ export function cleanDia(v, u, ctx) {
   const usadas = new Set(), lista = (Array.isArray(v.rotas) ? v.rotas : []).slice(0, 30);
   const igual = (a, r) => String(a.ini || '') === tm(r.ini) && String(a.fim || '') === tm(r.fim) && String(a.nome || '') === String(r.nome || '').slice(0, 40);
   // i0 = posição que a rota tinha no registro aberto: é a identidade dela, mesmo que mudem horários e nome
-  const par = lista.map((r) => { const x = r && Number.isInteger(r.i0) ? ant[r.i0] : null; if (!x || usadas.has(x) || idc(x.emp) !== idc(r.emp)) return null; usadas.add(x); return x; });
-  par.forEach((p, i) => { if (p) return; const r = lista[i]; const x = ant.find((a) => !usadas.has(a) && idc(a.emp) === idc(r && r.emp) && igual(a, r || {})); if (x) { usadas.add(x); par[i] = x; } });
-  par.forEach((x, i) => { if (x) return; const y = ant.find((a) => !usadas.has(a) && idc(a.emp) === idc(lista[i] && lista[i].emp)); if (y) { usadas.add(y); par[i] = y; } });
+  const par_ = lista.map((r) => { const x = r && Number.isInteger(r.i0) ? ant[r.i0] : null; if (!x || usadas.has(x) || idc(x.emp) !== idc(r.emp)) return null; usadas.add(x); return x; });
+  par_.forEach((p, i) => { if (p) return; const r = lista[i]; const x = ant.find((a) => !usadas.has(a) && idc(a.emp) === idc(r && r.emp) && igual(a, r || {})); if (x) { usadas.add(x); par_[i] = x; } });
+  par_.forEach((x, i) => { if (x) return; const y = ant.find((a) => !usadas.has(a) && idc(a.emp) === idc(lista[i] && lista[i].emp)); if (y) { usadas.add(y); par_[i] = y; } });
   const rotas = lista.map((r, i) => {
     r = r || {};
-    const emp = idc(r.emp), em = E.find((x) => x.id === emp);
-    let un = nn(r.un), fx = nn(r.fx), bex = ctx.restringe ? nn(r.bex) : Math.min(1e6, Math.max(-1e6, n(r.bex)));
+    const emp = idc(r.emp), em = E.find((x) => x.id === emp), R = `Rota ${i + 1}`;
+    // o que vem do pedido é conferido contra tetos; o que o motorista não controla (preço, fixo, extra) vem da empresa/registro
+    const ent = lim(r.ent, TETOS.ent, R + ': pacotes entregues', 'ent', 0, true), fal = lim(r.fal, TETOS.fal, R + ': insucessos', 'fal', 0, true), par = lim(r.par, TETOS.par, R + ': paradas', 'par', 0, true);
+    const km = lim(r.km, TETOS.km, R + ': km', 'km', 0, true), hr = nn(r.hr); // horas: a soma do dia é limitada a 24 h (jornada_impossivel)
+    if (par > 0 && par > ent + fal) throw new ValorInvalido('par', `${R}: ${par} paradas para ${ent + fal} pacotes (entregues + insucessos); paradas não podem superar os pacotes`);
+    let un = 0, fx = 0, bex = 0;
     if (ctx.restringe) {
-      const a = par[i];
+      const a = par_[i];
       un = a ? nn(a.un) : em ? nn(em.un) : 0;
       fx = a ? nn(a.fx) : em ? nn(em.fx) : 0;
       bex = a ? n(a.bex) : 0;
+    } else {
+      un = lim(r.un, TETOS.un, R + ': valor por pacote', 'un'); fx = lim(r.fx, TETOS.fx, R + ': valor fixo', 'fx');
+      bex = lim(r.bex, TETOS.bex, R + ': bônus extra', 'bex', -TETOS.bex);
     }
-    return { nome: String(r.nome || '').slice(0, 40), emp, en: String(r.en || '').slice(0, 40), mot, mn, un, fx, ent: nn(r.ent), fal: nn(r.fal), par: nn(r.par),
-      km: nn(r.km), bex, ini: tm(r.ini), fim: tm(r.fim), hr: nn(r.hr) };
+    return { nome: String(r.nome || '').slice(0, 40), emp, en: String(r.en || '').slice(0, 40), mot, mn, un, fx, ent, fal, par,
+      km, bex, ini: tm(r.ini), fim: tm(r.fim), hr };
   });
   const empNome = (id, r) => ((E.find((x) => x.id === id) || {}).nome) || (r && r.en) || 'Empresa';
   const dia = CALC.montarDia(ctx.data, rotas, [], '', ctx.antigo || null, { E, mdef: mot, empNome, motNome: () => mn });
+  // centavos: bônus por empresa e ganho do dia gravados com 2 casas (calc.js, igual no app e na web, não muda)
+  const c2 = (x) => Math.round((+x || 0) * 100 + 1e-9) / 100;
+  dia.bonL.forEach((b) => { b.v = c2(b.v); });
+  dia.bonE = {}; dia.bonL.forEach((b) => { dia.bonE[b.e] = c2((dia.bonE[b.e] || 0) + b.v); });
+  dia.bon = c2(dia.bonL.reduce((a, b) => a + b.v, 0));
+  dia.gan = c2(dia.base + dia.bon + dia.bex);
   delete dia.base;
   return dia;
 }
@@ -203,12 +269,6 @@ function resumoDia(a, b) {
 const audCmd = (env, eu, o) => env.DB.prepare('INSERT INTO auditoria (por_id,por_nome,alvo_id,data,acao,resumo,antes,depois) VALUES (?,?,?,?,?,?,?,?)')
   .bind(eu.id, String(eu.nome || eu.email || '').slice(0, 60), o.alvo || null, o.data || null, o.acao, String(o.resumo || '').slice(0, 400),
     o.antes ? JSON.stringify(o.antes) : null, o.depois ? JSON.stringify(o.depois) : null);
-async function aud(env, eu, o) {
-  try {
-    await audCmd(env, eu, o).run();
-    if (Math.random() < 0.02) await env.DB.prepare("DELETE FROM auditoria WHERE em < datetime('now','-540 day')").run();
-  } catch (e) { console.error('auditoria', e && e.message); }
-}
 const ROTULO = { un: 'valor por pacote', fx: 'valor fixo', metaGanho: 'meta de ganhos', metaSuc: 'meta de sucesso', nome: 'nome' };
 function resumoConfig(a, b) {
   const out = [], am = Object.fromEntries(a.empresas.map((e) => [e.id, e]));
@@ -235,7 +295,7 @@ async function bloqueado(env, eu, motId, data) {
   return l ? null : motivo;
 }
 
-// limpeza leve (no máximo 1x por hora por instância): liberações vencidas há 30 dias, pedidos resolvidos há 90 e auditoria com mais de 2 anos
+// limpeza leve (no máximo 1x por hora por instância): liberações vencidas há 30 dias, pedidos resolvidos há 90 e auditoria com mais de 730 dias (única regra de retenção)
 let ultimaManutencao = 0;
 async function manutencao(env) {
   if (Date.now() - ultimaManutencao < 3600e3) return;
@@ -250,14 +310,51 @@ async function manutencao(env) {
 }
 export const _manutencao = (env) => { ultimaManutencao = 0; return manutencao(env); }; // gancho para os testes
 // libera um dia para um motorista (usado pela tela de liberações e pela resposta a um pedido)
-function cmdsLiberar(env, eu, mot, nome, escopo, data) {
-  const [ini, fim] = faixa(escopo, data), id = novoId();
+// idempotente: a mesma liberação (motorista, escopo e período) ainda vigente é reaproveitada, não duplicada
+async function cmdsLiberar(env, eu, mot, nome, escopo, data) {
+  const [ini, fim] = faixa(escopo, data);
+  const ja = await env.DB.prepare("SELECT id FROM liberacoes WHERE mot_id=? AND escopo=? AND ini=? AND fim=? AND expira>datetime('now') ORDER BY criada DESC LIMIT 1").bind(mot, escopo, ini, fim).first();
+  const id = ja ? ja.id : novoId();
+  const resolve = mot === '*' ? env.DB.prepare("UPDATE pedidos_liberacao SET status='liberado',resolvido=datetime('now') WHERE status='aberto' AND data>=? AND data<=?").bind(ini, fim)
+    : env.DB.prepare("UPDATE pedidos_liberacao SET status='liberado',resolvido=datetime('now') WHERE status='aberto' AND mot_id=? AND data>=? AND data<=?").bind(mot, ini, fim);
+  if (ja) return { ini, fim, id, repetido: true, cmds: [resolve] };
   return { ini, fim, id, cmds: [
-    env.DB.prepare("INSERT INTO liberacoes (id,mot_id,escopo,ini,fim,por_id,expira) VALUES (?,?,?,?,?,?,datetime('now','+7 day'))").bind(id, mot, escopo, ini, fim, eu.id),
-    mot === '*' ? env.DB.prepare("UPDATE pedidos_liberacao SET status='liberado',resolvido=datetime('now') WHERE status='aberto' AND data>=? AND data<=?").bind(ini, fim)
-      : env.DB.prepare("UPDATE pedidos_liberacao SET status='liberado',resolvido=datetime('now') WHERE status='aberto' AND mot_id=? AND data>=? AND data<=?").bind(mot, ini, fim),
+    // o NOT EXISTS fecha a janela entre a leitura acima e a gravação (dois envios ao mesmo tempo)
+    env.DB.prepare("INSERT INTO liberacoes (id,mot_id,escopo,ini,fim,por_id,expira) SELECT ?,?,?,?,?,?,datetime('now','+7 day') WHERE NOT EXISTS (SELECT 1 FROM liberacoes WHERE mot_id=? AND escopo=? AND ini=? AND fim=? AND expira>datetime('now'))")
+      .bind(id, mot, escopo, ini, fim, eu.id, mot, escopo, ini, fim),
+    resolve,
     audCmd(env, eu, { acao: 'liberar', alvo: mot === '*' ? null : mot, data: ini, resumo: `Liberou a edição ${ini === fim ? 'do dia ' + dbr(ini) : 'de ' + dbr(ini) + ' a ' + dbr(fim)} para ${nome} (vale por 7 dias)` }),
   ] };
+}
+
+// guarda de versão: derruba o lote inteiro (json inválido de propósito) se o dia mudou desde a leitura
+const guardaDia = (env, mot, data, v) => env.DB.prepare("SELECT CASE WHEN COALESCE((SELECT atualizado FROM dias WHERE usuario_id=? AND data=?),'0') <> ? THEN json('versao_mudou') END").bind(mot, data, v);
+const ehGuarda = (e) => /malformed JSON/i.test(String(e && e.message));
+const ehUnico = (e) => /UNIQUE constraint failed/i.test(String(e && e.message));
+// versão da config (If-Match no PUT /config)
+const cfgVersao = async (env) => { const r = await env.DB.prepare("SELECT valor FROM meta WHERE chave='config_v'").first(); return r ? r.valor : '0'; };
+const cmdCfgVersao = (env, v) => env.DB.prepare(UPSERT_META).bind('config_v', v);
+const guardaCfg = (env, v) => env.DB.prepare("SELECT CASE WHEN COALESCE((SELECT valor FROM meta WHERE chave='config_v'),'0') <> ? THEN json('versao_mudou') END").bind(v);
+
+// Grava dias reprocessados em lotes, cada dia com a guarda da versão lida (v). Lote que perde a corrida volta
+// para dia a dia; o que mudou no meio do caminho vira `conflitos` e NÃO é sobrescrito.
+// itens: [{ id, data, dia, v, aud? }]
+async function gravarGuardado(env, itens, tam = 25) {
+  const gravados = [], conflitos = [];
+  for (let i = 0; i < itens.length; i += tam) {
+    const parte = itens.slice(i, i + tam);
+    try {
+      await env.DB.batch([...parte.map((x) => guardaDia(env, x.id, x.data, x.v)), ...cmdsDias(env, parte, novaVersao()), ...parte.map((x) => x.aud).filter(Boolean)]);
+      gravados.push(...parte);
+    } catch (e) {
+      if (!ehGuarda(e)) throw e;
+      for (const x of parte) {
+        try { await env.DB.batch([guardaDia(env, x.id, x.data, x.v), ...cmdsDias(env, [x], novaVersao()), ...(x.aud ? [x.aud] : [])]); gravados.push(x); }
+        catch (e2) { if (!ehGuarda(e2)) throw e2; conflitos.push({ mot: x.id, data: x.data }); }
+      }
+    }
+  }
+  return { gravados, conflitos };
 }
 
 const MAXBODY = 2 * 1024 * 1024;
@@ -283,9 +380,9 @@ const uOut = (r, emps) => ({
   id: r.id, email: r.email, nome: r.nome, gestor: !!r.gestor, motorista: !!r.motorista,
   veic: r.veic, placa: r.placa, emps: emps || [], ativo: !!r.ativo,
 });
-const usuariosOut = async (env) => {
-  const m = await mapaEmps(env);
-  return (await env.DB.prepare('SELECT * FROM usuarios ORDER BY nome COLLATE NOCASE').all()).results.map((r) => uOut(r, m[r.id]));
+const usuariosOut = async (env, mapa) => {
+  const [m, rows] = await Promise.all([mapa || mapaEmps(env), env.DB.prepare('SELECT * FROM usuarios ORDER BY nome COLLATE NOCASE').all()]);
+  return rows.results.map((r) => uOut(r, m[r.id]));
 };
 const perfis = (o) => [o.gestor ? 'gestor' : '', o.motorista ? 'motorista' : ''].filter(Boolean).join(' e ');
 const novoId = () => 'u' + crypto.randomUUID().replace(/-/g, '').slice(0, 14);
@@ -320,6 +417,30 @@ function estourou(chave) {
 }
 export const _limpaLimite = () => janelas.clear(); // gancho para os testes
 
+/* ---------------- restauração de backup ---------------- */
+// lista: [{ id, data, dia }] já saneados. Ignora meses fechados (e os lista), audita o 'antes' de cada dia, não regrava o que já é igual
+// e usa guarda de versão: dia alterado por outra pessoa durante a restauração não é sobrescrito (vai em `conflitos`).
+async function restaurarDias(env, eu, lista) {
+  const fechados = new Set((await env.DB.prepare('SELECT mes FROM fechamentos').all()).results.map((x) => x.mes));
+  const mesesFechados = new Set();
+  let diasFechados = 0;
+  const validos = lista.filter((x) => { const mes = x.data.slice(0, 7); if (!fechados.has(mes)) return true; mesesFechados.add(mes); diasFechados++; return false; });
+  const atuais = new Map();
+  await Promise.all([...new Set(validos.map((x) => x.data.slice(0, 7)))].map(async (mes) => {
+    (await lerDias(env, { de: mes + '-01', ate: mes + '-31' })).forEach((d) => atuais.set(d.mot + '|' + d.data, d));
+  }));
+  const itens = []; let iguais = 0;
+  for (const x of validos) {
+    const a = atuais.get(x.id + '|' + x.data), antes = a ? semDesp(a.dia) : null;
+    if (antes && estavel(antes) === estavel(semDesp(x.dia))) { iguais++; continue; }
+    itens.push({ ...x, v: a ? a.atualizado : '0',
+      aud: audCmd(env, eu, { acao: 'backup', alvo: x.id, data: x.data, resumo: 'Restaurou do backup. ' + resumoDia(antes, x.dia), antes, depois: x.dia }) });
+  }
+  const { gravados, conflitos } = await gravarGuardado(env, itens);
+  return { dias: gravados.length + iguais, gravados: gravados.length, inalterados: iguais, dias_fechados: diasFechados,
+    meses_fechados: [...mesesFechados].sort(), conflitos: conflitos.slice(0, 50) };
+}
+
 /* ---------------- roteador ---------------- */
 export async function handle(request, env) {
   try {
@@ -346,33 +467,38 @@ export async function handle(request, env) {
 
     // GET /api/boot -> tudo que o app precisa para abrir
     if (m === 'GET' && seg[0] === 'boot' && seg.length === 1) {
-      const cfg = await cfgGeral(env);
-      const all = await usuariosOut(env);
       const cut = corte();
-      let usuarios, config, dias, meses, libs;
+      // leituras independentes em paralelo; config e vínculos são lidos uma vez e reaproveitados
+      const [cfg, mapa, cv, fechRows] = await Promise.all([cfgGeral(env), mapaEmps(env), cfgVersao(env), env.DB.prepare('SELECT mes FROM fechamentos ORDER BY mes').all()]);
+      const all = await usuariosOut(env, mapa);
+      let usuarios, config, dias, meses, libs, ped;
       if (souG) {
         usuarios = all; config = cfg;
-        dias = await lerDias(env, { de: cut });
-        meses = (await env.DB.prepare('SELECT DISTINCT substr(data,1,7) m FROM dias ORDER BY m').all()).results;
-        libs = (await env.DB.prepare("SELECT * FROM liberacoes WHERE expira>datetime('now') ORDER BY criada DESC").all()).results;
+        [dias, meses, libs, ped] = await Promise.all([
+          lerDias(env, { de: cut }),
+          env.DB.prepare('SELECT DISTINCT substr(data,1,7) m FROM dias ORDER BY m').all(),
+          env.DB.prepare("SELECT * FROM liberacoes WHERE expira>datetime('now') ORDER BY criada DESC").all(),
+          env.DB.prepare("SELECT id,mot_id,data,motivo,criado FROM pedidos_liberacao WHERE status='aberto' ORDER BY criado").all(),
+        ]);
       } else {
         const me = all.find((x) => x.id === eu.id);
         usuarios = [{ ...me, email: undefined }];
         // motorista: só as empresas dele; vê a meta de taxa de sucesso, mas não a meta de ganhos
         config = { empresas: cfg.empresas.filter((e) => me.emps.includes(e.id)).map((e) => ({ ...e, metaGanho: 0 })) };
-        dias = await lerDias(env, { mot: eu.id, de: cut });
-        meses = (await env.DB.prepare('SELECT DISTINCT substr(data,1,7) m FROM dias WHERE usuario_id=? ORDER BY m').bind(eu.id).all()).results;
-        libs = (await env.DB.prepare("SELECT * FROM liberacoes WHERE (mot_id=? OR mot_id='*') AND expira>datetime('now') ORDER BY criada DESC").bind(eu.id).all()).results;
+        [dias, meses, libs, ped] = await Promise.all([
+          lerDias(env, { mot: eu.id, de: cut }),
+          env.DB.prepare('SELECT DISTINCT substr(data,1,7) m FROM dias WHERE usuario_id=? ORDER BY m').bind(eu.id).all(),
+          env.DB.prepare("SELECT * FROM liberacoes WHERE (mot_id=? OR mot_id='*') AND expira>datetime('now') ORDER BY criada DESC").bind(eu.id).all(),
+          env.DB.prepare("SELECT id,mot_id,data,motivo,criado,status FROM pedidos_liberacao WHERE mot_id=? AND (status='aberto' OR resolvido>datetime('now','-7 day')) ORDER BY criado").bind(eu.id).all(),
+        ]);
       }
-      const fechados = (await env.DB.prepare('SELECT mes FROM fechamentos ORDER BY mes').all()).results.map((x) => x.mes);
+      meses = meses.results; libs = libs.results; ped = ped.results;
+      const fechados = fechRows.results.map((x) => x.mes);
       if (souG) await manutencao(env);
-      const ped = souG
-        ? (await env.DB.prepare("SELECT id,mot_id,data,motivo,criado FROM pedidos_liberacao WHERE status='aberto' ORDER BY criado").all()).results
-        : (await env.DB.prepare("SELECT id,mot_id,data,motivo,criado,status FROM pedidos_liberacao WHERE mot_id=? AND (status='aberto' OR resolvido>datetime('now','-7 day')) ORDER BY criado").bind(eu.id).all()).results;
       return J({
         hoje: hojeBR(), agora: Date.now(),
         pedidos: ped.map((x) => ({ id: x.id, mot: x.mot_id, data: x.data, motivo: x.motivo, criado: x.criado, status: x.status || 'aberto' })),
-        eu: uOut(eu, (await mapaEmps(env))[eu.id]), config, usuarios, desde: cut, meses: meses.map((x) => x.m),
+        eu: uOut(eu, mapa[eu.id]), config, cv, usuarios, desde: cut, meses: meses.map((x) => x.m),
         fechamento: { fechados, liberacoes: libs.map((l) => ({ id: l.id, mot: l.mot_id, escopo: l.escopo, ini: l.ini, fim: l.fim, expira: l.expira })) },
         dias: dias.map((d) => ({ mot: d.mot, data: d.data, dia: d.dia, v: d.atualizado })),
       });
@@ -392,11 +518,21 @@ export async function handle(request, env) {
       const pedido = await corpo(request);
       // corpo vazio ou incompleto não pode apagar todas as empresas
       if (!Array.isArray(pedido.empresas)) return erro(400, 'config_invalida');
-      const c = cleanConfig(pedido), antes = await cfgGeral(env);
-      await lote(env, cmdsConfig(env, c));
-      const rc = resumoConfig(antes, c);
-      if (rc) await aud(env, eu, { acao: 'config', resumo: 'Empresas: ' + rc, antes, depois: c });
-      return J({ ok: true, config: c });
+      const c = cleanConfig(pedido), [antes, atual] = await Promise.all([cfgGeral(env), cfgVersao(env)]);
+      // If-Match (opcional): versão da config que o cliente tinha (campo `cv` do boot ou `v` da última gravação). Sem o cabeçalho, grava como sempre.
+      const im = String(request.headers.get('if-match') || '').trim().replace(/^W\//, '').replace(/^"|"$/g, '');
+      const guarda = im && im !== '*';
+      const conflito = () => erro(409, 'conflito_config', { atual: antes, v: atual });
+      if (guarda && im !== atual) return conflito();
+      const rc = resumoConfig(antes, c), v = novaVersao();
+      try {
+        await lote(env, [...(guarda ? [guardaCfg(env, im)] : []), ...cmdsConfig(env, c), cmdCfgVersao(env, v),
+          ...(rc ? [audCmd(env, eu, { acao: 'config', resumo: 'Empresas: ' + rc, antes, depois: c })] : [])]);
+      } catch (e) {
+        if (!ehGuarda(e)) throw e;
+        return erro(409, 'conflito_config', { atual: await cfgGeral(env), v: await cfgVersao(env) });
+      }
+      return J({ ok: true, config: c, v });
     }
 
     // /api/usuarios (gestor)
@@ -427,11 +563,13 @@ export async function handle(request, env) {
         const { o, e } = await campos(); if (e) return e;
         if (await env.DB.prepare('SELECT 1 x FROM usuarios WHERE email=?').bind(o.email).first()) return erro(409, 'email_ja_cadastrado');
         const id = novoId();
-        await env.DB.batch([
-          env.DB.prepare('INSERT INTO usuarios (id,email,nome,gestor,motorista,veic,placa,ativo) VALUES (?,?,?,?,?,?,?,?)')
-            .bind(id, o.email, o.nome, o.gestor, o.motorista, o.veic, o.placa, o.ativo),
-          ...cmdsEmps(env, id, o.emps)]);
-        await aud(env, eu, { acao: 'usuario', alvo: id, resumo: `Cadastrou o usuário ${o.nome} (${perfis(o)})` });
+        try {
+          await env.DB.batch([
+            env.DB.prepare('INSERT INTO usuarios (id,email,nome,gestor,motorista,veic,placa,ativo) VALUES (?,?,?,?,?,?,?,?)')
+              .bind(id, o.email, o.nome, o.gestor, o.motorista, o.veic, o.placa, o.ativo),
+            ...cmdsEmps(env, id, o.emps),
+            audCmd(env, eu, { acao: 'usuario', alvo: id, resumo: `Cadastrou o usuário ${o.nome} (${perfis(o)})` })]);
+        } catch (e) { if (ehUnico(e)) return erro(409, 'email_ja_cadastrado'); throw e; } // duas gravações do mesmo e-mail ao mesmo tempo
         return J({ ok: true, id });
       }
       if (m === 'PUT' && seg.length === 2) {
@@ -442,16 +580,18 @@ export async function handle(request, env) {
         if (alvo.id === eu.id && (!o.gestor || !o.ativo)) return erro(400, 'nao_remover_proprio_gestor');
         if (alvo.gestor && alvo.ativo && (!o.gestor || !o.ativo) && (await gestoresAtivos(env)) <= 1) return erro(400, 'ultimo_gestor');
         const empsAnt = await empsDe(env, alvo.id);
-        await env.DB.batch([
-          env.DB.prepare('UPDATE usuarios SET email=?,nome=?,gestor=?,motorista=?,veic=?,placa=?,ativo=? WHERE id=?')
-            .bind(o.email, o.nome, o.gestor, o.motorista, o.veic, o.placa, o.ativo, alvo.id),
-          ...cmdsEmps(env, alvo.id, o.emps)]);
         const ch = [];
         if (alvo.nome !== o.nome) ch.push('nome'); if (alvo.email !== o.email) ch.push('e-mail');
         if (perfis(alvo) !== perfis(o)) ch.push('perfil'); if (!!alvo.ativo !== !!o.ativo) ch.push(o.ativo ? 'reativado' : 'desativado');
         if (JSON.stringify([...empsAnt].sort()) !== JSON.stringify([...o.emps].sort())) ch.push('empresas liberadas');
         if (alvo.veic !== o.veic || alvo.placa !== o.placa) ch.push('veículo/placa');
-        if (ch.length) await aud(env, eu, { acao: 'usuario', alvo: alvo.id, resumo: `Alterou o usuário ${o.nome}: ${ch.join(', ')}` });
+        try {
+          await env.DB.batch([
+            env.DB.prepare('UPDATE usuarios SET email=?,nome=?,gestor=?,motorista=?,veic=?,placa=?,ativo=? WHERE id=?')
+              .bind(o.email, o.nome, o.gestor, o.motorista, o.veic, o.placa, o.ativo, alvo.id),
+            ...cmdsEmps(env, alvo.id, o.emps),
+            ...(ch.length ? [audCmd(env, eu, { acao: 'usuario', alvo: alvo.id, resumo: `Alterou o usuário ${o.nome}: ${ch.join(', ')}` })] : [])]);
+        } catch (e) { if (ehUnico(e)) return erro(409, 'email_ja_cadastrado'); throw e; }
         return J({ ok: true });
       }
       if (m === 'DELETE' && seg.length === 2) {
@@ -460,8 +600,8 @@ export async function handle(request, env) {
         if (alvo.id === eu.id) return erro(400, 'nao_remover_proprio_gestor');
         const tem = await env.DB.prepare('SELECT COUNT(*) c FROM dias WHERE usuario_id=?').bind(alvo.id).first();
         if (tem.c > 0) return erro(409, 'tem_registros', { dias: tem.c });
-        await env.DB.batch([env.DB.prepare('DELETE FROM usuario_empresas WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM usuarios WHERE id=?').bind(alvo.id)]);
-        await aud(env, eu, { acao: 'usuario', alvo: alvo.id, resumo: `Excluiu o usuário ${alvo.nome}` });
+        await env.DB.batch([env.DB.prepare('DELETE FROM usuario_empresas WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM usuarios WHERE id=?').bind(alvo.id),
+          audCmd(env, eu, { acao: 'usuario', alvo: alvo.id, resumo: `Excluiu o usuário ${alvo.nome}` })]);
         return J({ ok: true });
       }
     }
@@ -474,36 +614,43 @@ export async function handle(request, env) {
       const de = m === 'PUT' && url.searchParams.get('de') !== data ? url.searchParams.get('de') || '' : '';
       if (de && !dataReal(de)) return erro(400, 'data_invalida');
       if (!souG && mid !== eu.id) return erro(403, 'so_proprios_dados');
-      const dono = await env.DB.prepare('SELECT * FROM usuarios WHERE id=?').bind(mid).first();
+      // leituras independentes em paralelo (dono, bloqueio, dia atual/origem com versão, config e empresas liberadas)
+      const ks = de ? [data, de] : [data];
+      const [dono, bls, A, O, cfgL, permitidas] = await Promise.all([
+        env.DB.prepare('SELECT * FROM usuarios WHERE id=?').bind(mid).first(),
+        Promise.all(ks.map((k) => bloqueado(env, eu, mid, k))),
+        lerDiaV(env, mid, data),
+        de ? lerDiaV(env, mid, de) : null,
+        m === 'PUT' ? cfgGeral(env) : null,
+        m === 'PUT' ? empsDe(env, mid) : null,
+      ]);
       if (!dono) return erro(404, 'motorista_inexistente');
       if (!dono.motorista) return erro(400, 'usuario_nao_e_motorista');
       // dia que ainda não chegou não se lança (excluir continua permitido)
       // (PERMITIR_DATA_FUTURA só existe nos testes antigos, escritos com relógio fixo; em produção não é definida)
       if (m === 'PUT' && data > hojeBR() && !env.PERMITIR_DATA_FUTURA) return erro(400, 'data_futura');
-      for (const k of de ? [data, de] : [data]) {
-        const bl = await bloqueado(env, eu, mid, k);
-        if (bl) return erro(403, bl, { data: k });
-      }
-      let antigo = await lerDia(env, mid, data);
-      const origem = de ? await lerDia(env, mid, de) : null;
+      for (const [i, k] of ks.entries()) if (bls[i]) return erro(403, bls[i], { data: k });
+      let antigo = A.dia;
+      const origem = O ? O.dia : null;
       if (origem && antigo) return erro(409, 'data_ocupada', { data });
       // ?v=: versão do dia em que o aparelho se baseou ('0' = não existia). Sem ?v (app antigo) segue como antes.
       const base = url.searchParams.get('v');
-      const atual = base === null ? null : await versaoDe(env, mid, de || data);
+      const atual = base === null ? null : (de ? O.v : A.v);
       const mudou = base !== null && base !== atual;
       const conflito = () => erro(409, 'conflito', { data: de || data, atual: origem || antigo, v: atual });
       if (origem) antigo = origem;
       // a versão é conferida de novo dentro da transação: duas gravações ao mesmo tempo não passam as duas
-      const guarda = (k, v) => env.DB.prepare("SELECT CASE WHEN COALESCE((SELECT atualizado FROM dias WHERE usuario_id=? AND data=?),'0') <> ? THEN json('versao_mudou') END").bind(mid, k, v);
+      const guarda = (k, v) => guardaDia(env, mid, k, v);
       const guardas = base === null ? [] : de ? [guarda(de, base), guarda(data, '0')] : [guarda(data, base)];
       const gravar = async (cmds) => {
         try { await env.DB.batch([...guardas, ...cmds]); return true; }
-        catch (e) { if (/malformed JSON/i.test(String(e && e.message))) return false; throw e; }
+        catch (e) { if (ehGuarda(e)) return false; throw e; }
       };
       const perdeu = async (dia) => {
-        const agora = await lerDia(env, mid, data), v = await versaoDe(env, mid, data);
+        const [agora, v] = await lerDiaV(env, mid, data).then((x) => [x.dia, x.v]);
         if (dia && agora && estavel(semDesp(agora)) === estavel(dia)) return J({ ok: true, dia, v });
-        return erro(409, 'conflito', { data: de || data, atual: de ? await lerDia(env, mid, de) : agora, v: de ? await versaoDe(env, mid, de) : v });
+        const o = de ? await lerDiaV(env, mid, de) : null;
+        return erro(409, 'conflito', { data: de || data, atual: o ? o.dia : agora, v: o ? o.v : v });
       };
       if (m === 'DELETE') {
         if (mudou && antigo) return conflito();
@@ -516,7 +663,7 @@ export async function handle(request, env) {
         }
         return J({ ok: true, v: '0' });
       }
-      const cfg = await cfgGeral(env);
+      const cfg = cfgL;
       // "Desfazer" uma exclusão: o motorista recupera o preço e o bônus que o registro tinha
       let apagado = null;
       if (!antigo && !souG) {
@@ -533,12 +680,12 @@ export async function handle(request, env) {
       if (dia.hr > 24) return erro(400, 'jornada_impossivel');
       if (mudou) {
         // reenvio do que já foi gravado (a resposta se perdeu no caminho): não é conflito
-        const gravado = de ? await lerDia(env, mid, data) : antigo;
-        if (!(gravado && (!de || !origem) && estavel(semDesp(gravado)) === estavel(dia))) return conflito();
-        return J({ ok: true, dia, v: await versaoDe(env, mid, data) });
+        const G = de ? await lerDiaV(env, mid, data) : { dia: antigo, v: A.v };
+        if (!(G.dia && (!de || !origem) && estavel(semDesp(G.dia)) === estavel(dia))) return conflito();
+        return J({ ok: true, dia, v: G.v });
       }
       // empresa precisa estar liberada ao motorista (ou já constar no registro salvo)
-      const permitidas = await empsDe(env, mid), existentes = cfg.empresas.map((e) => e.id);
+      const existentes = cfg.empresas.map((e) => e.id);
       const jaTinha = referencia ? (referencia.rotas || []).map((r) => r.emp) : [];
       for (const r of dia.rotas) {
         if (!existentes.includes(r.emp) && !jaTinha.includes(r.emp)) return erro(400, 'empresa_invalida', { emp: r.emp });
@@ -581,8 +728,14 @@ export async function handle(request, env) {
       const jaTem = await env.DB.prepare("SELECT id FROM pedidos_liberacao WHERE mot_id=? AND data=? AND status='aberto'").bind(eu.id, data).first();
       if (jaTem) return J({ ok: true, id: jaTem.id, repetido: true });
       const id = novoId();
-      await env.DB.batch([env.DB.prepare('INSERT INTO pedidos_liberacao (id,mot_id,data,motivo) VALUES (?,?,?,?)').bind(id, eu.id, data, motivo),
-        audCmd(env, eu, { acao: 'pedir_liberacao', alvo: eu.id, data, resumo: `Pediu liberação do dia ${dbr(data)}${motivo ? ': ' + motivo : ''}` })]);
+      try {
+        await env.DB.batch([env.DB.prepare('INSERT INTO pedidos_liberacao (id,mot_id,data,motivo) VALUES (?,?,?,?)').bind(id, eu.id, data, motivo),
+          audCmd(env, eu, { acao: 'pedir_liberacao', alvo: eu.id, data, resumo: `Pediu liberação do dia ${dbr(data)}${motivo ? ': ' + motivo : ''}` })]);
+      } catch (e) {
+        if (!ehUnico(e)) throw e; // dois envios ao mesmo tempo: o outro venceu, devolve o pedido dele
+        const x = await env.DB.prepare("SELECT id FROM pedidos_liberacao WHERE mot_id=? AND data=? AND status='aberto'").bind(eu.id, data).first();
+        return J({ ok: true, id: x ? x.id : id, repetido: true });
+      }
       return J({ ok: true, id });
     }
     // POST /api/pedidos/:id  { acao: 'liberar' | 'recusar' }
@@ -598,7 +751,7 @@ export async function handle(request, env) {
           audCmd(env, eu, { acao: 'recusar_pedido', alvo: pd.mot_id, data: pd.data, resumo: `Recusou o pedido de liberação do dia ${dbr(pd.data)}` })]);
         return J({ ok: true });
       }
-      const L = cmdsLiberar(env, eu, pd.mot_id, (mot && mot.nome) || 'motorista', 'dia', pd.data);
+      const L = await cmdsLiberar(env, eu, pd.mot_id, (mot && mot.nome) || 'motorista', 'dia', pd.data);
       await env.DB.batch(L.cmds);
       return J({ ok: true, ini: L.ini, fim: L.fim, id: L.id });
     }
@@ -623,10 +776,10 @@ export async function handle(request, env) {
         if (!d) return erro(400, 'motorista_inexistente');
         nome = d.nome;
       }
-      const L = cmdsLiberar(env, eu, mot, nome, escopo, data);
+      const L = await cmdsLiberar(env, eu, mot, nome, escopo, data);
       await env.DB.batch(L.cmds);
       const { ini, fim, id } = L;
-      return J({ ok: true, id, ini, fim });
+      return J({ ok: true, id, ini, fim, ...(L.repetido ? { repetido: true } : {}) });
     }
     // DELETE /api/liberacoes/:id
     if (seg[0] === 'liberacoes' && seg.length === 2 && m === 'DELETE') {
@@ -653,25 +806,32 @@ export async function handle(request, env) {
     }
 
     // POST /api/recalcular  (gestor): refaz bônus e ganho de todos os dias com as regras atuais
+    // Mês a mês, em lotes; cada dia grava só se ninguém o alterou desde a leitura (senão vira `conflitos`, sem sobrescrever).
     if (seg[0] === 'recalcular' && seg.length === 1 && m === 'POST') {
       if (!souG) return erro(403, 'so_gestor');
-      const cfg = await cfgGeral(env);
-      const us = Object.fromEntries((await env.DB.prepare('SELECT id,nome,email FROM usuarios').all()).results.map((u) => [u.id, u]));
-      const rows = await lerDias(env), mudados = [], auds = [];
-      const fechados = new Set((await env.DB.prepare('SELECT mes FROM fechamentos').all()).results.map((x) => x.mes));
-      let preservados = 0;
-      for (const r of rows) {
-        const a = r.dia;
-        if (!Array.isArray(a.rotas) || !a.rotas.length) continue;
-        const b = cleanDia(a, us[r.mot], { data: r.data, E: cfg.empresas, antigo: a, restringe: false });
-        if (Math.abs(b.gan - (+a.gan || 0)) > 0.004 || estavel(b.bonE) !== estavel(a.bonE)) {
-          if (fechados.has(r.data.slice(0, 7))) { preservados++; continue; } // mês fechado não muda em lote
-          mudados.push({ id: r.mot, data: r.data, dia: b });
-          auds.push(audCmd(env, eu, { acao: 'recalcular', alvo: r.mot, data: r.data, resumo: `Recalculou o bônus: ganho ${brl(a.gan)}→${brl(b.gan)}`, antes: semDesp(a), depois: b }));
+      const [cfg, usR, fechR, mesR] = await Promise.all([cfgGeral(env), env.DB.prepare('SELECT id,nome,email FROM usuarios').all(),
+        env.DB.prepare('SELECT mes FROM fechamentos').all(), env.DB.prepare('SELECT DISTINCT substr(data,1,7) m FROM dias ORDER BY m').all()]);
+      const us = Object.fromEntries(usR.results.map((u) => [u.id, u]));
+      const fechados = new Set(fechR.results.map((x) => x.mes));
+      let alterados = 0, preservados = 0, conflitos = 0, invalidos = 0;
+      for (const { m: mes } of mesR.results) {
+        const rows = await lerDias(env, { de: mes + '-01', ate: mes + '-31' }), itens = [];
+        for (const r of rows) {
+          const a = r.dia;
+          if (!Array.isArray(a.rotas) || !a.rotas.length) continue;
+          let b;
+          try { b = cleanDia(a, us[r.mot], { data: r.data, E: cfg.empresas, antigo: a, restringe: false }); }
+          catch (e) { if (e instanceof ValorInvalido) { invalidos++; continue; } throw e; } // dado antigo fora dos tetos: não é recalculado
+          if (Math.abs(b.gan - (+a.gan || 0)) > 0.004 || estavel(b.bonE) !== estavel(a.bonE)) {
+            if (fechados.has(mes)) { preservados++; continue; } // mês fechado não muda em lote
+            itens.push({ id: r.mot, data: r.data, dia: b, v: r.atualizado,
+              aud: audCmd(env, eu, { acao: 'recalcular', alvo: r.mot, data: r.data, resumo: `Recalculou o bônus: ganho ${brl(a.gan)}→${brl(b.gan)}`, antes: semDesp(a), depois: b }) });
+          }
         }
+        const R = await gravarGuardado(env, itens);
+        alterados += R.gravados.length; conflitos += R.conflitos.length;
       }
-      await lote(env, [...cmdsDias(env, mudados), ...auds]);
-      return J({ ok: true, alterados: mudados.length, preservados });
+      return J({ ok: true, alterados, preservados, conflitos, invalidos });
     }
 
     // /api/backup (gestor)
@@ -693,38 +853,50 @@ export async function handle(request, env) {
           let cfgAtual = await cfgGeral(env), emp = 0;
           if (b.m && Array.isArray(b.m.empresas) && b.m.empresas.length && !cfgAtual.empresas.length) {
             cfgAtual = cleanConfig({ empresas: b.m.empresas });
-            await lote(env, cmdsConfig(env, cfgAtual));
+            await lote(env, [...cmdsConfig(env, cfgAtual), cmdCfgVersao(env, novaVersao())]);
             emp = cfgAtual.empresas.length;
           }
           const d0 = cfgAtual.empresas[0] || { id: 'padrao', nome: 'Padrão' };
           const lista = [];
           for (const [data, v] of Object.entries(E)) {
-            if (!DATA.test(data) || !v || typeof v !== 'object') continue;
+            if (!dataReal(data) || !v || typeof v !== 'object') continue;
             const dia = cleanDiaBackup(legado(v, d0.id, d0.nome), dono);
             if (dia.rotas.length) lista.push({ id: dono.id, data, dia });
           }
-          await lote(env, cmdsDias(env, lista));
-          const qtd = lista.length;
-          await aud(env, eu, { acao: 'backup', alvo: dono.id, resumo: `Importou ${qtd} dia(s) de um backup antigo para ${dono.nome}` });
-          return J({ ok: true, dias: qtd, empresas: emp });
+          const R = await restaurarDias(env, eu, lista);
+          await lote(env, [audCmd(env, eu, { acao: 'backup', alvo: dono.id, resumo: `Importou ${R.dias} dia(s) de um backup antigo para ${dono.nome}${R.dias_fechados ? ` (${R.dias_fechados} em mês fechado, ignorados)` : ''}` })]);
+          return J({ ok: true, empresas: emp, ...R });
         }
-        // modo v3: restaura dias por e-mail (usuários e empresas já devem existir)
+        // modo v3: restaura dias por e-mail (usuários já devem existir). Os dias passam pelo mesmo cálculo da gravação ao vivo (cleanDia).
+        // Empresas do arquivo são ADICIONADAS/ATUALIZADAS; as que não estão no arquivo (e os vínculos usuário-empresa) não são tocadas.
         if (b.v === 3) {
+          const atualCfg = await cfgGeral(env);
+          let cfgFinal = atualCfg;
+          if (b.config && Array.isArray(b.config.empresas) && b.config.empresas.length) {
+            const novo = cleanConfig(b.config), ids = new Set(novo.empresas.map((e) => e.id));
+            cfgFinal = { empresas: [...atualCfg.empresas.map((e) => (ids.has(e.id) ? novo.empresas.find((x) => x.id === e.id) : e)),
+              ...novo.empresas.filter((e) => !atualCfg.empresas.some((a) => a.id === e.id))] };
+          }
           const us = (await env.DB.prepare('SELECT * FROM usuarios WHERE motorista=1').all()).results;
           const porEmail = Object.fromEntries(us.map((u) => [u.email, u]));
-          const lista = []; let ign = 0;
+          const mapa = new Map(), invalidos = []; let ign = 0;
           for (const d of Array.isArray(b.dias) ? b.dias : []) {
-            const dono = porEmail[String(d.email || '').toLowerCase()];
-            if (!dono || !dataReal(d.data)) { ign++; continue; }
-            const dia = cleanDiaBackup(d.dia, dono);
+            const dono = d && porEmail[String(d.email || '').toLowerCase()];
+            if (!dono || !dataReal(d.data) || !d.dia || typeof d.dia !== 'object') { ign++; continue; }
+            // bônus de empresas que não existem mais seguem como estavam no arquivo (o cálculo os mantém)
+            const pre = { bonL: (Array.isArray(d.dia.bonL) ? d.dia.bonL : []).filter((x) => x && typeof x === 'object').map((x) => ({ m: dono.id, e: idc(x.e), v: n(x.v) })) };
+            let dia;
+            try { dia = cleanDia(d.dia, dono, { data: d.data, E: cfgFinal.empresas, antigo: pre, restringe: false }); }
+            catch (e) { if (e instanceof ValorInvalido) { ign++; if (invalidos.length < 20) invalidos.push({ email: dono.email, data: d.data, msg: e.extra.msg }); continue; } throw e; }
             if (!dia.rotas.length) { ign++; continue; }
-            lista.push({ id: dono.id, data: d.data, dia });
+            if (dia.hr > 24) { ign++; if (invalidos.length < 20) invalidos.push({ email: dono.email, data: d.data, msg: 'jornada acima de 24 horas' }); continue; }
+            mapa.set(dono.id + '|' + d.data, { id: dono.id, data: d.data, dia });
           }
-          const comCfg = b.config && Array.isArray(b.config.empresas) && b.config.empresas.length;
-          await lote(env, [...cmdsDias(env, lista), ...(comCfg ? cmdsConfig(env, cleanConfig(b.config)) : [])]);
-          const qtd = lista.length;
-          await aud(env, eu, { acao: 'backup', resumo: `Restaurou ${qtd} dia(s) de um backup` });
-          return J({ ok: true, dias: qtd, ignorados: ign });
+          const R = await restaurarDias(env, eu, [...mapa.values()]);
+          const cfgMudou = cfgFinal !== atualCfg;
+          await lote(env, [...(cfgMudou ? [...cmdsConfig(env, cfgFinal), cmdCfgVersao(env, novaVersao())] : []),
+            audCmd(env, eu, { acao: 'backup', resumo: `Restaurou ${R.dias} dia(s) de um backup${R.dias_fechados ? `; ${R.dias_fechados} em mês fechado, ignorados` : ''}${R.conflitos.length ? `; ${R.conflitos.length} alterados durante a restauração, mantidos` : ''}` })]);
+          return J({ ok: true, ignorados: ign, invalidos, ...R });
         }
         return erro(400, 'backup_invalido');
       }
@@ -732,7 +904,7 @@ export async function handle(request, env) {
 
     return erro(404, 'rota_inexistente');
   } catch (e) {
-    if (e && e.http) return erro(e.http, e.message);
+    if (e && e.http) return erro(e.http, e.message, e.extra || {});
     const id = 'e' + crypto.randomUUID().replace(/-/g, '').slice(0, 10);
     console.error(JSON.stringify({ nivel: 'erro', id, metodo: request.method, rota: new URL(request.url).pathname, msg: e && e.message, pilha: e && e.stack }));
     return erro(500, 'erro_interno', { id });

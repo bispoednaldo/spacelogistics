@@ -5,6 +5,7 @@ import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 import { C, E, F } from './theme';
 import { FOGUETE, ICONES } from './icones';
 import { nomeMes, somaMes } from './format';
+import { useApp } from './store';
 
 export function Simbolo({ size = 48, neg = false }: { size?: number; neg?: boolean }) {
   const sq = neg ? C.white : C.deep, sk = neg ? C.deep : C.white;
@@ -26,12 +27,12 @@ export function Simbolo({ size = 48, neg = false }: { size?: number; neg?: boole
 export const Icone = ({ n, size = 22, cor = C.tx }: { n: keyof typeof ICONES; size?: number; cor?: string }) => (
   <Svg width={size} height={size} viewBox="0 0 16 16">{ICONES[n].map((d, i) => <Path key={i} d={d} fill={cor} />)}</Svg>
 );
-export const Card = ({ children, escuro, style }: { children: React.ReactNode; escuro?: boolean; style?: StyleProp<ViewStyle> }) =>
-  <View style={[s.card, escuro && { backgroundColor: C.hero, borderColor: C.hero }, style]}>{children}</View>;
+export const Card = ({ children, escuro, style, accessibilityRole }: { children: React.ReactNode; escuro?: boolean; style?: StyleProp<ViewStyle>; accessibilityRole?: 'alert' }) =>
+  <View accessibilityRole={accessibilityRole} style={[s.card, escuro && { backgroundColor: C.hero, borderColor: C.hero }, style]}>{children}</View>;
 export const T = ({ children, v = 't', cor, style }: { children: React.ReactNode; v?: 'h1' | 'h2' | 't' | 'b' | 'm' | 'mut' | 'big'; cor?: string; style?: any }) =>
-  <Text style={[s[v], cor ? { color: cor } : null, style]}>{children}</Text>;
+  <Text accessibilityRole={v === 'h1' || v === 'h2' ? 'header' : undefined} style={[s[v], cor ? { color: cor } : null, style]}>{children}</Text>;
 
-export function Botao({ titulo, onPress, tipo = 'primario', off, style }: { titulo: string; onPress: () => unknown; tipo?: 'primario' | 'acao' | 'sec' | 'perigo'; off?: boolean; style?: StyleProp<ViewStyle> }) {
+export function Botao({ titulo, onPress, tipo = 'primario', off, style, rotulo }: { titulo: string; rotulo?: string; onPress: () => unknown; tipo?: 'primario' | 'acao' | 'sec' | 'perigo'; off?: boolean; style?: StyleProp<ViewStyle> }) {
   const bg = { primario: C.btn, acao: C.acao, sec: C.card, perigo: C.card }[tipo];
   const fg = { primario: C.white, acao: C.white, sec: C.tx, perigo: C.errText }[tipo];
   const ocupado = useRef(false);
@@ -41,18 +42,21 @@ export function Botao({ titulo, onPress, tipo = 'primario', off, style }: { titu
     if (r && typeof r.then === 'function') { ocupado.current = true; r.finally(() => { ocupado.current = false; }); }
   };
   return (
-    <Pressable accessibilityRole="button" disabled={off} onPress={tocar}
+    <Pressable accessibilityRole="button" accessibilityLabel={rotulo} accessibilityState={{ disabled: !!off }} disabled={off} onPress={tocar}
       style={({ pressed }) => [s.btn, { backgroundColor: bg, borderColor: tipo === 'sec' || tipo === 'perigo' ? C.ctl : bg, opacity: off ? 0.5 : pressed ? 0.8 : 1 }, style]}>
       <Text maxFontSizeMultiplier={1.4} style={{ fontFamily: tipo === 'acao' ? F.h : F.tb, fontSize: 15, color: fg, textAlign: 'center' }}>{titulo}</Text>
     </Pressable>
   );
 }
-export function Campo({ rotulo, erro, style, ...p }: TextInputProps & { rotulo: string; erro?: boolean }) {
+// erro: true mostra "Obrigatório"; um texto mostra a mensagem. A cor sozinha não basta: o texto e o estado vão para o leitor de tela
+export function Campo({ rotulo, erro, style, ...p }: TextInputProps & { rotulo: string; erro?: boolean | string }) {
+  const msg = erro ? (typeof erro === 'string' ? erro : 'Obrigatório') : '';
   return (
     <View style={[{ flexShrink: 0 }, style as any]}>
       <Text style={s.rot}>{rotulo}</Text>
-      <TextInput placeholderTextColor={C.mut} accessibilityLabel={rotulo} {...p}
-        style={[s.input, erro && { borderColor: C.err, borderWidth: 2 }, p.editable === false && { backgroundColor: C.bg, color: C.mut }]} />
+      <TextInput placeholderTextColor={C.mut} accessibilityLabel={msg ? `${rotulo}, ${msg}` : rotulo} accessibilityState={{ disabled: p.editable === false }} {...p}
+        style={[s.input, !!msg && { borderColor: C.err, borderWidth: 2 }, p.editable === false && { backgroundColor: C.bg, color: C.mut }]} />
+      {msg ? <Text accessibilityLiveRegion="polite" style={{ fontFamily: F.tm, fontSize: 13, color: C.errText, marginTop: E.s1 }}>{msg}</Text> : null}
     </View>
   );
 }
@@ -81,7 +85,7 @@ export const Kpi = ({ l, v, cor }: { l: string; v: string; cor?: string }) => (
   <View style={[s.card, { flexGrow: 1, flexBasis: '46%', padding: E.s4, gap: E.s1 }]}><Text style={s.mut}>{l}</Text><Text style={[s.h2, cor ? { color: cor } : null]}>{v}</Text></View>
 );
 export const Barra = ({ valor, cor = C.btn, fundo = C.track }: { valor: number; cor?: string; fundo?: string }) => (
-  <View style={{ height: 8, borderRadius: 4, backgroundColor: fundo, overflow: 'hidden' }}>
+  <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(Math.max(0, Math.min(1, valor || 0)) * 100) }} style={{ height: 8, borderRadius: 4, backgroundColor: fundo, overflow: 'hidden' }}>
     <View style={{ height: 8, width: `${Math.max(0, Math.min(1, valor || 0)) * 100}%`, backgroundColor: cor }} />
   </View>
 );
@@ -96,9 +100,9 @@ export const Lista = ({ children }: { children: React.ReactNode }) => {
 };
 export function Abas<V extends string>({ opcoes, valor, onChange }: { opcoes: [V, string][]; valor: V; onChange: (v: V) => void }) {
   return (
-    <View style={s.abas}>
+    <View accessibilityRole="tablist" style={s.abas}>
       {opcoes.map(([v, l]) => (
-        <Pressable key={v} accessibilityRole="button" accessibilityState={{ selected: v === valor }} onPress={() => onChange(v)} style={[s.aba, v === valor && s.abaOn]}>
+        <Pressable key={v} accessibilityRole="tab" accessibilityState={{ selected: v === valor }} onPress={() => onChange(v)} style={[s.aba, v === valor && s.abaOn]}>
           <Text maxFontSizeMultiplier={1.3} style={{ fontFamily: F.tb, fontSize: 13, color: v === valor ? C.tx : C.mut, textAlign: 'center' }}>{l}</Text>
         </Pressable>
       ))}
@@ -111,7 +115,7 @@ export function Seletor<V extends string>({ rotulo, opcoes, valor, onChange }: {
   return (
     <View>
       <Text style={s.rot}>{rotulo}</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel={rotulo} onPress={() => setAberto(true)} style={[s.input, s.sel]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={rotulo} accessibilityValue={{ text: opcoes.find(([v]) => v === valor)?.[1] || 'nenhum' }} accessibilityHint="Abre a lista de opções" onPress={() => setAberto(true)} style={[s.input, s.sel]}>
         <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.t, fontSize: 16, color: C.tx }}>{opcoes.find(([v]) => v === valor)?.[1] || '—'}</Text>
         <Icone n="chevron_b" size={16} cor={C.mut} />
       </Pressable>
@@ -168,3 +172,23 @@ const estilos = () => StyleSheet.create({
 });
 export const s = estilos();
 export const recriarEstilos = () => { Object.assign(s, estilos()); };
+
+/* mês fora dos 90 dias do boot: esqueleto enquanto lê, cartão de erro com "Tentar de novo" se falhar.
+   Devolve true quando o mês já pode ser mostrado; as telas só desenham o conteúdo nesse caso (nunca um "Sem registros" falso). */
+export function MesEstado({ mes }: { mes: string }) {
+  const app = useApp(), e = app.mesEstado(mes);
+  if (e.estado === 'ok') return null;
+  if (e.estado === 'erro') return (
+    <Card accessibilityRole="alert" style={{ borderColor: C.err }}>
+      <T v="b">Não foi possível carregar {nomeMes(mes)}</T>
+      <T v="mut">{e.erro}</T>
+      <Botao titulo="Tentar de novo" onPress={() => app.garantirMes(mes, true)} />
+    </Card>
+  );
+  return (
+    <View accessibilityLabel={`Carregando ${nomeMes(mes)}`} accessibilityLiveRegion="polite" style={{ gap: E.s3 }}>
+      {[96, 72, 140].map((h, i) => <View key={i} style={{ height: h, borderRadius: 14, backgroundColor: C.track, opacity: 0.7 }} />)}
+    </View>
+  );
+}
+export const mesPronto = (app: { mesEstado: (m: string) => { estado: string } }, mes: string) => app.mesEstado(mes).estado === 'ok';

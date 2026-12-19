@@ -174,6 +174,8 @@ npx wrangler d1 migrations apply entregas --remote
 
 A migração `0002_indice_rotas_empresa.sql` cria o índice usado pelas telas de Empresas.
 
+A migração `0003_meta_e_limites.sql` cria a tabela interna `meta` e **gatilhos** que recusam valores negativos em `dias`, `dia_rotas` e `empresas` (o SQLite não permite acrescentar `CHECK` a uma tabela existente; gatilhos são aditivos, idempotentes e não revalidam dados antigos). A API continua funcionando sem ela, mas os limites ficam só na API.
+
 ## Backup, alertas e testes
 
 - **Banco (D1):** o D1 mantém histórico para restauração por ponto no tempo (Time Travel, últimos 30 dias). Para voltar o banco a um instante anterior: `npx wrangler d1 time-travel restore entregas --timestamp=<AAAA-MM-DDThh:mm:ssZ>`. Não há agendador no Pages, então não existe backup automático em arquivo; para guardar uma cópia, use Configurações › Backup.
@@ -182,3 +184,19 @@ A migração `0002_indice_rotas_empresa.sql` cria o índice usado pelas telas de
 - **Mudança de data:** `PUT /api/dias/:motorista/:data?de=AAAA-MM-DD` grava o novo dia e apaga o antigo na mesma transação.
 - **Fechamento do mês:** "Fechar mês" mostra primeiro uma conferência (lacunas de registro, insucessos fora do normal, pedidos pendentes).
 - **Testes:** `node tests/*.test.mjs` (inclui `css_colisao`), `python3 tests/csp_navegador.py`, `python3 tests/desktop_navegador.py` e `python3 tests/visual.py` (regressão visual; use `--update` depois de conferir uma mudança de aparência).
+
+## Endurecimento da API (esta versão)
+- **Restauração de backup (v3):** os dias passam pelo mesmo cálculo da gravação ao vivo (`cleanDia`: horas, bônus e ganho refeitos com as regras atuais; o ganho do arquivo não vale). Dias de **mês fechado são ignorados** e listados (`meses_fechados`, `dias_fechados`); cada dia regravado audita o "antes" (histórico, ação `backup`); dia igual ao do banco não é regravado (`inalterados`); dia alterado por outra pessoa durante a restauração **não é sobrescrito** (`conflitos`); dia fora dos tetos vai para `invalidos` com a mensagem. **Mudança de comportamento:** a restauração v3 só **adiciona/atualiza** empresas do arquivo; empresas (e vínculos usuário-empresa) que não estão no arquivo **não são mais apagadas**. A importação v2 também ignora mês fechado e usa a guarda de versão.
+- **Recalcular:** processa mês a mês, em lotes de até 25 dias, com guarda de versão por dia (`conflitos` = alterado no meio do caminho, mantido). Mês fechado segue só contado (`preservados`). Resposta: `{ ok, alterados, preservados, conflitos, invalidos }`.
+- **Config com versão (opcional):** `GET /api/boot` traz `cv`; `PUT /api/config` aceita `If-Match: <cv>` (com ou sem aspas, ou `*`) e devolve **409 `conflito_config`** (`atual`, `v`) se a config mudou. Sem o cabeçalho grava como sempre. A resposta traz `v` (nova versão).
+- **Tetos de plausibilidade (400 `valor_implausivel`, com `campo` e `msg`):** por rota, pacotes/insucessos/paradas até 5000, km até 2000, preço por pacote e valor fixo de 0 a 1000, bônus extra até ±50000, paradas não podem superar pacotes (entregues + insucessos). Config: sem negativos; preço/fixo até 1000, meta de sucesso até 100, meta de ganhos até 1 milhão, regras com valor até 100000 (por pacote, até 1000). Negativos nos campos do dia seguem virando 0.
+- **Ganho e bônus em centavos:** gravados com 2 casas (arredondados na API; `calc.js` não mudou).
+- **Admin:** a auditoria agora vai **no mesmo lote** da alteração (usuários, config, restauração); e-mail duplicado em corrida vira **409** `email_ja_cadastrado`; `POST /api/liberacoes` é idempotente (a mesma liberação ainda vigente é reaproveitada e devolve `repetido: true`); pedido de liberação repetido devolve o pedido aberto.
+- **Retenção:** uma só regra, na manutenção horária: auditoria com mais de **730 dias**.
+- **Esquema:** a versão aplicada fica em `meta`; com a versão em dia, a API não executa DDL nem `PRAGMA` por requisição.
+- **JWKS do Access:** busca com limite de 3 s, cache negativo de 60 s por `kid` desconhecido, busca forçada no máximo a cada 10 s, e cabeçalho malformado (alg, kid) é recusado antes de qualquer busca. Se a Cloudflare ficar lenta, valem as chaves já guardadas.
+- **Cabeçalhos:** `_headers` agora envia `Cross-Origin-Opener-Policy: same-origin` e `Cross-Origin-Resource-Policy: same-origin`; as respostas da API enviam `Referrer-Policy: no-referrer` (além de `nosniff` e `no-store`). **HSTS é ação no painel da Cloudflare** (SSL/TLS › Edge Certificates › HTTP Strict Transport Security), não no código: ative com max-age de 6 meses, depois suba.
+
+## CI e publicação
+- `.github/workflows/testes.yml` roda todos os `web/tests/*.test.mjs` (a lista vem dos arquivos; `npm test` faz o mesmo) e confere `calc.js` igual ao do app. O job `navegador` (Playwright/Chromium: `csp_navegador.py` e `desktop_navegador.py`) roda à parte com `continue-on-error`, então ainda não bloqueia o APK.
+- **O Cloudflare Pages publica por conta própria a cada push, em paralelo ao GitHub Actions:** um teste vermelho **não impede** o deploy da web (só o APK espera os testes). Para travar de verdade, ative em *Settings › Branches* uma regra de proteção para `main` exigindo o check "Testes" e trabalhe por pull request, e/ou configure o Pages para publicar só de uma branch de produção. Essa configuração é externa ao código e não foi feita.

@@ -4,9 +4,11 @@ import { Pressable, Text, View } from 'react-native';
 import Svg, { Line, Circle, Rect, Text as SText } from 'react-native-svg';
 import { useApp } from './store';
 import { useLembrado } from './lembrar';
-import { Abas, Barra, Card, Icone, T } from './ui';
+import { Abas, Barra, Botao, Card, Icone, T } from './ui';
+import { csv } from './csv';
+import { compartilharTexto } from './arquivos';
 import { C, E, F, escuro } from './theme';
-import { brl, dbr, num, pct, semana, ultimoDia } from './format';
+import { brl, dataBR, dbr, num, pct, semana, ultimoDia } from './format';
 import { fmtH, plural, porEmpresa, porMotorista, recorte, somar, type Soma } from './stats';
 import type { Registro } from './types';
 
@@ -42,7 +44,7 @@ export function GanhoTaxa({ L, mes, meta }: { L: Registro[]; mes: string; meta: 
   const pts = V.map((x, i) => (!fut(x) && !isNaN(x.tx) ? { i, x: Le + st * i + st / 2, y: ym(x.tx * 100), tx: x.tx } : null)).filter(Boolean) as { i: number; x: number; y: number; tx: number }[];
   const nome = (x: { a: number; b: number }) => (x.a === x.b ? dbr(pd(x.a)) : `${dbr(pd(x.a))} a ${dbr(pd(x.b))}`);
   const grade = C.line, rotulo = C.mut, linha = C.tx, barra = C.act;
-  const D = V.filter((x) => x.v > 0 && !fut(x)), melhor = D.length ? D.reduce((a, x) => (x.v > a.v ? x : a)) : null, pior = D.length > 1 ? D.reduce((a, x) => (x.v < a.v ? x : a)) : null;
+  const D = V.filter((x) => x.v > 0 && !fut(x));
   const nTick = Math.max(1, Math.ceil(V.length / Math.max(1, Math.floor(pw / 26))));
   return (
     <Card>
@@ -93,10 +95,7 @@ export function GanhoTaxa({ L, mes, meta }: { L: Registro[]; mes: string; meta: 
           {pts.map((p) => <Circle key={p.i} cx={p.x} cy={p.y} r={dia && V.length > 20 ? 3 : 4.5} fill={C.card} stroke={meta > 0 ? (p.tx * 100 >= meta ? C.okText : C.errText) : C.tx} strokeWidth={2.2} />)}
         </Svg>
       </Pressable>
-      {melhor ? <View style={{ gap: 2 }}>
-        <T v="mut">{dia ? 'Melhor dia' : 'Melhor semana'} <T v="b">{nome(melhor)}</T> · {brl(melhor.v)}{pior ? <T v="mut">  ·  {dia ? 'pior' : 'pior semana'} <T v="b">{nome(pior)}</T> · {brl(pior.v)}</T> : null}</T>
-        <T v="mut">Média {dia ? 'por dia com registro' : 'por semana'} <T v="b">{brl(D.reduce((a, x) => a + x.v, 0) / D.length)}</T></T>
-      </View> : null}
+      {D.length ? <T v="mut">Média {dia ? 'por dia com registro' : 'por semana'} <T v="b">{brl(D.reduce((a, x) => a + x.v, 0) / D.length)}</T></T> : null}
       <T v="mut">{meta > 0 ? 'Contorno verde = taxa na meta, vermelho = abaixo. ' : ''}Linha tracejada = meta de sucesso.</T>
     </Card>
   );
@@ -113,11 +112,11 @@ export function PorDiaSemana({ L, meta }: { L: Registro[]; meta: number }) {
       <T v="b">Por dia da semana</T>
       <T v="mut">Ganho médio por dia trabalhado{best ? ' · melhor: ' + best.n : ''}</T>
       {S.map((x) => (
-        <View key={x.n} style={{ gap: 4 }}>
+        <View key={x.n} accessible accessibilityLabel={`${x.n}: ganho médio ${brl(x.mg)} em ${plural(x.d, 'dia', 'dias')}, taxa ${pct(x.tx)}${meta > 0 && isFinite(x.tx) ? (x.tx * 100 >= meta ? ', na meta' : ', abaixo da meta') : ''}`} style={{ gap: 4 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: E.s2 }}>
             <T v="b" style={{ width: 36 }}>{x.n}</T>
             <T v="b" style={{ flex: 1 }}>{brl(x.mg)}</T>
-            <T v="b" cor={meta > 0 ? tom(x.tx * 100 >= meta) : undefined}>{pct(x.tx)}</T>
+            <T v="b" cor={meta > 0 ? tom(x.tx * 100 >= meta) : undefined}>{pct(x.tx)}{meta > 0 && isFinite(x.tx) ? (x.tx * 100 >= meta ? ' · na meta' : ' · abaixo') : ''}</T>
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: E.s2 }}>
             <View style={{ width: 36 }} />
@@ -132,7 +131,7 @@ export function PorDiaSemana({ L, meta }: { L: Registro[]; meta: number }) {
 }
 
 /* ---------- Quinzenas do mês ---------- */
-export function Quinzenas({ L }: { L: Registro[] }) {
+export function Quinzenas({ L, meta = 0 }: { L: Registro[]; meta?: number }) {
   const Q: Registro[][] = [[], []];
   L.forEach((r) => Q[+r.data.slice(8) <= 15 ? 0 : 1].push(r));
   const R = Q.map((l) => { const c = somar(l), dias = new Set(l.map((r) => r.data)).size; return { c, dias, mg: dias ? c.ger / dias : NaN }; });
@@ -156,7 +155,7 @@ export function Quinzenas({ L }: { L: Registro[] }) {
       <View>
         {lin('Ganho bruto', (r) => brl(r.c.ger), true)}
         {lin('Pacotes entregues', (r) => num(r.c.ent))}
-        {lin('Taxa de sucesso', (r) => (r.c.ent + r.c.fal ? pct(r.c.suc) : '—'))}
+        {lin('Taxa de sucesso', (r) => (r.c.ent + r.c.fal ? pct(r.c.suc) + (meta > 0 ? (r.c.suc * 100 >= meta ? ' · na meta' : ' · abaixo da meta') : '') : '—'))}
         {lin('Dias com registro', (r) => String(r.dias))}
         {lin('Ganho por dia', (r) => (r.dias ? brl(r.mg) : '—'))}
         <View style={{ flexDirection: 'row', alignItems: 'center', borderTopWidth: 1, borderTopColor: C.line, paddingTop: E.s2, gap: E.s2 }}>
@@ -290,19 +289,20 @@ export function PorMotorista({ L }: { L: Registro[] }) {
 }
 
 /* ---------- Cartão de um dia (Dias e Registros do mês): mesmas informações em todas as telas ---------- */
-export function CartaoDia({ r, onPress, motorista, empresas, bloqueado, liquido }: {
-  r: Registro; onPress: () => void; motorista?: string; empresas?: string; bloqueado?: boolean; liquido?: boolean;
+export function CartaoDia({ r, onPress, motorista, empresas, bloqueado, liquido, pedido }: {
+  r: Registro; onPress: () => void; motorista?: string; empresas?: string; bloqueado?: boolean; liquido?: boolean; pedido?: boolean;
 }) {
   const d = r.dia, t = d.ent + d.fal, bon = d.bon + d.bex, ganho = liquido ? d.gan - (d.dep || 0) : d.gan;
   const cel = (l: string, v: string, c?: string) => <View key={l} style={{ width: '33.333%', paddingRight: E.s2 }}><T v="mut">{l}</T><T v="b" cor={c}>{v}</T></View>;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${semana(r.data)}, ${dbr(r.data)}${motorista ? ', ' + motorista : ''}, abrir o dia`} onPress={onPress}
+    <Pressable accessibilityRole="button" accessibilityLabel={`${semana(r.data)}, ${dbr(r.data)}${motorista ? ', ' + motorista : ''}${bloqueado ? ', bloqueado' : ''}${pedido ? ', pedido de liberação enviado' : ''}, abrir o dia`} onPress={onPress}
       style={({ pressed }) => [{ backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 14, padding: E.s4, gap: E.s2, minHeight: 44 }, pressed && { opacity: 0.6 }]}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: E.s2 }}>
         <View style={{ flex: 1, gap: 2 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>{bloqueado ? <Icone n="cadeado" size={14} cor={C.mut} /> : null}<T v="b" style={{ fontSize: 17 }}>{semana(r.data)}, {dbr(r.data)}</T></View>
           {motorista ? <T v="b" cor={C.act} style={{ fontSize: 16 }}>{motorista}</T> : null}
           {empresas ? <T v="mut">{empresas}</T> : null}
+          {bloqueado && pedido ? <T v="b" cor={C.warnText} style={{ fontSize: 13 }}>Pedido de liberação enviado</T> : null}
         </View>
         <View style={{ alignItems: 'flex-end' }}>
           <T v="mut">{liquido ? 'Líquido' : 'Ganho'}</T>
@@ -329,7 +329,19 @@ export function ComparacaoEquipe({ L, id }: { L: Registro[]; id: string }) {
 export const empresasDoDia = (r: Registro, nome: (id: string) => string) => [...new Set(r.dia.rotas.map((x) => x.en || nome(x.emp)))].filter(Boolean).join(', ');
 
 /* ---------- Registros do mês (Motorista e Empresas) ---------- */
-export function RegistrosMes({ L, mostrarMot, onAbrir }: { L: Registro[]; mostrarMot?: boolean; onAbrir: (r: Registro) => void }) {
+// uma linha por dia (e por motorista, quando há mais de um): o mesmo que a lista na tela
+export function csvDias(L: Registro[], app: ReturnType<typeof useApp>, liquido: boolean, comMot: boolean) {
+  const R = [...L].sort((a, b) => a.data.localeCompare(b.data) || app.nome(a.mot).localeCompare(app.nome(b.mot), 'pt-BR'));
+  const cab = ['Data', ...(comMot ? ['Motorista'] : []), 'Empresas', 'Entregues', 'Insucessos', 'Taxa de sucesso', 'Horas', 'Paradas', 'Bônus', liquido ? 'Ganho bruto' : 'Ganho', ...(liquido ? ['Despesas', 'Líquido'] : [])];
+  const linhas = R.map((r) => {
+    const d = r.dia, t = d.ent + d.fal;
+    return [dataBR(r.data), ...(comMot ? [app.nome(r.mot)] : []), empresasDoDia(r, (id) => app.empresas.find((e) => e.id === id)?.nome || ''), num(d.ent), num(d.fal), t ? pct(d.ent / t) : '', num(d.hr, 2), num(d.par || 0), num((d.bon || 0) + (d.bex || 0), 2), num(d.gan, 2),
+      ...(liquido ? [num(d.dep || 0, 2), num(d.gan - (d.dep || 0), 2)] : [])];
+  });
+  const x = somar(L);
+  return csv([cab, ...linhas, [`Total · ${x.dias} dias`, ...(comMot ? [''] : []), '', num(x.ent), num(x.fal), pct(x.suc), num(x.hr, 2), num(x.par, 0), num(x.bon, 2), num(x.ger, 2), ...(liquido ? [num(x.dep, 2), num(x.liq, 2)] : [])]]);
+}
+export function RegistrosMes({ L, mostrarMot, onAbrir, arquivo }: { L: Registro[]; mostrarMot?: boolean; onAbrir: (r: Registro) => void; arquivo?: string }) {
   const app = useApp();
   if (!L.length) return null;
   const R = [...L].sort((a, b) => b.data.localeCompare(a.data) || a.mot.localeCompare(b.mot)), s = somar(L);
@@ -340,6 +352,7 @@ export function RegistrosMes({ L, mostrarMot, onAbrir }: { L: Registro[]; mostra
         <T v="mut">Toque para abrir ou corrigir o dia</T>
       </View>
       {R.map((r) => <CartaoDia key={r.data + r.mot} r={r} onPress={() => onAbrir(r)} bloqueado={app.travado(r.data, r.mot)} motorista={mostrarMot ? app.nome(r.mot) : undefined} />)}
+      <Botao tipo="sec" titulo="Compartilhar CSV" onPress={() => compartilharTexto(`${arquivo || 'registros-do-mes'}.csv`, csvDias(L, app, false, !!mostrarMot), 'text/csv')} />
       <Card style={{ backgroundColor: C.seg }}>
         <T v="b">Total · {plural(s.dias, 'dia', 'dias')}</T>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: E.s2 }}>

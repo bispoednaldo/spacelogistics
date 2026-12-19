@@ -68,3 +68,6 @@ CREATE TABLE IF NOT EXISTS pedidos_liberacao (id TEXT PRIMARY KEY, mot_id TEXT N
 CREATE UNIQUE INDEX IF NOT EXISTS ix_ped_aberto ON pedidos_liberacao(mot_id, data) WHERE status='aberto';
 
 CREATE INDEX IF NOT EXISTS ix_ped_status ON pedidos_liberacao(status, criado);
+
+-- Chave/valor interno (versão do esquema aplicada e versão da config).
+CREATE TABLE IF NOT EXISTS meta (chave TEXT PRIMARY KEY, valor TEXT NOT NULL);

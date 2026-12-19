@@ -29,7 +29,7 @@ async function carregar(quieto){
     if(b.agora)SKEW=b.agora-Date.now();ultAtu=Date.now();
     aplicarBoot(b);
     if(await flush()){b=await api('GET','/boot');aplicarBoot(b)}
-    try{localStorage.setItem(BOOTK,JSON.stringify(b))}catch(e){}
+    try{localStorage.setItem(BOOTK,JSON.stringify(b))}catch(e){avisoArmazenamento('Sem espaço neste aparelho: os dados não ficarão guardados para abrir sem internet.')}
     hideGate();setSt();render();return true;
   }catch(e){
     if(e.tipo==='http'&&(e.codigo==='sem_acesso'||e.codigo==='inativo')){showGate(e.codigo,e.dados.email);return false}
@@ -42,7 +42,7 @@ function setSt(off){
   if(!eu){$('#st').textContent='carregando…';$('#hi').textContent='';$('#nm').textContent='';return}
   const p=(eu.gestor&&eu.motorista)?(modoP?'motorista':'gestor'):[eu.gestor?'gestor':'',eu.motorista?'motorista':''].filter(Boolean).join(' + ');
   const n=obMeus().length;
-  const h=new Date().getHours();$('#hi').textContent=isG()?'Gestor':(h<12?'Bom dia':h<18?'Boa tarde':'Boa noite')+',';$('#nm').textContent=eu.nome||eu.email;{const sn=$('#snm');if(sn)sn.textContent=eu.nome||eu.email}
+  const h=horaSP();$('#hi').textContent=isG()?'Gestor':(h<12?'Bom dia':h<18?'Boa tarde':'Boa noite')+',';$('#nm').textContent=eu.nome||eu.email;{const sn=$('#snm');if(sn)sn.textContent=eu.nome||eu.email}
   pintaRec();
   const st=$('#st');st.textContent=p+(off?' · offline':'')+(n?' · '+n+' aguardando envio'+(off?'':' (toque para enviar)'):'');st.className=(off||n)?'':'vh';
   if(n&&!off){st.setAttribute('role','button');st.tabIndex=0}else{st.removeAttribute('role');st.removeAttribute('tabindex')}
@@ -146,7 +146,7 @@ const bloqueioAcao=k=>{if(isG()||!eu.motorista){aviso(msgTrava(k));return}pedirL
 $('#pl-x').onclick=$('#pl-cancel').onclick=()=>$('#dlg-pl').close();
 $('#pl-ok').onclick=async()=>{
   const mv=$('#pl-motivo');mv.value=mv.value.trim();$('#pl-msg').textContent='';
-  if(mv.value.length<3){$('#pl-msg').textContent='Informe o motivo do pedido.';mv.setAttribute('aria-invalid','true');mv.focus();return}
+  if(mv.value.length<3){$('#pl-msg').textContent='Obrigatório: informe o motivo do pedido.';mv.setAttribute('aria-invalid','true');mv.focus();return}
   mv.removeAttribute('aria-invalid');const b=$('#pl-ok');b.disabled=true;
   try{await api('POST','/pedidos',{data:plData,motivo:$('#pl-motivo').value.trim()});PEDIDOS.push({id:'novo'+Date.now(),mot:eu.id,data:plData,status:'aberto',motivo:$('#pl-motivo').value.trim()});$('#dlg-pl').close();aviso('Pedido enviado ao gestor.');if(view==='dias')renderDias();chkTrava&&chkTrava()}
   catch(e){$('#pl-msg').textContent=errMsg(e)}finally{b.disabled=false}

@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { C, F } from '../theme';
 import * as Clipboard from 'expo-clipboard';
 import { avisar, useApp } from '../store';
-import { Abas, Botao, Card, Seletor, T } from '../ui';
+import { Abas, Botao, Card, MesEstado, Seletor, T } from '../ui';
 import { brl, dataBR, nomeMes, num, pct, semana, somaMes, ultimoDia } from '../format';
 import { fmtH, plural, porEmpresa, porMotorista, recorte, somar } from '../stats';
 import { compartilharBinario, compartilharPdf } from '../arquivos';
@@ -15,14 +15,10 @@ const seguro = (v: string) => (/^[=+\-@]/.test(v) && !/^-[\d.,]+$/.test(v) ? "'"
 const CUR = '"R$" #,##0.00';
 const sinal = (x: number, suf: string) => (isNaN(x) ? 'sem base' : (x >= 0 ? '+' : '-') + num(Math.abs(x), 2).replace(/,00$/, '') + suf);
 
-export default function Relatorios() {
-  const app = useApp(), hoje = app.hoje(), G = app.gestor;
-  const [mes, setMes] = useState(hoje.slice(0, 7));
-  const [per, setPer] = useState<'q' | 'm'>('q');
-  const [qz, setQz] = useState<'q1' | 'q2'>(+hoje.slice(8) > 15 ? 'q2' : 'q1');
-  const [esc, setEsc] = useState<'g' | 'm' | 'e'>('g');
-  const [quem, setQuem] = useState('');
-  useEffect(() => { app.garantirMes(mes); app.garantirMes(somaMes(mes, -1)); }, [mes, app.boot]);
+// todas as contas do relatório (período, comparação, tabelas, PDF e Excel). Também serve ao Fechamento da quinzena (PDF por motorista)
+export type Par = { mes: string; per: 'q' | 'm'; qz: 'q1' | 'q2'; esc: 'g' | 'm' | 'e'; quem: string };
+export function calcRelatorio(app: ReturnType<typeof useApp>, { mes, per, qz, esc, quem }: Par) {
+  const hoje = app.hoje(), G = app.gestor;
   const tipo = per === 'm' ? 'm' : qz;
   const opcoes: [string, string][] = esc === 'm' ? app.boot!.usuarios.filter((u) => u.motorista).map((u) => [u.id, u.nome]) : app.empresas.map((e) => [e.id, e.nome]);
   const alvo = esc === 'g' ? '' : opcoes.some(([v]) => v === quem) ? quem : opcoes[0]?.[0] || '';
@@ -79,10 +75,12 @@ export default function Relatorios() {
     ...(mots.length > 1 ? [{ titulo: 'Por motorista', cab: ['Motorista', 'Rotas', 'Entregues', 'Taxa', 'Ganho bruto'], linhas: mots.map((o) => [o.nome, num(o.rotas), num(o.ent), pct(o.suc), brl(o.ger)]) }] : []),
     ...(itens.length ? [{ titulo: 'Despesas', cab: ['Data', 'Tipo', 'Valor', '%'], esq: 2, linhas: itens.map((d) => [dataBR(d.k), d.cat, brl(d.val), pct(totDesp ? d.val / totDesp : 0)]), total: ['Total', '', brl(totDesp), '100,00%'] }] : []),
   ];
+  // relatório Geral do motorista: nome · veículo · placa
+  const sub = esc === 'g' && !G ? [app.eu.nome, app.eu.veic, app.eu.placa].filter(Boolean).join(' · ') : nome;
   const faixa = `${dataBR(at.ini)} a ${dataBR(at.fim)}`;
   const vazio = !at.L.length;
   const dadosPdf = () => ({
-    titulo, sub: nome, escopo: (esc === 'm' ? 'Motorista' : esc === 'e' ? 'Empresa' : undefined) as DadosRelatorio['escopo'], faixa, ini: at.ini, fim: at.fim,
+    titulo, sub, escopo: (esc === 'm' ? 'Motorista' : esc === 'e' ? 'Empresa' : undefined) as DadosRelatorio['escopo'], faixa, ini: at.ini, fim: at.fim,
     heroRotulo: bruto ? 'Ganho bruto' : 'Ganho líquido', heroValor: brl(valor), comp, compG, compGUp: !(dG < 0),
     taxa: x.suc, taxaTxt: pct(x.suc), ent: num(x.ent), fal: num(x.fal), indicadores, tabelas,
     nota: bruto ? (esc === 'e' && !G ? 'Relatório por empresa: as despesas são lançadas por dia e não são atribuídas a empresas (líquido = bruto).' : 'Ganho bruto = pacotes x valor + valor fixo + bônus.') : 'Líquido = ganho bruto − despesas; bruto = pacotes x valor + bônus.',
@@ -103,23 +101,49 @@ export default function Relatorios() {
     const dsp = esc === 'e' ? (G ? porMotorista(at.L, app.nome) : porEmpresa(at.L, app.empresas)) : [];
     const desempenho = dsp.length ? { nome: G ? 'Desempenho motoristas' : 'Desempenho empresas', cab: [G ? 'Motorista' : 'Empresa', 'Dias trabalhados', 'Entregues', 'Insucessos', 'Taxa', 'Ganho'],
       fmt: [undefined, '0', '0', '0', '0.00%', CUR] as (string | undefined)[], linhas: dsp.map((o) => [o.nome, o.dias, o.ent, o.fal, isNaN(o.suc) ? null : o.suc, o.ger]) } : undefined;
-    return xlsxRelatorio({ desempenho, titulo: titulo + (nome ? ' · ' + nome : ''), faixa, sub: nome, resumo, dias, rotas, despesas: !G ? itens : undefined });
+    return xlsxRelatorio({ desempenho, titulo: titulo + (sub ? ' · ' + sub : ''), faixa, sub, resumo, dias, rotas, despesas: !G ? itens : undefined });
   };
 
+  return { tipo, opcoes, alvo, nome, at, x, bruto, valor, comp, faixa, vazio, dadosPdf, gerarXlsx, arquivo, cab, linhas };
+}
+
+export default function Relatorios() {
+  const app = useApp(), hoje = app.hoje(), G = app.gestor;
+  const [mes, setMes] = useState(hoje.slice(0, 7));
+  const [per, setPer] = useState<'q' | 'm'>('q');
+  const [qz, setQz] = useState<'q1' | 'q2'>(+hoje.slice(8) > 15 ? 'q2' : 'q1');
+  const [esc, setEsc] = useState<'g' | 'm' | 'e'>('g');
+  const [quem, setQuem] = useState('');
+  useEffect(() => { app.garantirMes(mes); app.garantirMes(somaMes(mes, -1)); }, [mes, app.boot]);
+  const R = calcRelatorio(app, { mes, per, qz, esc, quem });
+  const { alvo, nome, opcoes, x, bruto, valor, comp, faixa, dadosPdf, gerarXlsx, arquivo, cab, linhas } = R;
+  const pronto = app.mesEstado(mes).estado === 'ok';
+  const vazio = R.vazio || !pronto;
+  // abre na quinzena anterior quando a corrente ainda não tem registros
+  const ajustado = useRef(false);
+  useEffect(() => {
+    if (ajustado.current || !app.boot) return;
+    ajustado.current = true;
+    const a = +hoje.slice(8) > 15 ? 16 : 1, b = a === 1 ? 15 : ultimoDia(mes);
+    const tem = app.registros.some((r) => r.data >= `${mes}-${String(a).padStart(2, '0')}` && r.data <= `${mes}-${String(b).padStart(2, '0')}`);
+    if (tem || mes !== hoje.slice(0, 7)) return;
+    if (a === 16) setQz('q1'); else { setMes(somaMes(mes, -1)); setQz('q2'); }
+  }, []);
   return (
     <>
       <T v="h1">Relatórios</T>
       <Card>
         <Seletor rotulo="1. Escolha o mês" valor={mes} onChange={setMes}
           opcoes={[...new Set([hoje.slice(0, 7), mes, ...app.boot!.meses])].sort().reverse().map((m) => [m, nomeMes(m)] as [string, string])} />
-        <T v="mut">2. Escolha o período</T>
+        <T v="mut" style={{ marginTop: 4 }}>2. Escolha o período</T>
         <Abas opcoes={[['q', 'Quinzena'], ['m', 'Mês completo']]} valor={per} onChange={setPer} />
         {per === 'q' ? <Seletor rotulo="Quinzena" valor={qz} onChange={setQz} opcoes={[['q1', '1ª quinzena (dias 1 a 15)'], ['q2', '2ª quinzena (dia 16 ao fim)']]} /> : null}
         <T v="mut">3. Tipo de relatório</T>
         <Abas opcoes={[['g', 'Geral'], ...(G ? [['m', 'Por motorista'] as ['m', string]] : []), ['e', 'Por empresa']]} valor={esc} onChange={(v) => { setEsc(v); setQuem(''); }} />
         {esc !== 'g' ? <Seletor rotulo={esc === 'm' ? 'Motorista' : 'Empresa'} valor={alvo} onChange={setQuem} opcoes={opcoes} /> : null}
       </Card>
-      <Card>
+      <MesEstado mes={mes} />
+      {pronto ? <Card>
         <T v="b">{faixa}</T>
         {esc === 'g' ? <T v="mut">Geral</T> : (
           <View style={{ backgroundColor: C.deep, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 14, borderLeftWidth: 5, borderLeftColor: C.orange }}>
@@ -135,7 +159,7 @@ export default function Relatorios() {
           </View>
           {comp ? <T v="mut">{comp}</T> : null}
         </>}
-      </Card>
+      </Card> : null}
       <T v="mut">4. Exportar</T>
       <Botao titulo="Salvar em PDF" off={vazio} onPress={() => compartilharPdf(htmlRelatorio(dadosPdf()))} />
       <Botao tipo="sec" titulo="Exportar para Excel (.xlsx)" off={vazio} onPress={() =>

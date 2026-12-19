@@ -49,7 +49,7 @@ with sync_playwright() as p:
     assert pg.locator('#v-res .dka .al').count()>=1 and pg.locator('#v-res .dka .bdg').count()==1,'Precisa de atenção em lista'
     assert pg.locator('#v-res svg.dkc').count()==1 and pg.locator('#v-res svg.dkc polyline').count()==1 and pg.locator('#v-res svg.dkc line[stroke-dasharray]').count()==1,'gráfico combinado: barras + linha de taxa + meta'
     assert pg.locator('#v-res .heat').count()==0 and pg.locator('#v-res .cal').count()==0 and 'Evolução' not in pg.inner_text('#v-res'),'sem faixa de dias, calendário nem Evolução (redundantes com o gráfico)'
-    assert 'Melhor dia' in pg.inner_text('#v-res .pn.evo') and 'Dias não trabalhados' in pg.inner_text('#v-res'),'rodapé melhor/pior dia e bloco Dias não trabalhados'
+    assert 'Melhor dia' not in pg.inner_text('#v-res .pn.evo') and 'Dias de destaque' in pg.inner_text('#v-res') and 'Dias não trabalhados' in pg.inner_text('#v-res') and 'Meta de ganhos' in pg.inner_text('#v-res .hero'),'melhor/pior dia só em Dias de destaque; bloco Dias não trabalhados; meta somada no destaque'
     assert pg.locator('#v-res .dkrk .card').count()==2 and pg.locator('#v-res .dkrk table.dt').count()==0,'rankings de motoristas e de empresas'
     pg.locator('#v-res .evh').first.click();pg.wait_for_timeout(100);assert pg.is_visible('#v-res .evtip') and 'taxa' in pg.inner_text('#v-res .evtip'),'tooltip com ganho e taxa'
     pg.click('#v-res [data-dx-ev=sem]');pg.wait_for_timeout(150);assert pg.locator('#v-res svg.dkc .evh').count()<=6,'semanal'

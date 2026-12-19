@@ -78,6 +78,7 @@ export const reenviar = (id: string) => emOrdem(async () => {
 
 export const esvaziar = (u: string) => emOrdem(async () => {
   let enviados = 0, naoAceitos = 0, sessaoVencida = false;
+  let pausa: '' | 'sessao' | 'sem_acesso' | 'inativo' = '';
   const feitos: { method: string; path: string; body?: any; v?: string }[] = [];
   for (;;) {
     let l = await fila();
@@ -102,8 +103,10 @@ export const esvaziar = (u: string) => emOrdem(async () => {
         if (item.falhas < 5) break;
         e = new ApiErr('http', 'erro_interno');
       }
-      if (e instanceof ApiErr && e.tipo === 'sessao') sessaoVencida = true;
-      if (!(e instanceof ApiErr) || e.tipo !== 'http') break;
+      if (e instanceof ApiErr && e.tipo === 'sessao') { sessaoVencida = true; pausa = 'sessao'; }
+      // sessão, acesso removido ou desativado: não é erro do envio. A fila pausa e o item continua guardado
+      if (e instanceof ApiErr && e.tipo === 'http' && (e.codigo === 'sem_acesso' || e.codigo === 'inativo')) pausa = e.codigo;
+      if (pausa || !(e instanceof ApiErr) || e.tipo !== 'http') break;
       // recusado: sai da fila e fica guardado, junto com o que dependia dele
       const erro = e;
       const guardado = (x: Envio): Recusado => {
@@ -118,5 +121,5 @@ export const esvaziar = (u: string) => emOrdem(async () => {
     }
     await gravar(OBK, l);
   }
-  return { enviados, naoAceitos, sessaoVencida, feitos };
+  return { enviados, naoAceitos, sessaoVencida, feitos, pausa };
 });

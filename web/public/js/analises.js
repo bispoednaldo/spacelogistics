@@ -1,6 +1,8 @@
 /* Análises do painel desktop do gestor: dia da semana, quinzenas, rentabilidade por empresa, tendência de 4 semanas
    e dias com insucesso acima do normal. Só leem os dados já carregados (docs) e usam calc()/visao(). */
 const DK_SEM=['dom','seg','ter','qua','qui','sex','sáb'];
+// além da cor: o estado em relação à meta de sucesso também em texto (leitor de tela e quem não distingue cores)
+const metaTxt=(tx,mt)=>(mt>0&&!isNaN(tx))?`<span class="sr"> ${tx*100>=mt?'na meta':'abaixo da meta'}</span>`:'';
 const dkDow=k=>new Date(k+'T12:00:00').getDay();
 
 // por dia da semana: média de ganho por dia trabalhado e taxa
@@ -11,19 +13,19 @@ function dkSemDia(rows){
 }
 function dkSemDiaHtml(rows,metaSuc){
   const S=dkSemDia(rows).filter(x=>x.d),mx=Math.max(1,...S.map(x=>x.mg)),best=S.reduce((a,x)=>!a||x.mg>a.mg?x:a,null);
-  const linhas=S.map(x=>`<div class="wd${best&&x===best?' best':''}"><span class="wn">${x.n}</span><span class="wb" aria-hidden="true"><i style="width:${(x.mg/mx*100).toFixed(1)}%"></i></span><span class="wv">${brl(x.mg)}</span><span class="wt ${metaSuc>0?(x.tx*100>=metaSuc?'tx pos':'tx neg'):''}">${pct(x.tx)}</span><span class="wc mut">${x.d+(x.d===1?' dia':' dias')}</span></div>`).join('')||'<p class="mut">Sem lançamentos neste mês.</p>';
+  const linhas=S.map(x=>`<div class="wd${best&&x===best?' best':''}"><span class="wn">${x.n}</span><span class="wb" aria-hidden="true"><i style="width:${(x.mg/mx*100).toFixed(1)}%"></i></span><span class="wv">${brl(x.mg)}</span><span class="wt ${metaSuc>0?(x.tx*100>=metaSuc?'tx pos':'tx neg'):''}">${pct(x.tx)}${metaTxt(x.tx,metaSuc)}</span><span class="wc mut">${x.d+(x.d===1?' dia':' dias')}</span></div>`).join('')||'<p class="mut">Sem lançamentos neste mês.</p>';
   return `<section class="pn"><header class="ph"><h3>Por dia da semana</h3><span class="mut sm">Ganho médio por dia trabalhado${best?' · melhor: '+best.n:''}</span></header><div class="wdl" role="table" aria-label="Ganho médio e taxa por dia da semana">${linhas}</div></section>`;
 }
 
 // quinzenas do mês
-function dkQuinzHtml(rows,m){
+function dkQuinzHtml(rows,m,metaSuc){
   const Q=[[],[]];rows.forEach(([k,e])=>Q[+k.slice(8)<=15?0:1].push([k,e]));
   const R=Q.map(L=>{const c=calc(L.map(r=>r[1])),dias=new Set(L.map(r=>r[0])).size;return {c,dias,mg:dias?c.ger/dias:NaN}});
   const dl=(a,b)=>(isNaN(a)||isNaN(b)||!b)?'—':(a>=b?'↑ ':'↓ ')+pf(Math.abs((a-b)/b*100))+'%';
   const rw=(t,f)=>`<tr><td class="l">${t}</td>${R.map(r=>`<td class="r">${f(r)}</td>`).join('')}</tr>`;
   const cl=R[1].dias&&R[0].dias?(R[1].mg>=R[0].mg?'pos':'neg'):'';
   return `<section class="pn"><header class="ph"><h3>Quinzenas do mês</h3></header><div class="tw"><table class="dt qz"><thead><tr><th class="l"></th><th class="r">1ª (dia 1 a 15)</th><th class="r">2ª (dia 16 em diante)</th></tr></thead><tbody>
-    ${rw('Ganho bruto',r=>`<b>${brl(r.c.ger)}</b>`)}${rw('Pacotes entregues',r=>num(r.c.ent,0))}${rw('Taxa de sucesso',r=>r.c.ent+r.c.fal?pct(r.c.suc):'—')}${rw('Dias com registro',r=>r.dias)}${rw('Ganho por dia',r=>r.dias?brl(r.mg):'—')}
+    ${rw('Ganho bruto',r=>`<b>${brl(r.c.ger)}</b>`)}${rw('Pacotes entregues',r=>num(r.c.ent,0))}${rw('Taxa de sucesso',r=>r.c.ent+r.c.fal?`<span class="${metaSuc>0?(r.c.suc*100>=metaSuc?'pos':'neg'):''}">${pct(r.c.suc)}</span>${metaSuc>0?(r.c.suc*100>=metaSuc?'<small class="ab pos"> na meta</small>':'<small class="ab neg"> abaixo da meta</small>'):''}`:'—')}${rw('Dias com registro',r=>r.dias)}${rw('Ganho por dia',r=>r.dias?brl(r.mg):'—')}
     </tbody><tfoot><tr><td class="l">2ª sobre a 1ª (ganho por dia)</td><td class="r"></td><td class="r ${cl}"><b>${dl(R[1].mg,R[0].mg)}</b></td></tr></tfoot></table></div></section>`;
 }
 
@@ -70,17 +72,30 @@ function dkOutliers(rows){
   ks.forEach(k=>{if(P[k]>=3&&P[k]>mu+1.5*sd)out[k]={fal:P[k],mu}});return out;
 }
 
-// Comparação com o mesmo período do mês anterior (dias 1 a N dos dois meses); só aparece com registro nos dois. campo: 'ger' (gestor) ou 'liq' (motorista)
-function dkCompMesHtml(cur,rows,flt,campo,cls){
-  campo=campo||'ger';const {pm,d,lim}=periodoAnt(cur),nm=mname(pm).split(' ')[0],cn=mname(cur).split(' ')[0];
-  const lc=cur+'-'+String(d).padStart(2,'0'),A=rows.filter(([k])=>k<=lc).map(r=>r[1]);
+// Comparação com o mesmo período do mês anterior (dias 1 a N dos dois meses); só aparece com registro nos dois.
+// Pacotes, taxa e ganho por hora ficam nos Indicadores (com a variação); aqui só o que não está lá. campo: 'ger' (gestor) ou 'liq' (motorista)
+function periodosComp(cur,rows,flt){
+  const {pm,d,lim}=periodoAnt(cur),lc=cur+'-'+String(d).padStart(2,'0');
+  const A=rows.filter(([k])=>k<=lc).map(r=>r[1]);
   const B=inMonth(pm).filter(([k])=>k<=lim).map(r=>flt?visao(r[1],flt):r[1]).filter(Boolean);
+  return {pm,d,A,B};
+}
+const varRel=(x,y,nm,suf)=>(isFinite(x)&&isFinite(y)&&y>0)?`<span class="${x>=y?'pos':'neg'}">${x>=y?'↑ +':'↓ −'}${num(Math.abs((x-y)/y)*100,1)}%${suf===false?'':' vs '+nm}</span>`:'';
+// variação ± dos indicadores (mesmo período do mês anterior): { ent, suc, rh, ppp }
+function compVar(cur,rows,flt){
+  const {pm,A,B}=periodosComp(cur,rows,flt);
+  if(!A.length||!B.length)return null;
+  const a=calc(A),b=calc(B),nm=mname(pm).split(' ')[0].slice(0,3).toLowerCase();
+  return {ent:varRel(a.ent,b.ent,nm),rh:varRel(a.rh,b.rh,nm),ppp:varRel(a.ppp,b.ppp,nm),
+    suc:isFinite(a.suc)&&isFinite(b.suc)?`<span class="${a.suc>=b.suc?'pos':'neg'}">${a.suc>=b.suc?'↑ +':'↓ −'}${num(Math.abs(a.suc-b.suc)*100,2)} pp vs ${nm}</span>`:''};
+}
+const subKpi=(...p)=>p.filter(Boolean).join(' · ');
+function dkCompMesHtml(cur,rows,flt,campo,cls){
+  campo=campo||'ger';const {pm,d,A,B}=periodosComp(cur,rows,flt),nm=mname(pm).split(' ')[0],cn=mname(cur).split(' ')[0];
   if(!A.length||!B.length)return '';
-  const a=calc(A),b=calc(B),liq=campo==='liq';
-  const rel=(x,y)=>(isFinite(x)&&isFinite(y)&&y>0)?`<span class="${x>=y?'pos':'neg'}">${x>=y?'↑ +':'↓ −'}${num(Math.abs((x-y)/y)*100,1)}%</span>`:'';
-  const pp=isFinite(a.suc)&&isFinite(b.suc)?`<span class="${a.suc>=b.suc?'pos':'neg'}">${a.suc>=b.suc?'↑ +':'↓ −'}${num(Math.abs(a.suc-b.suc)*100,2)} pp</span>`:'';
-  const v=x=>isNaN(x)?'—':brl(x);
-  const L=[[liq?'Líquido por dia':'Ganho por dia',v(a[campo]/a.dias),v(b[campo]/b.dias),rel(a[campo]/a.dias,b[campo]/b.dias)],['Pacotes entregues',num(a.ent,0),num(b.ent,0),rel(a.ent,b.ent)],['Taxa de sucesso',pct(a.suc),pct(b.suc),pp],[liq?'Líquido por hora':'Ganho por hora',v(a.rh),v(b.rh),rel(a.rh,b.rh)],['Dias com registro',String(a.dias),String(b.dias),'']];
+  const a=calc(A),b=calc(B),liq=campo==='liq',v=x=>isNaN(x)?'—':brl(x);
+  const L=[[liq?'Líquido por dia':'Ganho por dia',v(a[campo]/a.dias),v(b[campo]/b.dias),varRel(a[campo]/a.dias,b[campo]/b.dias,nm,false)]];
+  if(!liq)L.push(['Dias com registro',String(a.dias),String(b.dias),'']);
   const tb=`<div class="tw"><table class="dt qz"><thead><tr><th class="l"></th><th class="r">${cap(cn)}</th><th class="r">${cap(nm)}</th><th class="r">Variação</th></tr></thead><tbody>${L.map(r=>`<tr><td class="l">${r[0]}</td><td class="r"><b>${r[1]}</b></td><td class="r">${r[2]}</td><td class="r">${r[3]}</td></tr>`).join('')}</tbody></table></div>`;
   return cls==='card'?`<div class="card"><b>Comparação com ${nm}</b><div class="mut" style="margin:2px 0 8px">Dias 1 a ${d} dos dois meses</div>${tb}</div>`
     :`<section class="pn"><header class="ph"><h3>Comparação com ${nm}</h3><span class="mut sm">Dias 1 a ${d} dos dois meses</span></header>${tb}</section>`;

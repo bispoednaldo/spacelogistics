@@ -100,6 +100,7 @@
 
   <section id="v-rel" hidden>
     <h2>Relatórios</h2>
+    <div id="fq" hidden></div>
     <div class="card">
       <div class="rcol">
       <label>1. Escolha o mês</label>
@@ -131,7 +132,6 @@
     <div class="mgrp">Ajustes</div>
     <div class="card" style="padding:4px 14px">
       <button type="button" class="mrow" data-v="cfg"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-gear"/></svg><div><b>Configurações</b><div class="mut">Fechamento, cadastros e backup</div></div><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button>
-      <button type="button" class="mrow" data-v="conta"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-user"/></svg><div><b>Conta</b><div class="mut">Tema, perfil e sair</div></div><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button>
     </div>
   </section>
   <section id="v-mot" hidden></section>
@@ -271,7 +271,7 @@
 
 <dialog id="dlg-at" aria-labelledby="at-t">
   <div class="sh" aria-hidden="true"></div><div class="row sp"><b id="at-t" class="dtt">Atalhos de empresas</b><button type="button" class="xb" id="at-x" aria-label="Fechar"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-x"/></svg></button></div>
-  <div class="mut" style="margin:4px 0 8px">Escolha até 5 empresas para trocar o Resumo com um toque. <span id="at-n"></span></div>
+  <div class="mut" style="margin:4px 0 8px">Escolha as empresas que aparecem como atalhos para trocar o Resumo com um toque. <span id="at-n"></span></div>
   <div id="at-list"></div>
   <div class="row sp foot"><button type="button" id="at-cancel" class="g">Cancelar</button><button type="button" class="p pl" id="at-ok">Salvar</button></div>
 </dialog>
@@ -301,6 +301,7 @@
     <p class="neg" id="fmsg" style="font-size:13px;margin:0"></p>
     <button type="button" id="f_share" class="ghost" hidden>Compartilhar resumo do dia</button>
     <button type="button" id="f_novo" class="ghost" hidden>Descartar rascunho e começar do zero</button>
+    <button type="button" id="f_abrir" class="g" hidden>Abrir dia existente</button>
     <button type="button" id="f_pedir" class="g" hidden>Pedir liberação ao gestor</button>
     <div class="row sp foot"><button type="button" id="del" class="g neg" style="display:none">Excluir</button><button class="p pl" id="sv">Salvar dia</button></div>
   </form>

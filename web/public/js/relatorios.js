@@ -1,5 +1,5 @@
 /* ---------- relatórios (PDF A4 / Excel) ---------- */
-let qzSel=(month===hoje().slice(0,7)&&new Date().getDate()>15)?'q2':'q1';
+let qzSel=(month===hoje().slice(0,7)&&+hoje().slice(8)>15)?'q2':'q1';
 let dl=null; try{claude.use('downloads').then(x=>{dl=x}).catch(()=>{})}catch(e){}
 const nb=t=>String(t).replace(/ /g,' ').replace(/—/g,'-');
 const pad2=n=>String(n).padStart(2,'0');
@@ -97,7 +97,7 @@ function pdfRel(R){
   doc.setFontSize(6.4);doc.text('LOGISTICS',MX+16.4,19.6,{charSpace:2.2});
   doc.setFontSize(15.5);doc.text(R.titulo,MX,36.6);
   doc.setFont('helvetica','normal');doc.setFontSize(7.8);doc.setTextColor(197,208,228);
-  doc.text(R.periodo+' · gerado em '+new Date().toLocaleDateString('pt-BR'),MX,41.8);
+  doc.text(R.periodo+' · gerado em '+hojeBR(),MX,41.8);
   doc.setFillColor(...CY);doc.rect(MX,44.6,3.5,3.5,'F');for(let x=MX+5.2;x<MX+W-5.4;x+=2.1)doc.circle(x,46.35,.28,'F');
   doc.setFillColor(...OR);doc.circle(MX+W-2.1,46.35,2.1,'F');doc.setFillColor(...DK);doc.circle(MX+W-2.1,46.35,1,'F');
   let y=R.escNome?53.6:58.4;
@@ -194,7 +194,7 @@ function xlsRel(R){
     ['Bruto por pacote',isNaN(s.ppp)?null:s.ppp,CUR],[(B?'Bruto':'Líquido')+' por hora',isNaN(s.rh)?null:s.rh,CUR],[(B?'Bruto':'Líquido')+' por parada',isNaN(s.rpar)?null:s.rpar,CUR],['Pacotes por hora',isNaN(s.pph)?null:Math.round(s.pph),'0'],[(B?'Bruto':'Líquido')+' médio por dia',s.dias?s.liq/s.dias:null,CUR]];
   if(R.comp){it.push(['Ganho vs '+R.comp.rotulo+' (%)',isNaN(R.comp.dG)?null:R.comp.dG/100,'0.0%'],['Taxa vs '+R.comp.rotulo+' (pontos)',isNaN(R.comp.dS)?null:R.comp.dS,'0.00'],['Pacotes vs '+R.comp.rotulo+' (%)',isNaN(R.comp.dE)?null:R.comp.dE/100,'0.0%'])}
   const off=R.sub?1:0;
-  const a1=[[R.titulo+(R.escNome?' - '+R.escNome:'')],['Período',R.periodo],['Gerado em',new Date().toLocaleDateString('pt-BR')],...(R.sub?[[R.subL,R.sub]]:[]),[],['Indicador','Valor'],...it.map(x=>[x[0],x[1]])];
+  const a1=[[R.titulo+(R.escNome?' - '+R.escNome:'')],['Período',R.periodo],['Gerado em',hojeBR()],...(R.sub?[[R.subL,R.sub]]:[]),[],['Indicador','Valor'],...it.map(x=>[x[0],x[1]])];
   const catStart=a1.length+1;
   if(!R.semDesp){a1.push([],['Despesas por categoria','Valor','%']);R.cats.forEach(([c,v])=>a1.push([c,v,s.dep?v/s.dep:null]))}
   let eh=-1;

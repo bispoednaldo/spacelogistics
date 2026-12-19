@@ -1,15 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, Switch, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import CALC from '../calc';
 import { confirmar, useApp } from '../store';
 import { useNav } from '../nav';
-import { Botao, Card, Chips, Folha, Icone, SeletorMes, T, s } from '../ui';
-import { C } from '../theme';
-import { brl, dbr, num, pct, somaMes } from '../format';
+import { Botao, Card, MesEstado, SeletorMes, T, s } from '../ui';
+import { C, E as E_ } from '../theme';
+import { brl, dbr, num, pct, somaDia, somaMes } from '../format';
 import { fmtH, metaSucesso, plural, porEmpresa, porMotorista, recorte, somar } from '../stats';
 import { GanhoTaxa, PorDiaSemana, Quinzenas, Rentabilidade, Tendencia } from '../analises';
-import { Calendario, ComparaMesAnterior, ContribuicaoEmpresas, DiasNaoTrabalhados, Destaque, DestaquesMes, DespesasMes, Indicadores, Insucessos, Ranking, corSucesso, horasPorDia, porParada, projecao } from '../secoes';
+import { Calendario, ComparaMesAnterior, ContribuicaoEmpresas, DiasNaoTrabalhados, Destaque, DiasDestaque, DespesasMes, Indicadores, Insucessos, Ranking, corSucesso, horasPorDia, porParada, projecao, useVariacoes } from '../secoes';
 import type { Registro } from '../types';
 
 const resumo = (metodo: string, d: any) => metodo === 'DELETE' ? 'excluir o dia'
@@ -22,49 +22,62 @@ export default function Inicio({ mes: m, onMes }: { mes?: string; onMes?: (m: st
   const mes = G ? m || hoje.slice(0, 7) : meu;
   const [emp, setEmp] = useState('');
   const [meta, setMeta] = useState(0);
-  const [atalhos, setAtalhos] = useState<string[] | null>(null);
-  const [editando, setEditando] = useState(false);
   const [todos, setTodos] = useState(false);
   useEffect(() => { app.garantirMes(mes); app.garantirMes(somaMes(mes, -1)); }, [mes, app.boot]);
   useEffect(() => {
     AsyncStorage.getItem('meta_' + app.eu.id).then((t) => t && setMeta(+JSON.parse(t).mes || 0));
-    AsyncStorage.getItem('atalhos_' + app.eu.id).then((t) => t && setAtalhos(JSON.parse(t)));
   }, []);
 
   const E = app.empresas;
-  const ids = (atalhos ? E.filter((e) => atalhos.includes(e.id)) : E).slice(0, 5).map((e) => e.id);
-  const sel = G && ids.includes(emp) ? emp : '';
+  const sel = G && E.some((e) => e.id === emp) ? emp : '';
   const em = E.find((e) => e.id === sel);
   const rec = recorte(app.registros, sel);
   const L = rec.filter((r) => r.data.startsWith(mes));
   const x = somar(L);
   const metaSuc = em ? em.metaSuc : metaSucesso(L, E);
+  // no Geral, a meta de ganho é a soma das metas das empresas
+  const metaGanho = em ? em.metaGanho : E.reduce((a, e) => a + (+e.metaGanho || 0), 0);
+  const vr = useVariacoes(L, rec, mes);
 
-  const avisos: string[] = [];
+  type Aviso = { t: string; ir?: () => void };
+  const avisos: Aviso[] = [];
+  const ficha = (id: string) => () => nav.ir({ tela: 'motorista', mot: id, data: mes });
   if (G && !sel) {
     porMotorista(L, app.nome).forEach((mo) => {
       const alvo = metaSucesso(L.filter((r) => r.mot === mo.id), E);
-      if (mo.ent + mo.fal >= 30 && alvo && mo.suc * 100 < alvo) avisos.push(`${mo.nome}: taxa ${pct(mo.suc)} (meta ${num(alvo, 2)}%)`);
-      // três últimos dias com registro, todos abaixo da meta
-      const ult = app.registros.filter((r) => r.mot === mo.id && r.dia.ent + r.dia.fal > 0).slice(0, 3);
-      if (alvo && ult.length === 3 && ult.every((r) => (r.dia.ent / (r.dia.ent + r.dia.fal)) * 100 < alvo)) avisos.push(`${mo.nome}: taxa abaixo da meta há 3 dias seguidos`);
+      if (mo.ent + mo.fal >= 30 && alvo && mo.suc * 100 < alvo) avisos.push({ t: `${mo.nome}: taxa ${pct(mo.suc)} (meta ${num(alvo, 2)}%)`, ir: ficha(mo.id) });
+    });
+    // três últimos dias com registro, todos abaixo da meta, e o terceiro a no máximo 14 dias de hoje (como na web)
+    const ids3 = [...new Set(app.registros.filter((r) => r.dia.ent + r.dia.fal > 0).map((r) => r.mot))];
+    ids3.forEach((id) => {
+      const alvo = metaSucesso(app.registros.filter((r) => r.mot === id && r.data.startsWith(mes)), E) || metaSucesso(app.registros.filter((r) => r.mot === id), E);
+      const ult = app.registros.filter((r) => r.mot === id && r.dia.ent + r.dia.fal > 0).slice(0, 3);
+      if (!alvo || ult.length < 3 || ult[2].data < somaDia(hoje, -14)) return;
+      if (ult.every((r) => (r.dia.ent / (r.dia.ent + r.dia.fal)) * 100 < alvo)) avisos.push({ t: `${app.nome(id)}: taxa abaixo da meta há 3 dias seguidos`, ir: ficha(id) });
     });
     app.boot!.usuarios.filter((u) => u.motorista && u.ativo).forEach((u) => {
       const au = CALC.ausencia(app.registros.filter((r) => r.mot === u.id).map((r) => r.data), hoje);
-      if (au?.alerta) avisos.push(`${u.nome}: sem registro há ${au.dias} dias`);
+      if (au?.alerta) avisos.push({ t: `${u.nome}: sem registro há ${au.dias} dias`, ir: ficha(u.id) });
     });
     if (mes === hoje.slice(0, 7) && +hoje.slice(8) >= 8) porEmpresa(L, E).forEach((o) => {
       const p = CALC.projetarMes(recorte(app.registros, o.id).map((r) => ({ mot: r.mot, data: r.data, ganho: +r.dia.gan || 0 })), hoje);
-      if (o.e.metaGanho > 0 && o.ger > 0 && p != null && p < o.e.metaGanho * 0.9) avisos.push(`${o.nome}: projeção de ${brl(p)} para a meta de ${brl(o.e.metaGanho)}`);
+      if (o.e.metaGanho > 0 && o.ger > 0 && p != null && p < o.e.metaGanho * 0.9) avisos.push({ t: `${o.nome}: projeção de ${brl(p)} para a meta de ${brl(o.e.metaGanho)}`, ir: () => nav.ir({ tela: 'empresas', id: o.id, data: mes }) });
     });
     const vence = app.boot!.fechamento.liberacoes.filter((l) => { const t = +new Date(l.expira.replace(' ', 'T') + 'Z') - Date.now(); return t > 0 && t < 864e5; }).length;
-    if (vence) avisos.push(vence === 1 ? '1 liberação de edição vence em menos de 24 h' : `${vence} liberações de edição vencem em menos de 24 h`);
+    if (vence) avisos.push({ t: vence === 1 ? '1 liberação de edição vence em menos de 24 h' : `${vence} liberações de edição vencem em menos de 24 h`, ir: () => nav.ir({ tela: 'config', id: 'fech' }) });
   }
   const abertos = G && !sel ? app.boot!.pedidos.filter((p) => p.status === 'aberto') : [];
   const doHoje = app.registros.filter((r) => r.data === hoje);
   const hj = somar(doHoje);
-  const motGer = porEmpresa(L, E).length > 1;
+  const maisDeUmaEmpresa = porEmpresa(L, E).length > 1;
 
+  const pronto = app.mesEstado(mes).estado === 'ok';
+  const chip = (id: string, nome: string) => (
+    <Pressable key={id} accessibilityRole="button" accessibilityState={{ selected: id === sel }} onPress={() => setEmp(id)}
+      style={[s.chip, { paddingVertical: 8 }, id === sel && { backgroundColor: C.btn, borderColor: C.btn }]}>
+      <T v="b" cor={id === sel ? C.white : C.tx} style={{ fontSize: 14 }}>{nome}</T>
+    </Pressable>
+  );
   return (
     <>
       {app.recus.map((r) => (
@@ -80,38 +93,31 @@ export default function Inicio({ mes: m, onMes }: { mes?: string; onMes?: (m: st
         </Card>
       ))}
       {G && E.length > 1 ? (
-        <View style={s.row}>
-          <Chips opcoes={[['', 'Geral'], ...E.filter((e) => ids.includes(e.id)).map((e) => [e.id, e.nome] as [string, string])]} valor={sel} onChange={setEmp} />
-          <Pressable accessibilityRole="button" accessibilityLabel="Escolher as empresas do acesso rápido" onPress={() => setEditando(true)} style={[s.chip, { width: 44, paddingHorizontal: 0, alignItems: 'center' }]}>
-            <Icone n="ajustes" size={18} />
-          </Pressable>
-        </View>
+        // todas as empresas, com rolagem para o lado quando não cabem
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel="Filtrar por empresa" contentContainerStyle={{ gap: E_.s2, paddingRight: E_.s4 }}>
+          {chip('', 'Geral')}
+          {E.map((e) => chip(e.id, e.nome))}
+        </ScrollView>
       ) : null}
-      <Folha aberta={editando} fechar={() => setEditando(false)} titulo="Acesso rápido">
-        <T v="mut">{ids.length} de 5 empresas escolhidas.</T>
-        {E.map((e) => (
-          <View key={e.id} style={[s.linha, { justifyContent: 'space-between' }]}><T style={{ flex: 1 }}>{e.nome}</T>
-            <Switch accessibilityLabel={e.nome} trackColor={{ false: C.ctl, true: C.btn }} thumbColor={C.white} value={ids.includes(e.id)} disabled={!ids.includes(e.id) && ids.length >= 5} onValueChange={(on) => {
-              const n = on ? [...ids, e.id] : ids.filter((i) => i !== e.id);
-              setAtalhos(n); AsyncStorage.setItem('atalhos_' + app.eu.id, JSON.stringify(n));
-            }} />
-          </View>
-        ))}
-      </Folha>
       {!G ? <SeletorMes mes={mes} max={hoje.slice(0, 7)} onChange={setMeu} /> : null}
+      {!pronto ? <MesEstado mes={mes} /> : <>
 
       {avisos.length || abertos.length ? (
         <Card style={{ borderColor: C.warn, backgroundColor: C.warnBg }}>
           <T v="b">Precisa de atenção · {avisos.length + (abertos.length ? 1 : 0)}</T>
           {abertos.length ? <Botao tipo="sec" titulo={`${plural(abertos.length, 'pedido', 'pedidos')} de liberação · Ver`} onPress={() => nav.ir({ tela: 'config', id: 'fech' })} /> : null}
-          {(todos ? avisos : avisos.slice(0, 2)).map((a) => <T key={a}>{a}</T>)}
-          {avisos.length > 2 ? <Pressable accessibilityRole="button" onPress={() => setTodos(!todos)} style={{ minHeight: 44, justifyContent: 'center' }}><T v="b" cor={C.act}>{todos ? 'Ver menos' : 'Ver todos'}</T></Pressable> : null}
+          {(todos ? avisos : avisos.slice(0, 2)).map((a) => a.ir ? (
+            <Pressable key={a.t} accessibilityRole="button" accessibilityHint="Abre os detalhes" onPress={a.ir} style={{ minHeight: 44, justifyContent: 'center' }}>
+              <T cor={C.act}>{a.t} ›</T>
+            </Pressable>
+          ) : <T key={a.t}>{a.t}</T>)}
+          {avisos.length > 2 ? <Pressable accessibilityRole="button" accessibilityState={{ expanded: todos }} onPress={() => setTodos(!todos)} style={{ minHeight: 44, justifyContent: 'center' }}><T v="b" cor={C.act}>{todos ? 'Ver menos' : 'Ver todos'}</T></Pressable> : null}
         </Card>
       ) : null}
 
       {G ? (
-        <Destaque rotulo={em ? `Ganho bruto · ${em.nome}` : 'Ganho no mês'} mes={mes} atual={x} anteriores={rec} extra={`${plural(x.dias, 'dia', 'dias')} · ${plural(x.rotas, 'rota', 'rotas')}`}>
-          <T v="mut" cor={C.onDark}>{projecao(rec, hoje, mes, em?.metaGanho)}</T>
+        <Destaque rotulo={em ? `Ganho bruto · ${em.nome}` : 'Ganho no mês'} mes={mes} atual={x} anteriores={rec} meta={metaGanho} extra={`${plural(x.dias, 'dia', 'dias')} · ${plural(x.rotas, 'rota', 'rotas')}`}>
+          <T v="mut" cor={C.onDark}>{projecao(rec, hoje, mes, metaGanho)}</T>
           {em && x.bon ? <T v="mut" cor={C.onDark}>bônus {brl(x.bon)}</T> : null}
         </Destaque>
       ) : (
@@ -131,51 +137,54 @@ export default function Inicio({ mes: m, onMes }: { mes?: string; onMes?: (m: st
 
       {G ? (
         <Indicadores itens={[
-          { l: 'Pacotes entregues', v: num(x.ent), s: plural(x.fal, 'insucesso', 'insucessos') },
-          { l: 'Taxa de sucesso', v: pct(x.suc), cor: corSucesso(x.suc, metaSuc) },
+          { l: 'Pacotes entregues', v: num(x.ent), s: plural(x.fal, 'insucesso', 'insucessos'), d: vr.ent },
+          { l: 'Taxa de sucesso', v: pct(x.suc), cor: corSucesso(x.suc, metaSuc), d: vr.suc },
           ...(em ? [
-            { l: 'Ganho por pacote', v: isNaN(x.ppp) ? '—' : brl(x.ppp), s: 'bruto' },
-            { l: 'Pacotes por hora', v: isNaN(x.pph) ? '—' : num(x.pph), s: `${fmtH(x.hr)} trabalhadas` },
+            { l: 'Ganho por pacote', v: isNaN(x.ppp) ? '—' : brl(x.ppp), s: 'bruto', d: vr.ppp },
+            { l: 'Pacotes por hora', v: isNaN(x.pph) ? '—' : num(x.pph), s: `${fmtH(x.hr)} trabalhadas`, d: vr.pph },
           ] : [
-            { l: 'Ganho por hora', v: isNaN(x.rh) ? '—' : brl(x.rh), s: `${isNaN(x.pph) ? '—' : num(x.pph)} pacotes/h` },
+            { l: 'Ganho por hora', v: isNaN(x.rh) ? '—' : brl(x.rh), s: `${isNaN(x.pph) ? '—' : num(x.pph)} pacotes/h`, d: vr.rh },
             { l: 'Ganho por parada', v: isNaN(x.rpar) ? '—' : brl(x.rpar), s: porParada(x) },
           ]),
         ]} />
       ) : (
         <Card>
-          {([['Pacotes entregues', plural(x.fal, 'insucesso', 'insucessos'), num(x.ent)],
-            ['Taxa de sucesso', '', pct(x.suc)],
-            ['Líquido por hora', `${isNaN(x.pph) ? '—' : num(x.pph)} pacotes/h`, isNaN(x.rh) ? '—' : brl(x.rh)],
-            ['Líquido por parada', porParada(x), isNaN(x.rpar) ? '—' : brl(x.rpar)],
-            ['Horas trabalhadas', `${horasPorDia(x)} por dia`, fmtH(x.hr)]] as const).map(([l, sub, v], i) => (
+          {([['Pacotes entregues', plural(x.fal, 'insucesso', 'insucessos'), num(x.ent), vr.ent],
+            ['Taxa de sucesso', '', pct(x.suc), vr.suc],
+            ['Líquido por hora', `${isNaN(x.pph) ? '—' : num(x.pph)} pacotes/h`, isNaN(x.rh) ? '—' : brl(x.rh), vr.rh],
+            ['Líquido por parada', porParada(x), isNaN(x.rpar) ? '—' : brl(x.rpar), null],
+            ['Horas trabalhadas', `${horasPorDia(x)} por dia`, fmtH(x.hr), null]] as const).map(([l, sub, v, d], i) => (
             <View key={l} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: i ? 1 : 0, borderTopColor: C.line, paddingTop: i ? 8 : 0 }}>
               <View style={{ flex: 1 }}><T v="b">{l}</T>{sub ? <T v="mut">{sub}</T> : null}</View>
-              <T v="h2" cor={l === 'Taxa de sucesso' ? corSucesso(x.suc, metaSuc) : undefined}>{v}</T>
+              <View style={{ alignItems: 'flex-end' }}>
+                <T v="h2" cor={l === 'Taxa de sucesso' ? corSucesso(x.suc, metaSuc) : undefined}>{v}</T>
+                {d ? <T v="b" cor={d.ok ? C.okText : C.errText} style={{ fontSize: 13 }}>{d.t}</T> : null}
+              </View>
             </View>
           ))}
         </Card>
       )}
 
       {G ? <>
-        <DestaquesMes L={L} />
+        <DiasDestaque L={L} meta={metaSuc} />
         <GanhoTaxa L={L} mes={mes} meta={metaSuc} />
         <PorDiaSemana L={L} meta={metaSuc} />
-        <Quinzenas L={L} />
+        <Quinzenas L={L} meta={metaSuc} />
         {!sel ? <Rentabilidade L={L} /> : null}
       </> : null}
       <Insucessos L={L} meta={metaSuc} />
       {G ? <>
         <ComparaMesAnterior L={L} anteriores={rec} mes={mes} />
         <Ranking L={L} onNome={(id) => nav.ir({ tela: 'motorista', mot: id, data: mes })} />
-        {!sel && motGer ? <Ranking L={L} tipo="emp" /> : null}
+        {!sel && maisDeUmaEmpresa ? <Ranking L={L} tipo="emp" /> : null}
         {!sel ? <DiasNaoTrabalhados L={L} mes={mes} equipe /> : null}
         {!sel ? <Tendencia mes={mes} /> : null}
       </> : <>
-        <Calendario L={L} mes={mes} meta={metaSuc} />
-        <ComparaMesAnterior L={L} anteriores={rec} mes={mes} campo="liq" />
-        <DiasNaoTrabalhados L={L} mes={mes} />
+        <Calendario L={L} mes={mes} meta={metaSuc} naoTrab />
+        <ComparaMesAnterior L={L} anteriores={rec} mes={mes} campo="liq" semDias />
         {E.length > 1 || E.some((e) => e.metaGanho || e.metaSuc) ? <ContribuicaoEmpresas L={L} liq={x.liq} texto="da receita líquida" /> : null}
         <DespesasMes L={L} />
+      </>}
       </>}
     </>
   );

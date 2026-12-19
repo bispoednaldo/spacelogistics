@@ -52,7 +52,11 @@ export const TABELAS = [
      status TEXT NOT NULL DEFAULT 'aberto', criado TEXT NOT NULL DEFAULT (datetime('now')), resolvido TEXT)`,
   "CREATE UNIQUE INDEX IF NOT EXISTS ix_ped_aberto ON pedidos_liberacao(mot_id, data) WHERE status='aberto'",
   'CREATE INDEX IF NOT EXISTS ix_ped_status ON pedidos_liberacao(status, criado)',
+  // chave/valor interno: versão do esquema já aplicada (evita refazer DDL a cada requisição) e versão da config (If-Match)
+  'CREATE TABLE IF NOT EXISTS meta (chave TEXT PRIMARY KEY, valor TEXT NOT NULL)',
 ];
+// sobe quando TABELAS/MIGRAR mudarem de forma que exija rodar o DDL de novo
+export const VERSAO_ESQUEMA = 2;
 
 const N = (c, p, d = 0) => `COALESCE(json_extract(${c},'${p}'),${d})`;
 const T = (c, p) => `COALESCE(json_extract(${c},'${p}'),'')`;

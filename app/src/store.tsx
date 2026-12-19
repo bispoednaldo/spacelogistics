@@ -35,6 +35,10 @@ function useStore() {
   const [modoMot, setModoMot] = useState(false);
   const [base, setBaseState] = useState(API_PADRAO);
   const [ultimo, setUltimo] = useState(''); // e-mail do último acesso neste aparelho
+  const [mesesOk, setMesesOk] = useState<string[]>([]); // meses fora dos 90 dias já lidos do servidor
+  const [mesesErro, setMesesErro] = useState<Record<string, string>>({});
+  const [pausa, setPausa] = useState<'' | 'sessao' | 'sem_acesso' | 'inativo'>(''); // por que os envios guardados não saem
+  const uid = useRef('');
   const skew = useRef(0);
   const carregados = useRef(new Set<string>());
   const epoca = useRef(0); // muda ao sair: cargas em andamento são ignoradas
@@ -50,7 +54,9 @@ function useStore() {
     await lerPend(b.eu.id);
     if (b.eu.email) { await AsyncStorage.setItem('ultimo_email', b.eu.email); setUltimo(b.eu.email); }
     await AsyncStorage.removeItem('saiu');
-    setBoot(b); setExtras([]); carregados.current = new Set(); setFase('pronto');
+    // mesma pessoa: os meses antigos já lidos continuam na tela enquanto são conferidos de novo (sem piscar "vazio")
+    if (uid.current !== b.eu.id) { uid.current = b.eu.id; setExtras([]); setMesesOk([]); setMesesErro({}); }
+    setBoot(b); carregados.current = new Set(); setFase('pronto');
   }, []);
 
   const carregar = useCallback(async () => {
@@ -60,7 +66,8 @@ function useStore() {
       let b: Boot = await api('GET', '/boot');
       if (saiu()) return;
       const r = await esvaziar(b.eu.id);
-      if (r.sessaoVencida) { setFase('login'); return; }
+      if (r.sessaoVencida) { setPausa('sessao'); setFase('login'); return; }
+      setPausa(r.pausa);
       if (r.naoAceitos) avisar('Um envio não foi aceito', 'Ele ficou guardado. Resolva na tela Início.');
       // se a segunda leitura falhar, o que acabou de ser enviado não pode sumir da tela
       if (r.enviados) b = await api('GET', '/boot').catch(() => ({ ...b, dias: aplicarEnvios(b.dias, r.feitos) }));
@@ -110,6 +117,7 @@ function useStore() {
     try { await auth.entrar(b, limpar); }
     catch (e: any) { throw /network|fetch/i.test(String(e?.message)) ? new Error('Sem conexão. Verifique a internet e tente de novo.') : e; }
     await AsyncStorage.removeItem('boot'); // nunca mostrar os dados de outra pessoa
+    uid.current = '';
     await AsyncStorage.setItem('base', b); setBase(b); setBaseState(b);
     setFase('abrindo'); await carregar();
   };
@@ -119,6 +127,7 @@ function useStore() {
     await AsyncStorage.setItem('saiu', '1');
     await AsyncStorage.multiRemove(['boot', 'modo']);
     esquecer();
+    uid.current = ''; setMesesOk([]); setMesesErro({}); setPausa('');
     setBoot(null); setExtras([]); setDesp({}); setPend([]); setRecus([]);
     setModoMot(false); setOffline(false); setErro(''); carregados.current = new Set();
     setFase('login');
@@ -161,14 +170,28 @@ function useStore() {
       .sort((a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : 0));
   }, [boot, extras, pend, desp, gestor]);
 
-  const garantirMes = useCallback(async (mes: string) => {
-    if (!boot || !boot.desde || mes + '-01' >= boot.desde || carregados.current.has(mes)) return;
+  // meses fora dos 90 dias do boot são lidos sob demanda; mesEstado diz se já dá para mostrar o mês
+  const garantirMes = useCallback(async (mes: string, forcar = false) => {
+    if (!boot || !boot.desde || mes + '-01' >= boot.desde) return;
+    if (forcar) carregados.current.delete(mes);
+    if (carregados.current.has(mes)) return;
     carregados.current.add(mes);
+    setMesesErro((e) => { if (!(mes in e)) return e; const n = { ...e }; delete n[mes]; return n; });
+    const e0 = epoca.current;
     try {
       const r = await api('GET', `/dias?de=${mes}-01&ate=${mes}-${ultimoDia(mes)}`);
-      setExtras((x) => [...x, ...r.dias]);
-    } catch (e) { carregados.current.delete(mes); avisar('Não foi possível carregar o mês', errMsg(e)); }
+      if (e0 !== epoca.current) return;
+      setExtras((x) => [...x.filter((y) => !y.data.startsWith(mes)), ...r.dias]);
+      setMesesOk((l) => (l.includes(mes) ? l : [...l, mes]));
+    } catch (e) {
+      carregados.current.delete(mes);
+      if (e0 === epoca.current) setMesesErro((x) => ({ ...x, [mes]: errMsg(e) }));
+    }
   }, [boot]);
+  const mesEstado = (mes: string): { estado: 'ok' | 'carregando' | 'erro'; erro: string } => {
+    if (!boot || !boot.desde || mes + '-01' >= boot.desde || mesesOk.includes(mes)) return { estado: 'ok', erro: '' };
+    return mesesErro[mes] ? { estado: 'erro', erro: mesesErro[mes] } : { estado: 'carregando', erro: '' };
+  };
 
   // cópia de segurança das despesas: no máximo uma por semana, guarda as 4 últimas (só neste aparelho)
   const copiaSemanal = async (id: string, atual: Record<string, Desp[]>) => {
@@ -206,8 +229,14 @@ function useStore() {
     await enfileirar({ u: eu!.id, method, path, body, v });
     await lerPend(eu!.id);
     const r = await esvaziar(eu!.id);
+    setPausa(r.pausa);
     if (r.naoAceitos) avisar('O servidor não aceitou o envio', 'Ele ficou guardado. Resolva na tela Início.');
-    if ((await fila()).some((x) => x.u === eu!.id)) { setOffline(true); await lerPend(eu!.id); avisar('Guardado no aparelho', 'Será enviado quando a conexão voltar.'); }
+    if ((await fila()).some((x) => x.u === eu!.id)) {
+      await lerPend(eu!.id);
+      if (r.pausa === 'sessao') avisar('Sessão expirada', 'O envio ficou guardado neste aparelho. Entre de novo para enviá-lo.');
+      else if (r.pausa) avisar('Envio guardado', r.pausa === 'inativo' ? 'Seu acesso está desativado. Fale com o gestor; o envio fica guardado.' : 'Seu acesso não está liberado. Fale com o gestor; o envio fica guardado.');
+      else { setOffline(true); avisar('Guardado no aparelho', 'Será enviado quando a conexão voltar.'); }
+    }
     else await carregar();
     return !r.naoAceitos;
   };
@@ -228,7 +257,7 @@ function useStore() {
   };
   // mês fechado / retroativo: o motorista só edita o que o gestor liberou (o servidor confere)
   const travado = (k: string, mot: string) => {
-    if (gestor || !boot) return false;
+    if (!boot || boot.eu.gestor) return false; // como o servidor: quem é gestor nunca fica travado, mesmo no modo motorista
     if (!boot.fechamento.fechados.includes(k.slice(0, 7)) && k >= hoje()) return false;
     return !boot.fechamento.liberacoes.some((l) => (l.mot === '*' || l.mot === mot) && k >= l.ini && k <= l.fim && new Date(l.expira.replace(' ', 'T') + 'Z') > new Date());
   };
@@ -237,9 +266,17 @@ function useStore() {
     try { const r = await api(method, path, body); await carregar(); return r; }
     catch (e) { avisar('Não foi possível concluir', errMsg(e)); return null; }
   };
+  // botão "Enviar agora" do selo do cabeçalho
+  const enviarAgora = async () => {
+    if (!eu) return;
+    const r = await esvaziar(eu.id);
+    setPausa(r.pausa); await lerPend(eu.id);
+    if (r.sessaoVencida) { setPausa('sessao'); avisar('Sessão expirada', 'Entre de novo para enviar o que está guardado.'); return; }
+    await carregar();
+  };
   const trocarModo = async (mot: boolean) => { await AsyncStorage.setItem('modo_' + eu!.id, mot ? 'motorista' : 'gestor'); setModoMot(mot); };
 
-  return { fase, erro, boot, eu: eu!, gestor, modoMot, trocarModo, empresas, registros, desp, restaurarDesp, copiaDesp, pend, recus, resolver, versao, offline, base, ultimo, login, sair, acessarDeNovo, trocarConta, carregar,
+  return { fase, erro, boot, eu: eu!, gestor, modoMot, trocarModo, empresas, registros, desp, restaurarDesp, copiaDesp, pend, recus, pausa, enviarAgora, mesEstado, resolver, versao, offline, base, ultimo, login, sair, acessarDeNovo, trocarConta, carregar,
     hoje, garantirMes, nome, salvarDia, excluirDia, travado, acao, ontem: () => somaDia(hoje(), -1) };
 }
 const Ctx = createContext<ReturnType<typeof useStore>>(null as any);

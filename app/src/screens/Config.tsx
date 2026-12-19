@@ -110,8 +110,8 @@ function Fechamento() {
           <View key={p.id} style={{ gap: 8 }}>
             <T v="b">{app.nome(p.mot)} · {dbr(p.data)}</T><T v="mut">{p.motivo}</T>
             <View style={s.row}>
-              <Botao titulo="Liberar" onPress={() => app.acao('POST', `/pedidos/${p.id}`, { acao: 'liberar' })} />
-              <Botao tipo="perigo" titulo="Recusar" onPress={() => app.acao('POST', `/pedidos/${p.id}`, { acao: 'recusar' })} />
+              <Botao titulo="Liberar" rotulo={`Liberar edição de ${app.nome(p.mot)} em ${dbr(p.data)}`} onPress={() => app.acao('POST', `/pedidos/${p.id}`, { acao: 'liberar' })} />
+              <Botao tipo="perigo" titulo="Recusar" rotulo={`Recusar o pedido de ${app.nome(p.mot)} em ${dbr(p.data)}`} onPress={() => app.acao('POST', `/pedidos/${p.id}`, { acao: 'recusar' })} />
             </View>
           </View>
         ))}

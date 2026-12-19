@@ -10,7 +10,7 @@ import { StoreProvider, useApp, confirmar } from './src/store';
 import Atualizacao from './src/atualizacao';
 import { C, E, F, aplicarTema, escuro, type Tema } from './src/theme';
 import { TemaCtx, useTema } from './src/tema';
-import { sujo } from './src/lembrar';
+import { definirTela, sujo } from './src/lembrar';
 import { API_PADRAO } from './src/config';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Botao, Campo, Folha, Icone, Simbolo, T, recriarEstilos, s } from './src/ui';
@@ -25,6 +25,7 @@ import Config from './src/screens/Config';
 import { EditarEmpresa, EditarUsuario } from './src/screens/Cadastros';
 import { Empresas, Motorista } from './src/screens/Desempenho';
 import { Conta, Mais } from './src/screens/Mais';
+import Quinzena from './src/screens/Quinzena';
 
 export default function App() {
   const [ok] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, SpaceGrotesk_500Medium, SpaceGrotesk_700Bold, IBMPlexMono_500Medium });
@@ -119,8 +120,9 @@ function Raiz() {
 
   if (app.fase !== 'pronto') return <Entrada key={tema} />;
   const r = pilha[pilha.length - 1];
+  definirTela(r.tela);
   const telas = { inicio: Inicio, dias: Dias, registro: Registro, metas: Metas, relatorios: Relatorios, motorista: Motorista, empresas: Empresas,
-    empresa: EditarEmpresa, usuario: EditarUsuario, mais: Mais, config: Config, conta: Conta };
+    empresa: EditarEmpresa, usuario: EditarUsuario, mais: Mais, config: Config, conta: Conta, quinzena: Quinzena };
   const Tela = telas[r.tela] as React.ComponentType<any>;
   // mesmos itens, ícones e ordem do menu da versão web (contorno; preenchido quando ativo)
   type Aba = [Rota['tela'], string, React.ComponentProps<typeof Icone>['n'], React.ComponentProps<typeof Icone>['n']];
@@ -143,6 +145,8 @@ function Raiz() {
   // gestor: o mês fica sempre no cabeçalho (Início, Motorista, Empresas e Dias), como na web
   const comMes = app.gestor && ['inicio', 'motorista', 'empresas', 'dias'].includes(r.tela);
   const meses = [...new Set([atual, somaMes(atual, -1), mes, ...app.boot!.meses])].sort().reverse();
+  const selo = (cor: string) => ({ minHeight: 44, paddingHorizontal: 12, justifyContent: 'center', borderRadius: 22, borderWidth: 1, borderColor: cor } as const);
+  const seloTxt = { fontFamily: F.tb, fontSize: 12, color: C.white } as const;
   const redondo = { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: '#FFFFFF33', alignItems: 'center', justifyContent: 'center' } as const;
   return (
     <Nav.Provider value={nav}>
@@ -156,9 +160,6 @@ function Raiz() {
             <View style={{ flex: 1, minWidth: 0, flexShrink: 1 }}>
               <Text numberOfLines={1} style={{ fontFamily: F.t, color: C.onDark, fontSize: 13 }}>{saudacao}</Text>
               <Text numberOfLines={1} style={{ fontFamily: F.h, color: C.white, fontSize: 17 }}>{app.eu.nome}</Text>
-              {app.offline || app.pend.length ? <Text style={{ fontFamily: F.m, color: C.onDark, fontSize: 12 }}>
-                {[app.offline ? 'offline' : '', app.pend.length ? `${app.pend.length} aguardando envio` : ''].filter(Boolean).join(' · ')}
-              </Text> : null}
             </View>
             {comMes ? (
               <Pressable accessibilityRole="button" accessibilityLabel={`Mês exibido: ${nomeMes(mes)}`} onPress={() => setEscolhendo(true)} style={{ flexDirection: 'row', flexShrink: 0, alignItems: 'center', gap: compacto ? 4 : 6, minHeight: 44, paddingHorizontal: compacto ? 10 : 14, borderRadius: 22, borderWidth: 1, borderColor: '#FFFFFF33' }}>
@@ -167,6 +168,33 @@ function Raiz() {
             ) : null}
             <Pressable accessibilityRole="button" accessibilityLabel="Conta" onPress={() => nav.ir({ tela: 'conta' })} style={redondo}><Icone n="usuario" cor={C.white} /></Pressable>
           </View>
+          {app.offline || app.pend.length || app.recus.length || app.pausa ? (
+            <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: E.s2, paddingHorizontal: compacto ? E.s3 : E.s4, paddingBottom: E.s3 }}>
+              {app.pausa === 'sessao' ? (
+                <Pressable accessibilityRole="button" accessibilityLabel="Sessão expirada. Toque para entrar de novo" onPress={() => app.carregar()} style={selo(C.warn)}>
+                  <Text style={seloTxt}>Sessão expirada · entrar de novo</Text>
+                </Pressable>
+              ) : app.pausa ? (
+                <View accessible style={selo(C.warn)}><Text style={seloTxt}>{app.pausa === 'inativo' ? 'Acesso desativado' : 'Acesso não liberado'} · envios guardados</Text></View>
+              ) : null}
+              {app.offline ? <View accessible style={selo('#FFFFFF33')}><Text style={seloTxt}>offline</Text></View> : null}
+              {app.recus.length ? (
+                <Pressable accessibilityRole="button" accessibilityLabel={`${app.recus.length} envios recusados. Abrir o Início para resolver`} onPress={() => nav.aba('inicio')} style={selo(C.err)}>
+                  <Text style={seloTxt}>{app.recus.length === 1 ? '1 envio recusado' : `${app.recus.length} envios recusados`} · resolver</Text>
+                </Pressable>
+              ) : null}
+              {app.pend.length ? (
+                <>
+                  <View accessible style={selo('#FFFFFF33')}><Text style={seloTxt}>{app.pend.length === 1 ? '1 aguardando envio' : `${app.pend.length} aguardando envio`}</Text></View>
+                  {app.pausa === 'sessao' ? null : (
+                    <Pressable accessibilityRole="button" accessibilityLabel="Enviar agora" onPress={() => app.enviarAgora()} style={[selo(C.cyan), { backgroundColor: C.cyan }]}>
+                      <Text style={[seloTxt, { color: C.deep }]}>Enviar agora</Text>
+                    </Pressable>
+                  )}
+                </>
+              ) : null}
+            </View>
+          ) : null}
         </SafeAreaView>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
           <ScrollView key={pilha.length + r.tela} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: E.s4, gap: E.s4, paddingBottom: 40 }}

@@ -17,7 +17,16 @@ const num=(n,d=1)=>(n||0).toLocaleString('pt-BR',{maximumFractionDigits:d});
 
 // "hoje" é sempre o de Brasília (UTC-3), igual ao do servidor, e corrigido pela diferença entre o relógio do aparelho e o do servidor
 let SKEW=0,PEDIDOS=[],ultAtu=0;
-function hoje(){return new Date(Date.now()+SKEW-3*3600e3).toISOString().slice(0,10)}
+const FMT_SP=(()=>{try{return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'})}catch(e){return null}})();
+const HORA_SP=(()=>{try{return new Intl.DateTimeFormat('en-GB',{timeZone:'America/Sao_Paulo',hour:'2-digit',hourCycle:'h23'})}catch(e){return null}})();
+function hoje(){
+  const t=Date.now()+SKEW;
+  if(FMT_SP){const s=FMT_SP.format(new Date(t));if(/^\d{4}-\d\d-\d\d$/.test(s))return s}
+  return new Date(t-3*3600e3).toISOString().slice(0,10);
+}
+// o resto do app nunca usa o relógio/fuso do aparelho para decidir dia, mês ou saudação: usa estes
+const hojeBR=()=>{const k=hoje();return k.slice(8)+'/'+k.slice(5,7)+'/'+k.slice(0,4)};
+function horaSP(){try{if(HORA_SP){const h=parseInt(HORA_SP.format(new Date(Date.now()+SKEW)),10);if(h>=0&&h<24)return h}}catch(e){}return new Date(Date.now()+SKEW-3*3600e3).getUTCHours()}
 let entries={}, meta={ganho:0,suc:98,empresas:[],motoristas:[]}, month=hoje().slice(0,7), tab='res';
 let eu=null, docs={}, USERS=[], formMot=null, lastMot=null;
 let desde='', mesesSrv=[], fech={fechados:[],liberacoes:[]}, carregados=new Set();
@@ -86,9 +95,12 @@ function avisoAcao(t,rotulo,fn,ms=9000){
 }
 
 /* envios pendentes (sem conexão ou sessão vencida) ficam guardados neste aparelho */
+// guardar no aparelho pode falhar (sem espaço, modo privado): avisa uma vez por sessão em vez de falhar em silêncio
+let avisouArmazenamento=false;
+function avisoArmazenamento(t){if(avisouArmazenamento)return;avisouArmazenamento=true;aviso(t||'Sem espaço neste aparelho: os dados não ficarão guardados para uso sem internet.')}
 const OBK='entregas_pendentes';
 const obAll=()=>{try{return JSON.parse(localStorage.getItem(OBK)||'[]')}catch(e){return[]}};
-const obSave=l=>{try{if(l.length)localStorage.setItem(OBK,JSON.stringify(l));else localStorage.removeItem(OBK)}catch(e){}};
+const obSave=l=>{try{if(l.length)localStorage.setItem(OBK,JSON.stringify(l));else localStorage.removeItem(OBK)}catch(e){avisoArmazenamento('Sem espaço neste aparelho: o que ainda não foi enviado pode ser perdido se você fechar o app.')}};
 const obMeus=()=>obAll().filter(x=>eu&&x.u===eu.id);
 /* versão de cada dia vinda do servidor; um envio feito sobre versão antiga é recusado em vez de apagar o mais novo */
 let VER={};
@@ -113,6 +125,8 @@ function aceito(l,item,r){
 }
 let flushing=false;
 const FALHAS_MAX=5;
+// motivos que pausam a fila e mantêm o item; só erro de validação do lançamento vai para "não aceitos"
+const PAUSA_FILA=new Set(['sem_acesso','inativo','sessao','csrf']);
 // devolve quantos envios saíram da fila (aceitos ou recusados): quem chama precisa reler o servidor
 async function flush(){
   if(flushing||!eu)return 0;flushing=true;let n=0;
@@ -127,6 +141,11 @@ async function flush(){
           if(l[i].falhas<FALHAS_MAX)break;
           e=new ApiErr('http','erro_interno');
         }else if(e.tipo==='rede'||e.tipo==='sessao')break;
+        else if(PAUSA_FILA.has(e.codigo)){ // acesso/sessão: não é erro do lançamento; a fila pausa e o item continua guardado
+          if(typeof showGate==='function'&&(e.codigo==='sem_acesso'||e.codigo==='inativo'))showGate(e.codigo,(e.dados||{}).email);
+          else aviso('Envio pausado: '+errMsg(e)+' O que falta enviar continua guardado neste aparelho.');
+          break;
+        }
         // recusado: sai da fila e vai para os não aceitos, junto com o que dependia dele
         const a=alvo(item.path);l=obAll();l.splice(i,1);recusar(item,e);
         if(a)l=l.filter(x=>{const b=alvo(x.path);if(x.u!==item.u||!b||b.base!==a.key)return true;recusar(x,e);return false});
@@ -178,4 +197,19 @@ document.addEventListener('click',async ev=>{
   await flush();await carregar(true);
 });
 // versão do aplicativo web (a mesma do cache em sw.js; um teste confere que as duas andam juntas)
-const WEB_VERSAO='p72';
+const WEB_VERSAO='p73';
+// nova versão do app: o service worker novo assumiu o controle; avisa e deixa recarregar quando não há formulário aberto
+let novaVersaoAvisada=false;
+function avisarNovaVersao(){
+  if(novaVersaoAvisada)return;
+  const dlg=document.getElementById('dlg');
+  if(dlg&&dlg.open){dlg.addEventListener('close',()=>setTimeout(avisarNovaVersao,300),{once:true});return}
+  novaVersaoAvisada=true;
+  avisoAcao('Nova versão disponível.','Recarregar',()=>location.reload(),60000);
+}
+try{
+  if('serviceWorker' in navigator){
+    const tinha=!!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange',()=>{if(tinha)avisarNovaVersao()});
+  }
+}catch(e){}

@@ -112,6 +112,11 @@ export async function versaoDe(env, mot, data) {
   const r = await env.DB.prepare('SELECT atualizado FROM dias WHERE usuario_id=? AND data=?').bind(mot, data).first();
   return r ? r.atualizado : '0';
 }
+// dia + versão em uma só leitura ('0' = não existe)
+export async function lerDiaV(env, mot, data) {
+  const r = await lerDias(env, { mot, de: data, ate: data });
+  return r[0] ? { dia: r[0].dia, v: r[0].atualizado } : { dia: null, v: '0' };
+}
 export async function lerDia(env, mot, data) { const r = await lerDias(env, { mot, de: data, ate: data }); return r[0] ? r[0].dia : null; }
 
 // comparação sem depender da ordem das chaves

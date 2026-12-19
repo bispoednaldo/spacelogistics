@@ -210,7 +210,21 @@ const chkTrava=()=>{
   $('#fmsg').textContent=t?(fech.fechados.includes(k.slice(0,7))?'Este mês está fechado.':'Lançamento retroativo.')+(pedAberto(k)?' Pedido enviado: aguarde o gestor liberar.':pedRecusado(k)?' O gestor recusou o pedido deste dia.':' Peça ao gestor para liberar este dia.'):'';
   pb.hidden=!(t&&!pedAberto(k));return t};
 $('#f_pedir').onclick=()=>{const k=$('#f_date').value;if(k)pedirLib(k)};
-$('#f_date').addEventListener('input',()=>{dataChip();preview();chkTrava()});
+// data que já tem registro deste motorista (e não é o dia aberto): oferece abrir o dia existente em vez de bloquear sem saída
+function chkExiste(){
+  const k=$('#f_date').value,b=$('#f_abrir'),ex=!!k&&k!==$('#frm').dataset.k&&!!(docs[k]&&docs[k][formMot]);
+  b.hidden=!ex;
+  const m=$('#fmsg');
+  if(ex){if(!m.textContent||m.textContent.startsWith('Já existe um registro de ')){m.textContent='Já existe um registro de '+fd(k)+' para este motorista.';m.className='neg'}}
+  else if(m.textContent.startsWith('Já existe um registro de ')){m.textContent=''}
+  return ex;
+}
+$('#f_abrir').onclick=()=>{
+  const k=$('#f_date').value,mot=formMot;if(!k||!(docs[k]&&docs[k][mot]))return;
+  $('#dlg').close();
+  if(travado(k,mot))bloqueioAcao(k);else openForm(k,mot);
+};
+$('#f_date').addEventListener('input',()=>{dataChip();preview();chkTrava();chkExiste()});
 // o campo de data fica por cima do botão (invisível): abre o calendário ao tocar/clicar em qualquer ponto
 $('#f_date').addEventListener('click',()=>{try{$('#f_date').showPicker()}catch(e){}});
 /* rascunho: um dia novo em preenchimento sobrevive a fechar a janela, recarregar ou perder a bateria (fica só neste aparelho) */
@@ -256,8 +270,15 @@ function openForm(k,mot){
     $('#fmsg').textContent='Rascunho recuperado. Confira e salve.';$('#fmsg').className='mut';
   }
   $('#f_novo').hidden=!ras;
-  preview();chkTrava();
+  preview();chkTrava();chkExiste();
   $('#dlg').showModal();
+}
+// abre o formulário de um dia novo já na data indicada (datas sem registro)
+function abrirNovoEm(k){
+  openForm();
+  const d=$('#f_date');if(!d||!k)return;
+  if($('#frm').dataset.k)return;
+  d.value=k;d.dispatchEvent(new Event('input',{bubbles:true}));
 }
 $('#f_novo').onclick=()=>{rasLimpa();$('#f_novo').hidden=true;const k=$('#frm').dataset.k;$('#dlg').close();openForm(k||undefined)};
 ['input','change','click'].forEach(ev=>$('#dlg').addEventListener(ev,rasGrava));
@@ -267,9 +288,19 @@ $('#f_mot').onchange=()=>{
   ddraft.forEach(d=>d.mot=formMot);drawRotas();preview();
 };
 // campos principais obrigatórios: o que estiver em branco recebe borda vermelha e nada é salvo
+function limpaObrig(el){
+  const sel=el?[el]:[...document.querySelectorAll('#dlg [aria-invalid]')];
+  if(!el){document.querySelectorAll('#dlg .inv').forEach(w=>w.classList.remove('inv'));document.querySelectorAll('#dlg .obrig').forEach(t=>t.remove())}
+  sel.forEach(x=>{x.removeAttribute('aria-invalid');
+    const keep=[];(x.getAttribute('aria-describedby')||'').split(/\s+/).filter(Boolean).forEach(i=>{const t=document.getElementById(i);if(t&&t.classList.contains('obrig'))t.remove();else keep.push(i)});
+    if(keep.length)x.setAttribute('aria-describedby',keep.join(' '));else x.removeAttribute('aria-describedby')});
+}
 function validarForm(){
-  const marca=(el,w)=>{w.classList.add('inv');el.setAttribute('aria-invalid','true')};
-  document.querySelectorAll('#dlg .inv').forEach(w=>w.classList.remove('inv'));document.querySelectorAll('#dlg [aria-invalid]').forEach(x=>x.removeAttribute('aria-invalid'));
+  let nOb=0;
+  const marca=(el,w)=>{w.classList.add('inv');el.setAttribute('aria-invalid','true');
+    const t=document.createElement('span');t.className='obrig';t.id='ob'+(++nOb);t.textContent='Obrigatório';if(w.classList.contains('chipf'))w.after(t);else w.append(t);
+    el.setAttribute('aria-describedby',[(el.getAttribute('aria-describedby')||'').trim(),t.id].filter(Boolean).join(' '))};
+  limpaObrig();
   const bad=[];
   const d=$('#f_date');if(!d.value){marca(d,$('#f_datew'));bad.push(d)}
   document.querySelectorAll('#rotas input[required]').forEach(i=>{
@@ -281,14 +312,14 @@ function validarForm(){
   if(bad.length){m.textContent='Preencha os campos destacados em vermelho para salvar.';m.className='neg';try{bad[0].focus({preventScroll:true});bad[0].scrollIntoView({block:'center',behavior:'smooth'})}catch(e){}return false}
   return true;
 }
-$('#dlg').addEventListener('input',ev=>{const w=ev.target.closest&&ev.target.closest('.inv');if(w&&String(ev.target.value).trim()!==''){w.classList.remove('inv');ev.target.removeAttribute('aria-invalid');if(!document.querySelector('#dlg .inv')&&$('#fmsg').textContent.startsWith('Preencha os campos'))$('#fmsg').textContent=''}});
+$('#dlg').addEventListener('input',ev=>{const w=ev.target.closest&&ev.target.closest('.inv');if(w&&String(ev.target.value).trim()!==''){limpaObrig(ev.target);w.classList.remove('inv');if(!document.querySelector('#dlg .inv')&&$('#fmsg').textContent.startsWith('Preencha os campos'))$('#fmsg').textContent=''}});
 $('#frm').onsubmit=ev=>{
   ev.preventDefault();
   const old=$('#frm').dataset.k, mot=formMot;
   if($('#f_date').value&&chkTrava())return;
   if(!validarForm())return;
   const k=$('#f_date').value;
-  if(old!==k&&docs[k]&&docs[k][mot]){$('#fmsg').textContent='Já existe um registro desta data para este motorista. Abra-o na lista de Dias para editar.';return}
+  if(old!==k&&docs[k]&&docs[k][mot]){chkExiste();return}
   rotasDraft.forEach(r=>{r.mot=mot;r.mn=motNome(mot)});ddraft.forEach(d=>d.mot=mot);
   const prev=docs[old||k]&&docs[old||k][mot];
   const v=montarDia(k,rotasDraft,ddraft,'',prev);

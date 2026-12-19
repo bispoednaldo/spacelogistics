@@ -2,7 +2,7 @@
   "expo": {
     "name": "Space Logistics",
     "slug": "gestao-de-entregas",
-    "version": "1.2.13",
+    "version": "1.2.14",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -25,7 +25,8 @@
       "versionCode": 100,
       "permissions": [
         "REQUEST_INSTALL_PACKAGES"
-      ]
+      ],
+      "allowBackup": false
     },
     "web": {
       "favicon": "./assets/favicon.png"
