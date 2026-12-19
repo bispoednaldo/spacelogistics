@@ -73,6 +73,11 @@ dialog .dtt{font-size:20px;font-weight:800}
 .rt .sm3 input{border:0;box-shadow:none;background:transparent;padding:0;min-height:0;font:700 18px Inter,system-ui,sans-serif;height:auto}
 .more>summary{cursor:pointer;color:var(--mut);font-size:13px;min-height:40px;display:flex;align-items:center;font-weight:600}
 .more .f2{margin-top:6px}
+#rotas .more>summary{color:var(--act);font-size:14px;font-weight:700;list-style:none;gap:6px}
+#rotas .more>summary::-webkit-details-marker{display:none}
+#rotas .more>summary::before{content:'\25B8';font-size:12px}
+#rotas .more[open]>summary::before{content:'\25BE'}
+#radd2{border:1px solid var(--bdi);border-radius:12px;color:var(--tx);font-weight:700;align-self:stretch}
 #dlg form{display:flex;flex-direction:column;gap:var(--s3)}
 #dlg .dtt{margin:0}
 #dlg .foot{margin-top:0}
@@ -126,7 +131,11 @@ dialog .dtt{font-size:20px;font-weight:800}
 .mgrp{font-size:12px;font-weight:700;color:var(--mut);padding:12px 0 2px;letter-spacing:.02em}
 .mgrp:not(:first-child){border-top:1px solid var(--bd);margin-top:4px}
 .mrow>div{flex:1;min-width:0}
-.mrow .ic{width:22px;height:22px}
+.mrow .ic{width:40px;height:40px;padding:9px;box-sizing:border-box;border-radius:12px;background:var(--chip);color:var(--act)}
+.mrow .ic:last-child{width:16px;height:16px;padding:0;border-radius:0;background:none;color:var(--mut)}
+#v-mais .mgrp{padding:12px 2px 6px;margin:0;border:0}
+#v-mais .mgrp:not(:first-child){border:0;margin:0}
+#v-mais>.mgrp:first-of-type{padding-top:4px}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .hero .cp{display:flex;align-items:center;gap:6px}
 .bars{display:flex;align-items:flex-end;gap:2px;height:110px;margin-top:8px}
@@ -190,6 +199,7 @@ dialog .dtt{font-size:20px;font-weight:800}
 .lg span:first-of-type{flex:1;min-width:0;font-weight:600}
 .big{font:800 24px/1.2 system-ui,sans-serif}
 h2{font-size:17px;margin:var(--s2) 0 var(--s3)}
+html:not([data-layout=desk]) section>h2{font-size:24px}
 .tabs{display:flex;gap:2px;margin-bottom:14px;background:var(--seg);border-radius:12px;padding:3px}
 .tabs button{flex:1;border:0;background:transparent;border-radius:10px;min-height:44px;padding:8px 6px;font-weight:600;font-size:14px;color:var(--mut)}
 .tabs button.on{background:var(--card);color:var(--tx);font-weight:700;box-shadow:0 1px 2px #0003}
@@ -491,3 +501,4 @@ html[data-layout=desk][data-side=min] #side .lk .wm{display:none}
 html[data-layout=mob] .an2,html[data-layout=mob] .hy1,html[data-layout=mob] .hy2,html[data-layout=mob] .fi2,html[data-layout=mob] .hy3{margin-bottom:var(--gap)}
 @media(max-width:420px){.pn:has(.cal){padding-left:var(--s2);padding-right:var(--s2)}}
 @media(max-width:359px){.dbar select{flex-basis:100%}}
+html:not([data-layout=desk]) #v-conta>button{width:100%;color:var(--bad);font-weight:700}

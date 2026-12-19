@@ -33,7 +33,9 @@ export default function Relatorios() {
     const Lb = app.registros.filter((r) => r.data >= pd(a) && r.data <= pd(b) && (esc !== 'm' || r.mot === alvo));
     // as despesas são por dia, não por empresa: a tabela de despesas usa os dias inteiros
     const L = esc === 'e' ? recorte(Lb, alvo) : Lb;
-    return { L: L.slice().reverse(), Lb: Lb.slice().reverse(), ini: pd(a), fim: pd(b) };
+    // cronológico; no mesmo dia, por nome do motorista (mesma ordem do PDF da web)
+    const ord = (X: typeof L) => X.slice().reverse().sort((p, q) => (p.data < q.data ? -1 : p.data > q.data ? 1 : app.nome(p.mot).localeCompare(app.nome(q.mot), 'pt-BR')));
+    return { L: ord(L), Lb: ord(Lb), ini: pd(a), fim: pd(b) };
   };
   const at = periodo(tipo, mes), x = somar(at.L);
   const bruto = G || esc === 'e', valor = bruto ? x.ger : x.liq;
@@ -59,9 +61,9 @@ export default function Relatorios() {
     [`${rot} por hora`, isNaN(x.rh) ? '—' : brl(x.rh)], [`${rot} por parada`, isNaN(x.rpar) ? '—' : brl(x.rpar)], ['Pacotes por hora', isNaN(x.pph) ? '—' : num(x.pph)],
     ...(liquido ? [['Ganho bruto', brl(x.ger)] as [string, string], ['Despesas', brl(x.dep)] as [string, string]] : []),
   ];
-  const emps = esc !== 'e' ? porEmpresa(at.L, app.empresas) : [], mots = G && esc !== 'm' ? porMotorista(at.L, app.nome) : [];
+  const emps = esc !== 'e' ? porEmpresa(at.L, app.empresas) : [], mots = G && esc === 'g' ? porMotorista(at.L, app.nome) : [];
   // despesas só existem para o próprio motorista (ficam no aparelho); uma linha por lançamento
-  const itens = !G ? at.Lb.slice().reverse().flatMap((r) => (r.dia.desp || []).map((d) => ({ k: r.data, cat: d.cat, val: +d.val || 0 }))) : [];
+  const itens = !G ? at.Lb.flatMap((r) => (r.dia.desp || []).map((d) => ({ k: r.data, cat: d.cat, val: +d.val || 0 }))) : [];
   const totDesp = itens.reduce((a, d) => a + d.val, 0);
   const tabelas = [
     { titulo: 'Detalhamento diário', cab, linhas, esq: 1 + (comMot ? 1 : 0) + (comEmp ? 1 : 0),
@@ -78,7 +80,7 @@ export default function Relatorios() {
     titulo, sub: nome, escopo: (esc === 'm' ? 'Motorista' : esc === 'e' ? 'Empresa' : undefined) as DadosRelatorio['escopo'], faixa, ini: at.ini, fim: at.fim,
     heroRotulo: bruto ? 'Ganho bruto' : 'Ganho líquido', heroValor: brl(valor), comp, compG, compGUp: !(dG < 0),
     taxa: x.suc, taxaTxt: pct(x.suc), ent: num(x.ent), fal: num(x.fal), indicadores, tabelas,
-    nota: bruto ? (esc === 'e' ? 'Relatório por empresa: as despesas são lançadas por dia e não são atribuídas a empresas (líquido = bruto).' : 'Ganho bruto = pacotes x valor + valor fixo + bônus.') : 'Líquido = ganho bruto − despesas; bruto = pacotes x valor + bônus.',
+    nota: bruto ? (esc === 'e' && !G ? 'Relatório por empresa: as despesas são lançadas por dia e não são atribuídas a empresas (líquido = bruto).' : 'Ganho bruto = pacotes x valor + valor fixo + bônus.') : 'Líquido = ganho bruto − despesas; bruto = pacotes x valor + bônus.',
   });
   const gerarXlsx = () => {
     const dd = (k: string) => dataBR(k);

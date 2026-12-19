@@ -157,6 +157,7 @@ export default function Inicio({ mes: m, onMes }: { mes?: string; onMes?: (m: st
       )}
 
       {G ? <>
+        <DestaquesMes L={L} />
         <GanhoTaxa L={L} mes={mes} meta={metaSuc} />
         <PorDiaSemana L={L} meta={metaSuc} />
         <Quinzenas L={L} />
@@ -165,10 +166,9 @@ export default function Inicio({ mes: m, onMes }: { mes?: string; onMes?: (m: st
       <Insucessos L={L} meta={metaSuc} />
       {G ? <>
         <Evolucao L={L} mes={mes} />
-        {!sel ? <Tendencia mes={mes} /> : null}
         <Ranking L={L} onNome={(id) => nav.ir({ tela: 'motorista', mot: id, data: mes })} />
         {!sel && motGer ? <Ranking L={L} tipo="emp" /> : null}
-        <DestaquesMes L={L} />
+        {!sel ? <Tendencia mes={mes} /> : null}
       </> : <>
         <Calendario L={L} mes={mes} meta={metaSuc} />
         {E.length > 1 || E.some((e) => e.metaGanho || e.metaSuc) ? <ContribuicaoEmpresas L={L} liq={x.liq} texto="da receita líquida" /> : null}

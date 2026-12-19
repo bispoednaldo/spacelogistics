@@ -316,10 +316,10 @@ function dkDias(box,m){
   const docsM=docsMonth(m),mots=[...new Set(docsM.map(d=>d[1]))];
   if(dkDMot&&!mots.includes(dkDMot))dkDMot='';
   const E=empresas(),opE=`<option value="">Todas as empresas</option>`+E.map(x=>`<option value="${esc(x.id)}"${x.id===dkDEmp?' selected':''}>${esc(x.nome)}</option>`).join('');
-  const opP=[['','Mês todo'],['1','1ª quinzena'],['2','2ª quinzena']].map(([v,l])=>`<option value="${v}"${v===dkDPer?' selected':''}>${l}</option>`).join('');
+  const opP=[['','Mês inteiro'],['1','1ª quinzena (1 a 15)'],['2','2ª quinzena (16 em diante)']].map(([v,l])=>`<option value="${v}"${v===dkDPer?' selected':''}>${l}</option>`).join('');
   box.innerHTML=`    ${bannerMes()?`<div class="pn banner">${bannerMes()}</div>`:''}
     <section class="pn flush"><header class="ph pad"><h3>Registros de ${mname(m)}</h3><span class="mut sm" id="dx-dcnt"></span></header>
-    <div class="dtb"><label class="sr" for="dx-q">Buscar</label><input id="dx-q" type="search" placeholder="Buscar por data, motorista ou empresa" value="${esc(dkDQ)}" autocomplete="off"><label class="sr" for="dx-e">Empresa</label><select id="dx-e">${opE}</select><label class="sr" for="dx-p">Período</label><select id="dx-p">${opP}</select><button type="button" class="ghost" data-dx-csv="dias">Exportar CSV</button></div>
+    <div class="dtb"><label class="sr" for="dx-q">Buscar</label><input id="dx-q" type="search" placeholder="Buscar dia, motorista ou empresa" value="${esc(dkDQ)}" autocomplete="off"><label class="sr" for="dx-e">Empresa</label><select id="dx-e">${opE}</select><label class="sr" for="dx-p">Período</label><select id="dx-p">${opP}</select><button type="button" class="ghost" data-dx-csv="dias">Exportar CSV</button></div>
     <div id="dx-dtab"></div></section>`;
   dkDiasTab();
 }

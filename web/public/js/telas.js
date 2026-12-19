@@ -193,6 +193,7 @@ function rankingHtml(list,comp,kind){
 }
 // contribuição de cada empresa para a receita (líquido: as despesas são do motorista, então a parte de cada empresa é proporcional ao ganho)
 function empContrib(pe,liq,liqTxt){
+  pe=[...pe].sort((a,b)=>(+b.ganho||0)-(+a.ganho||0)); // maior ganho primeiro, como no app
   const tot=pe.reduce((t,o)=>t+(+o.ganho||0),0),uni=pe.length===1;
   return pe.map(o=>{
     const sh=tot>0?(+o.ganho||0)/tot:0,tx=(o.ent+o.fal)?o.ent/(o.ent+o.fal):NaN,ok=o.metaSuc&&!isNaN(tx)?tx*100>=o.metaSuc:null,mg=+o.metaGanho||0;
@@ -455,20 +456,20 @@ function diasBar(todas){
   if(bar.dataset.sig===sig&&bar.querySelector('#dm-q')){const x=bar.querySelector('#dm-x');if(x)x.hidden=!diasFiltrado();return}
   bar.dataset.sig=sig;
   const op=(v,l,on)=>`<option value="${esc(v)}"${on?' selected':''}>${esc(l)}</option>`;
-  bar.innerHTML=`<input id="dm-q" type="search" inputmode="search" placeholder="${isG()?'Buscar data ou nome':'Buscar dia (ex.: 12/12 ou sábado)'}" aria-label="Buscar dias" value="${esc(dkDQ)}" autocomplete="off">`
-    +(comEmp?`<select id="dm-e" aria-label="Filtrar por empresa">${op('','Todas empresas',!dkDEmp)}${E.map(x=>op(x.id,x.nome||'Empresa',x.id===dkDEmp)).join('')}</select>`:'')
-    +(comMot?`<select id="dm-m" aria-label="Filtrar por motorista">${op('','Todos motoristas',!dkDMot)}${mots.map(i=>op(i,motNome(i),i===dkDMot)).join('')}</select>`:'')
-    +`<select id="dm-p" aria-label="Filtrar por período">${[['','Mês todo'],['1','1ª quinzena'],['2','2ª quinzena']].map(([v,l])=>op(v,l,v===dkDPer)).join('')}</select>`
+  bar.innerHTML=`<input id="dm-q" type="search" inputmode="search" placeholder="${isG()?'Buscar dia, motorista ou empresa':'Ex.: 12/12 ou sáb'}" aria-label="Buscar dias" value="${esc(dkDQ)}" autocomplete="off">`
+    +(comEmp?`<select id="dm-e" aria-label="Filtrar por empresa">${op('','Todas as empresas',!dkDEmp)}${E.map(x=>op(x.id,x.nome||'Empresa',x.id===dkDEmp)).join('')}</select>`:'')
+    +(comMot?`<select id="dm-m" aria-label="Filtrar por motorista">${op('','Todos os motoristas',!dkDMot)}${mots.map(i=>op(i,motNome(i),i===dkDMot)).join('')}</select>`:'')
+    +`<select id="dm-p" aria-label="Filtrar por período">${[['','Mês inteiro'],['1','1ª quinzena (1 a 15)'],['2','2ª quinzena (16 em diante)']].map(([v,l])=>op(v,l,v===dkDPer)).join('')}</select>`
     +`<button type="button" id="dm-x" class="ghost"${diasFiltrado()?'':' hidden'}>Limpar</button>`;
 }
 function renderDias(semCarga){
   if(isG())pillMes(month);{const r=$('#dm-row');if(r)r.hidden=isG()}
-  if(!semCarga&&precisaCarga(month)){const m0=month;$('#mes').innerHTML=months().map(m=>`<option value="${m}" ${m===month?'selected':''}>${mname(m)}</option>`).join('');$('#dias-list').innerHTML='<div class="card mut">Carregando…</div>';garantirMes(m0).then(()=>{if(view==='dias'&&month===m0)renderDias(true)});return}
-  $('#mes').innerHTML=months().map(m=>`<option value="${m}" ${m===month?'selected':''}>${mname(m)}</option>`).join('');
+  if(!semCarga&&precisaCarga(month)){const m0=month;$('#mes').innerHTML=months().map(m=>`<option value="${m}" ${m===month?'selected':''}>${cap(mname(m))}</option>`).join('');$('#dias-list').innerHTML='<div class="card mut">Carregando…</div>';garantirMes(m0).then(()=>{if(view==='dias'&&month===m0)renderDias(true)});return}
+  $('#mes').innerHTML=months().map(m=>`<option value="${m}" ${m===month?'selected':''}>${cap(mname(m))}</option>`).join('');
   const est=estadoMes(month);if(est){$('#dias-list').innerHTML=est;return}
   const todas=docsMonth(month),rows=diasFiltra(todas), nm=isG();diasBar(todas);
   $('#dias-list').innerHTML=`<div class="card">${bannerMes()}${rows.length?rows.map(([k,mot,e])=>{const l=(+e.gan||0)-(+e.dep||0),t=(+e.ent||0)+(+e.fal||0);
-    return `<div class="it" role="button" tabindex="0" data-k="${k}" data-m="${esc(mot)}"><div><b>${travado(k,mot)?ic('lock','sm')+' ':''}${fd(k)}${travado(k,mot)&&pedAberto(k)?'<span class="mut" style="font-weight:500"> · pedido enviado</span>':''}${nm?' · '+esc(motNome(mot,(e.rotas||[])[0])):''}</b><div class="mut dmeta"><span>${plu(e.ent,'entregue','entregues')}</span>${+e.fal?`<span>${plu(e.fal,'insucesso','insucessos')}</span>`:''}${t?`<span>${pf(e.ent/t*100)}%</span>`:''}${(+e.bon||+e.bex)?`<span>bônus ${brl((+e.bon||0)+(+e.bex||0))}</span>`:''}</div>${nm?`<div class="mut">${esc([...new Set(rotasDe(e).map(r=>empNome(r.emp,r)))].join(', ')||'—')}</div>`:''}<div class="mut dmeta">${+e.hr?`<span>${fmtH(e.hr)}</span>`:''}${+e.par?`<span>${plu(e.par,'parada','paradas')}</span>`:''}</div>${rotasLinha(e)}</div><div style="text-align:right"><b>${brl(l)}</b>${isG()?'<div class="mut">Ganho</div>':!(+e.dep>0)?'':`<div class="mut">bruto ${brl(+e.gan||0)}</div>`}</div></div>`}).join(''):(todas.length?'<div class="vazio"><b>Nenhum dia com esses filtros</b><div class="mut">Ajuste a busca, a empresa ou o período.</div><button type="button" class="ghost" data-dm-x>Limpar filtros</button></div>':'<div class="mut">Nenhum registro neste mês.</div>')}</div>`;
+    return `<div class="it" role="button" tabindex="0" data-k="${k}" data-m="${esc(mot)}"><div><b>${travado(k,mot)?ic('lock','sm')+' ':''}${fd(k)}${travado(k,mot)&&pedAberto(k)?'<span class="mut" style="font-weight:500"> · pedido enviado</span>':''}${nm?' · '+esc(motNome(mot,(e.rotas||[])[0])):''}</b><div class="mut dmeta"><span>${plu(e.ent,'entregue','entregues')}</span>${+e.fal?`<span>${plu(e.fal,'insucesso','insucessos')}</span>`:''}${t?`<span>${pf(e.ent/t*100)}%</span>`:''}${(+e.bon||+e.bex)?`<span>bônus ${brl((+e.bon||0)+(+e.bex||0))}</span>`:''}</div><div class="mut">${esc([...new Set(rotasDe(e).map(r=>empNome(r.emp,r)))].join(', ')||'—')}</div><div class="mut dmeta">${+e.hr?`<span>${fmtH(e.hr)}</span>`:''}${+e.par?`<span>${plu(e.par,'parada','paradas')}</span>`:''}</div>${rotasLinha(e)}</div><div style="text-align:right"><b>${brl(l)}</b><div class="mut">${isG()?'Ganho':'Líquido'}</div>${!isG()&&+e.dep>0?`<div class="mut">bruto ${brl(+e.gan||0)}</div>`:''}</div></div>`}).join(''):(todas.length?'<div class="vazio"><b>Nenhum dia com esses filtros</b><div class="mut">Ajuste a busca, a empresa ou o período.</div><button type="button" class="ghost" data-dm-x>Limpar filtros</button></div>':'<div class="mut">Nenhum registro neste mês.</div>')}</div>`;
   document.querySelectorAll('#dias-list [data-dm-x]').forEach(b=>b.onclick=diasLimpa);
   document.querySelectorAll('#dias-list .it').forEach(b=>{const abre=()=>{if(travado(b.dataset.k,b.dataset.m)){bloqueioAcao(b.dataset.k);return}openForm(b.dataset.k,b.dataset.m)};b.onclick=abre;b.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();abre()}}});
 }
@@ -487,7 +488,7 @@ function relPrev(){
 }
 function fillRelMonths(){
   const ms=months(); if(!ms.includes(relMonth))ms.push(relMonth);
-  $('#rmes').innerHTML=ms.sort().reverse().map(m=>`<option value="${m}" ${m===relMonth?'selected':''}>${mname(m)}</option>`).join('');
+  $('#rmes').innerHTML=ms.sort().reverse().map(m=>`<option value="${m}" ${m===relMonth?'selected':''}>${cap(mname(m))}</option>`).join('');
 }
 function syncRel(){
   relMonth=hoje().slice(0,7);

@@ -17,10 +17,10 @@ export type DadosRelatorio = {
 export function htmlRelatorio(r: DadosRelatorio) {
   const tx = Math.max(0, Math.min(1, isFinite(r.taxa) ? r.taxa : 0)) * 100;
   const tab = (t: DadosRelatorio['tabelas'][number]) => `
-<section class="sec"><h2><i></i>${esc(t.titulo)}</h2>
+<section class="sec${t.linhas.length <= 8 ? ' keep' : ''}"><h2><i></i>${esc(t.titulo)}</h2>
 <table><thead><tr>${t.cab.map((c, i) => `<th class="${i < (t.esq ?? 1) ? 'l' : 'r'}">${esc(c)}</th>`).join('')}</tr></thead>
 <tbody>${t.linhas.map((l) => `<tr>${l.map((c, i) => `<td class="${i < (t.esq ?? 1) ? 'l' : 'r'}">${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody>
-${t.total ? `<tfoot><tr>${t.total.map((c, i) => `<td class="${i < (t.esq ?? 1) ? 'l' : 'r'}">${esc(c)}</td>`).join('')}</tr></tfoot>` : ''}</table></section>`;
+${t.total ? (() => { const e = t.esq ?? 1; return `<tfoot><tr><td class="l" colspan="${e}">${esc(t.total![0])}</td>${t.total!.slice(e).map((c) => `<td class="r">${esc(c)}</td>`).join('')}</tr></tfoot>`; })() : ''}</table></section>`;
   return `<html><head><meta charset="utf-8"><style>
 @page{margin:0}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 body{margin:0;font-family:Helvetica,Arial,sans-serif;color:#0B1F3A;background:#fff;font-size:11px}
@@ -47,15 +47,15 @@ table.pg,table.pg>tbody>tr>td,table.pg>tfoot>tr>td{padding:0;border:0;background
 .k{width:calc(25% - 6px);position:relative;background:#F2F5FA;border-radius:10px;padding:8px 10px 8px 14px}
 .k:before{content:"";position:absolute;left:5px;top:8px;bottom:8px;width:3px;border-radius:2px;background:#18C7D8}
 .k small{display:block;font-size:9px;color:#56627A}.k b{font-size:13px}
-.sec{margin-top:16px;page-break-inside:auto}
-h2{display:flex;align-items:center;gap:7px;margin:0 0 6px;font-size:12.5px}h2 i{width:9px;height:9px;background:#18C7D8;border-radius:2px;display:block}
+.sec{margin-top:16px;page-break-inside:auto}.sec.keep{break-inside:avoid;page-break-inside:avoid}
+h2{display:flex;align-items:center;gap:7px;margin:0 0 6px;font-size:12.5px;break-after:avoid;page-break-after:avoid}h2 i{width:9px;height:9px;background:#18C7D8;border-radius:2px;display:block}
 table{width:100%;border-collapse:collapse;font-size:10px}
 thead{display:table-header-group}tr{page-break-inside:avoid}
 th{background:#0B1F3A;color:#fff;padding:6px 6px;font-weight:700;font-size:9.5px}
 td{padding:5px 6px;border-bottom:1px solid #E3E9F3}tbody tr:nth-child(even) td{background:#F2F5FA}
 .l{text-align:left}.r{text-align:right}
 tfoot td{font-weight:700;border-top:2px solid #0B1F3A;border-bottom:none;background:#fff}
-.nota{margin-top:12px;font-size:9px;color:#56627A}
+.nota{margin-top:8px;font-size:9px;color:#56627A;break-before:avoid;page-break-before:avoid}
 .foot{position:fixed;left:0;right:0;bottom:0;background:#0B1F3A;color:#fff;padding:12px 28px;display:flex;align-items:center;gap:9px;page-break-inside:avoid}
 .foot .pt{width:12px;height:12px;border-radius:50%;background:#FF6A1F;box-shadow:inset 0 0 0 3.5px #0B1F3A;border:3.5px solid #FF6A1F;flex:none}
 .foot b{font-size:10.5px}.foot span{display:block;font-size:8.5px;color:#C5D0E4;margin-top:2px}
@@ -75,7 +75,7 @@ ${r.escopo && r.sub ? `<div class="nome"><small>${r.escopo}</small><b>${esc(r.su
 <div class="kpis">${r.indicadores.map(([l, v]) => `<div class="k"><small>${esc(l)}</small><b>${esc(v)}</b></div>`).join('')}</div>
 ${r.tabelas.map(tab).join('')}
 <p class="nota">${esc(r.nota)}${r.comp ? ' · ' + esc(r.comp) : ''}</p>
-</main></td></tr></tbody><tfoot><tr><td><div style="height:58px"></div></td></tr></tfoot></table>
+</main></td></tr></tbody><tfoot><tr><td><div style="height:50px"></div></td></tr></tfoot></table>
 <div class="foot"><span class="pt"></span><div><b>Cada entrega, uma missão cumprida.</b><span>Space Logistics · valores em reais (R$)</span></div></div>
 </body></html>`;
 }

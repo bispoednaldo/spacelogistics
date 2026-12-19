@@ -123,11 +123,13 @@
 
   <section id="v-mais" hidden>
     <h2>Mais</h2>
+    <div class="mgrp">Acompanhamento</div>
     <div class="card" style="padding:4px 14px">
-      <div class="mgrp">Acompanhamento</div>
       <button type="button" class="mrow" data-v="dias"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-cal"/></svg><div><b>Dias</b><div class="mut">Registros do mês: abrir, editar e excluir</div></div><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button>
       <button type="button" class="mrow" data-v="rel"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-doc"/></svg><div><b>Relatórios</b><div class="mut">PDF, Excel e planilha do período</div></div><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button>
-      <div class="mgrp">Ajustes</div>
+    </div>
+    <div class="mgrp">Ajustes</div>
+    <div class="card" style="padding:4px 14px">
       <button type="button" class="mrow" data-v="cfg"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-gear"/></svg><div><b>Configurações</b><div class="mut">Fechamento, cadastros e backup</div></div><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button>
       <button type="button" class="mrow" data-v="conta"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-user"/></svg><div><b>Conta</b><div class="mut">Tema, perfil e sair</div></div><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button>
     </div>
@@ -293,7 +295,7 @@
     <div id="f_motw" hidden><label>Motorista</label><select id="f_mot"></select></div>
     <div id="f_datew" class="chipf"><span id="f_datet"></span><input type="date" id="f_date" required aria-label="Data"></div>
     <div id="rotas"></div>
-    <button type="button" id="radd2" class="g" style="align-self:flex-start;margin-top:-6px">+ Adicionar rota</button>
+    <button type="button" id="radd2" class="g">+ Adicionar rota</button>
     <div id="dwrap" class="dsh"><button type="button" id="dtog" class="dhd" aria-expanded="false" aria-controls="dbody"><span><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-lock"/></svg> Despesas · só neste aparelho</span><b id="dtot">+ Adicionar</b></button><div id="dbody" hidden><div id="desps"></div><button type="button" id="dadd" class="g">+ Adicionar despesa</button><div class="mut">Ficam só neste aparelho: o gestor não as vê.</div></div></div>
     <div class="est" id="prev_g"></div>
     <p class="neg" id="fmsg" style="font-size:13px;margin:0"></p>

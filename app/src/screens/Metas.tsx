@@ -23,7 +23,7 @@ export default function Metas() {
   const vm = parseBR(mes), vp = +pv || 0;
   return (
     <>
-      <T v="h1">Meta</T>
+      <T v="h1">Minhas metas</T>
       <T v="mut">Só você vê e edita. Ficam salvas neste aparelho.</T>
       <Card>
         <Campo rotulo="Meta mensal (R$)" value={mes} onChangeText={setMes} keyboardType="decimal-pad" placeholder="0,00" />

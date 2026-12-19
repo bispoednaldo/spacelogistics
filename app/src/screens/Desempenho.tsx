@@ -68,16 +68,18 @@ function Desempenho({ tipo, mot, data, mes: mG, onMes }: { tipo: 'mot' | 'emp'; 
         </Card>
       ) : null}
       {L.length ? <>
+        <DestaquesMes L={L} />
         <GanhoTaxa L={L} mes={mes} meta={meta} />
+      </> : <Card><T v="mut">Sem registros de {nome} em {nomeMes(mes)}.</T></Card>}
+      <Calendario L={L} mes={mes} meta={meta} />
+      {M ? <ComparacaoEquipe L={app.registros.filter((r) => r.data.startsWith(mes))} id={atual} /> : <ComparacaoEmpresas L={app.registros.filter((r) => r.data.startsWith(mes))} id={atual} />}
+      {M ? <ContribuicaoEmpresas L={L} texto="do ganho bruto" /> : <PorMotorista L={L} />}
+      {L.length ? <>
         <PorDiaSemana L={L} meta={meta} />
         <Quinzenas L={L} />
         <Insucessos L={L} meta={meta} />
         <Evolucao L={L} mes={mes} />
-        <Tendencia mes={mes} {...(M ? { mot: atual } : { emp: atual })} />
       </> : null}
-      <Calendario L={L} mes={mes} meta={meta} />
-      {M ? <ComparacaoEquipe L={app.registros.filter((r) => r.data.startsWith(mes))} id={atual} /> : <ComparacaoEmpresas L={app.registros.filter((r) => r.data.startsWith(mes))} id={atual} />}
-      {M ? <ContribuicaoEmpresas L={L} texto="do ganho bruto" /> : <PorMotorista L={L} />}
       {M ? null : <Ranking L={L} onNome={(i) => setDm(dm === i ? '' : i)} />}
       {sel ? (
         <Card>
@@ -91,7 +93,7 @@ function Desempenho({ tipo, mot, data, mes: mG, onMes }: { tipo: 'mot' | 'emp'; 
           <Pressable accessibilityRole="button" onPress={() => nav.ir({ tela: 'motorista', mot: sel.id, data: mes })} style={{ minHeight: 44, justifyContent: 'center' }}><T v="b" cor={C.act}>Ver ficha do motorista</T></Pressable>
         </Card>
       ) : null}
-      {L.length ? <DestaquesMes L={L} /> : <Card><T v="mut">Sem registros de {nome} em {nomeMes(mes)}.</T></Card>}
+      {L.length ? <Tendencia mes={mes} {...(M ? { mot: atual } : { emp: atual })} /> : null}
       <RegistrosMes L={L} mostrarMot={!M} onAbrir={(r) => nav.ir({ tela: 'registro', data: r.data, mot: r.mot })} />
     </>
   );

@@ -310,7 +310,8 @@ export function CartaoDia({ r, onPress, motorista, empresas, bloqueado, liquido 
         {cel('Insucessos', num(d.fal))}
         {cel('Taxa', t ? pct(d.ent / t) : '—')}
         {cel('Horas', d.hr ? fmtH(d.hr) : '—')}
-        {cel('Bônus', bon ? brl(bon) : '—')}
+        {d.par ? cel('Paradas', num(d.par)) : null}
+        {bon ? cel('Bônus', brl(bon)) : null}
       </View>
     </Pressable>
   );
