@@ -88,56 +88,58 @@ function pdfRel(R){
   const AC=[22,80,224],DK=[11,31,58],GR=[86,98,122],CY=[24,199,216],OR=[255,106,31],LT=[242,245,250],UP=[10,107,48],DN=[179,38,30];
   const fit=(t,w)=>{t=nb(String(t));if(doc.getTextWidth(t)<=w)return t;while(t.length>1&&doc.getTextWidth(t+'...')>w)t=t.slice(0,-1);return t+'...'};
   const op=(v,f)=>{doc.saveGraphicsState();doc.setGState(new doc.GState({opacity:v}));f();doc.restoreGraphicsState()};
-  // cabeçalho da marca: azul profundo, órbitas, símbolo, título e rota
-  doc.setFillColor(...DK);doc.rect(0,0,210,44,'F');
-  op(.16,()=>{doc.setDrawColor(...CY);doc.setLineWidth(.35);doc.circle(178,2,34,'S');doc.circle(178,2,24,'S');doc.circle(178,2,14,'S')});
-  doc.addImage(LOGO_PDF,'PNG',12,7,13,13);
-  doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(12);doc.text('SPACE',28,13,{charSpace:1.4});
-  doc.setFontSize(7);doc.text('LOGISTICS',28,18,{charSpace:1.1});
-  doc.setFontSize(17);doc.text(R.titulo,12,29);
-  doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(197,208,228);
-  doc.text(R.periodo+' · gerado em '+new Date().toLocaleDateString('pt-BR'),12,34.5);
-  doc.setFillColor(...CY);doc.rect(12,39.3,2.2,2.2,'F');for(let x=17;x<193;x+=3)doc.circle(x,40.4,.28,'F');
-  doc.setFillColor(...OR);doc.circle(197,40.4,1.7,'F');doc.setFillColor(...DK);doc.circle(197,40.4,.7,'F');
-  let y=50;
+  // geometria idêntica à do PDF do app (595 px = 210 mm): margens de 10 mm, conteúdo de 190 mm
+  const MX=10,W=190;
+  doc.setFillColor(...DK);doc.rect(0,0,210,52,'F');
+  op(.22,()=>{doc.setDrawColor(...CY);doc.setLineWidth(.35);doc.circle(180,-4,53,'S');doc.circle(180,-4,38,'S');doc.circle(180,-4,23,'S')});
+  doc.addImage(LOGO_PDF,'PNG',MX,8,13.4,13.4);
+  doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(11.5);doc.text('SPACE',MX+16.4,14.6,{charSpace:2.6});
+  doc.setFontSize(6.4);doc.text('LOGISTICS',MX+16.4,19.6,{charSpace:2.2});
+  doc.setFontSize(15.5);doc.text(R.titulo,MX,36.6);
+  doc.setFont('helvetica','normal');doc.setFontSize(7.8);doc.setTextColor(197,208,228);
+  doc.text(R.periodo+' · gerado em '+new Date().toLocaleDateString('pt-BR'),MX,41.8);
+  doc.setFillColor(...CY);doc.rect(MX,44.6,3.5,3.5,'F');for(let x=MX+5.2;x<MX+W-5.4;x+=2.1)doc.circle(x,46.35,.28,'F');
+  doc.setFillColor(...OR);doc.circle(MX+W-2.1,46.35,2.1,'F');doc.setFillColor(...DK);doc.circle(MX+W-2.1,46.35,1,'F');
+  let y=R.escNome?53.6:58.4;
   // relatório nominal: placa com o nome em destaque e foguete como marca d'água
   if(R.escNome){
-    doc.setFillColor(...DK);doc.roundedRect(12,y,186,17,2,2,'F');
-    op(.13,()=>{doc.setFillColor(255,255,255);doc.ellipse(185,y+8.5,3.2,7,'F');doc.triangle(181.8,y+12,178,y+17,181.8,y+16,'F');doc.triangle(188.2,y+12,192,y+17,188.2,y+16,'F');doc.triangle(182,y+3.5,185,y-.5,188,y+3.5,'F')});
-    doc.setFillColor(...OR);doc.roundedRect(12,y,2.6,17,1.2,1.2,'F');
-    doc.setFont('helvetica','bold');doc.setFontSize(6.5);doc.setTextColor(...CY);doc.text(R.subL.toUpperCase(),18,y+5.4,{charSpace:.8});
-    doc.setFontSize(R.escNome.length>30?13:17);doc.setTextColor(255,255,255);doc.text(fit(R.escNome,150),18,y+13.2);
-    y+=21;
+    const ph=22.6;
+    doc.setFillColor(...DK);doc.roundedRect(MX,y,W,ph,3,3,'F');
+    op(.13,()=>{doc.setFillColor(255,255,255);doc.ellipse(MX+W-9,y+11.4,3.6,8.2,'F');doc.triangle(MX+W-12.6,y+15.5,MX+W-17,y+21,MX+W-12.6,y+20,'F');doc.triangle(MX+W-5.4,y+15.5,MX+W-1,y+21,MX+W-5.4,y+20,'F');doc.triangle(MX+W-12.4,y+5,MX+W-9,y+.8,MX+W-5.6,y+5,'F')});
+    doc.setFillColor(...OR);doc.roundedRect(MX,y,2.1,ph,1,1,'F');
+    doc.setFont('helvetica','bold');doc.setFontSize(6.4);doc.setTextColor(...CY);doc.text(R.subL.toUpperCase(),MX+7.8,y+7,{charSpace:.9});
+    doc.setFontSize(R.escNome.length>30?15:17);doc.setTextColor(255,255,255);doc.text(fit(R.escNome,150),MX+7.8,y+16.4);
+    y+=ph+4.2;
   }
   // bloco de ganho (azul) e bloco da taxa de sucesso
-  const val=R.bruto?s.ger:s.liq, hh=30;
-  doc.setFillColor(...AC);doc.roundedRect(12,y,112,hh,2.5,2.5,'F');
-  doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.setTextColor(214,226,252);doc.text(R.bruto?'Ganho bruto':'Ganho líquido',17,y+7);
-  doc.setFont('helvetica','bold');doc.setFontSize(22);doc.setTextColor(255,255,255);doc.text(nb(brl(val)),17,y+17.5);
-  { const ok=R.comp&&!isNaN(R.comp.dG),up=ok&&R.comp.dG>=0;
+  const val=R.bruto?s.ger:s.liq, hh=37, bw1=103.2, x2=MX+bw1+4.2, w2=W-bw1-4.2;
+  doc.setFillColor(...AC);doc.roundedRect(MX,y,bw1,hh,4.9,4.9,'F');
+  doc.setFont('helvetica','normal');doc.setFontSize(7.8);doc.setTextColor(220,230,255);doc.text(R.bruto?'Ganho bruto':'Ganho líquido',MX+5.6,y+8.6);
+  doc.setFont('helvetica','bold');doc.setFontSize(21);doc.setTextColor(255,255,255);doc.text(nb(brl(val)),MX+5.6,y+20);
+  { const ok=R.comp&&!isNaN(R.comp.dG),up=ok&&R.comp.dG>=0,py=y+24.6,ph2=7.3;
     const t=ok?pf(Math.abs(R.comp.dG)).replace(/,00$/,'')+'% vs '+R.comp.rotulo:'Sem período anterior para comparar';
-    doc.setFontSize(7);const pw=doc.getTextWidth(nb(t))+(ok?10:6);
-    if(ok){doc.setFillColor(255,255,255);doc.roundedRect(17,y+21,pw,5.6,2.8,2.8,'F');doc.setFillColor(...(up?UP:DN));
-      if(up)doc.triangle(20,y+25,22.6,y+25,21.3,y+22.6,'F');else doc.triangle(20,y+22.6,22.6,y+22.6,21.3,y+25,'F');
-      doc.setTextColor(...(up?UP:DN));doc.text(nb(t),24.4,y+24.9)}
-    else{doc.setDrawColor(255,255,255);doc.setLineWidth(.3);doc.roundedRect(17,y+21,pw,5.6,2.8,2.8,'S');doc.setTextColor(255,255,255);doc.text(nb(t),20,y+24.9)}}
-  doc.setFillColor(244,247,252);doc.setDrawColor(214,222,236);doc.setLineWidth(.3);doc.roundedRect(127,y,71,hh,2.5,2.5,'FD');
-  doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.setTextColor(...GR);doc.text('Taxa de sucesso',132,y+7);
-  doc.setFont('helvetica','bold');doc.setFontSize(17);doc.setTextColor(...DK);doc.text(nb(pct(s.suc)),132,y+16.5);
-  { const bw=61,f=isNaN(s.suc)?0:Math.max(0,Math.min(1,s.suc));doc.setFillColor(214,222,236);doc.roundedRect(132,y+19.2,bw,2.2,1.1,1.1,'F');
-    if(f>0){doc.setFillColor(...CY);doc.roundedRect(132,y+19.2,Math.max(2.2,bw*f),2.2,1.1,1.1,'F');doc.setFillColor(...OR);doc.circle(132+Math.max(1.1,bw*f-.2),y+20.3,1.3,'F')}}
-  doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(...GR);doc.text(num(s.ent,0)+' entregues · '+num(s.fal,0)+' insucessos',132,y+26.5);
-  y+=hh+4;
+    doc.setFontSize(7.8);const pw=doc.getTextWidth(nb(t))+(ok?10.5:8);
+    if(ok){doc.setFillColor(255,255,255);doc.roundedRect(MX+5.6,py,pw,ph2,3.65,3.65,'F');doc.setFillColor(...(up?UP:DN));
+      if(up)doc.triangle(MX+9,py+4.8,MX+12,py+4.8,MX+10.5,py+2.2,'F');else doc.triangle(MX+9,py+2.4,MX+12,py+2.4,MX+10.5,py+5,'F');
+      doc.setTextColor(...(up?UP:DN));doc.text(nb(t),MX+13.6,py+4.9)}
+    else{doc.setDrawColor(220,230,255);doc.setLineWidth(.3);doc.roundedRect(MX+5.6,py,pw,ph2,3.65,3.65,'S');doc.setFont('helvetica','normal');doc.setTextColor(255,255,255);doc.text(nb(t),MX+9.6,py+4.9)}}
+  doc.setFillColor(242,245,250);doc.setDrawColor(217,224,236);doc.setLineWidth(.3);doc.roundedRect(x2,y,w2,hh,4.9,4.9,'FD');
+  doc.setFont('helvetica','normal');doc.setFontSize(7.8);doc.setTextColor(...GR);doc.text('Taxa de sucesso',x2+5.6,y+8.6);
+  doc.setFont('helvetica','bold');doc.setFontSize(15.5);doc.setTextColor(...DK);doc.text(nb(pct(s.suc)),x2+5.6,y+17.4);
+  { const bw=w2-11.2,by=y+22.2,f=isNaN(s.suc)?0:Math.max(0,Math.min(1,s.suc));doc.setFillColor(217,224,236);doc.roundedRect(x2+5.6,by,bw,2.8,1.4,1.4,'F');
+    if(f>0){doc.setFillColor(...CY);doc.roundedRect(x2+5.6,by,Math.max(2.8,bw*f),2.8,1.4,1.4,'F');doc.setFillColor(255,255,255);doc.circle(x2+5.6+Math.max(1.4,bw*f),by+1.4,2.3,'F');doc.setFillColor(...OR);doc.circle(x2+5.6+Math.max(1.4,bw*f),by+1.4,1.9,'F')}}
+  doc.setFont('helvetica','normal');doc.setFontSize(7.1);doc.setTextColor(...GR);doc.text(num(s.ent,0)+' entregues · '+num(s.fal,0)+' insucessos',x2+5.6,y+31.4);
+  y+=hh+4.2;
   // indicadores
   const L=R.bruto?'Bruto':'Líquido';
   const ind=[['Bônus',brl(s.bonus)],['Pacotes entregues',num(s.ent,0)],['Insucessos',num(s.fal,0)],['Dias trabalhados',num(s.dias,0)],['Horas trabalhadas',s.hr?fmtH(s.hr):'-'],['Bruto por pacote',isNaN(s.ppp)?'-':brl(s.ppp)],
     [L+' por hora',isNaN(s.rh)?'-':brl(s.rh)],[L+' por parada',isNaN(s.rpar)?'-':brl(s.rpar)],['Pacotes por hora',isNaN(s.pph)?'-':num(s.pph,0)],...(R.bruto?[]:[['Ganho bruto',brl(s.ger)],['Despesas',brl(s.dep)]])];
-  const kw=(186-9)/4;
-  ind.forEach(([l,v],i)=>{const x=12+(i%4)*(kw+3),yy=y+Math.floor(i/4)*14.5;
-    doc.setFillColor(...LT);doc.roundedRect(x,yy,kw,12.5,1.8,1.8,'F');doc.setFillColor(...CY);doc.roundedRect(x,yy+2,1,8.5,.5,.5,'F');
-    doc.setFont('helvetica','normal');doc.setFontSize(6.4);doc.setTextColor(...GR);doc.text(fit(l,kw-6),x+3.5,yy+4.8);
-    doc.setFont('helvetica','bold');doc.setFontSize(9.5);doc.setTextColor(...DK);doc.text(fit(v,kw-6),x+3.5,yy+10)});
-  y+=Math.ceil(ind.length/4)*14.5+3;
+  const kw=(W-3*2.8)/4, kh=14, kp2=kh+2.8;
+  ind.forEach(([l,v],i)=>{const x=MX+(i%4)*(kw+2.8),yy=y+Math.floor(i/4)*kp2;
+    doc.setFillColor(...LT);doc.roundedRect(x,yy,kw,kh,3.5,3.5,'F');doc.setFillColor(...CY);doc.roundedRect(x+1.8,yy+2.8,1.05,kh-5.6,.5,.5,'F');
+    doc.setFont('helvetica','normal');doc.setFontSize(6.4);doc.setTextColor(...GR);doc.text(fit(l,kw-6),x+4.9,yy+5.5);
+    doc.setFont('helvetica','bold');doc.setFontSize(9.2);doc.setTextColor(...DK);doc.text(fit(v,kw-6),x+4.9,yy+10.8)});
+  y+=Math.ceil(ind.length/4)*kp2-2.8+2.1;
   // tabelas (as do modelo do app + resumos por empresa/motorista + despesas)
   const tabs=[...R.tabs];
   // como no app: só empresas com rotas no período e só quando há mais de uma
@@ -146,40 +148,41 @@ function pdfRel(R){
   if(R.motShow)tabs.push({titulo:'Por motorista',cab:['Motorista','Rotas','Entregues','Taxa','Ganho bruto'],esq:1,linhas:R.mots.slice().sort((p,q)=>q.ganho-p.ganho).map(o=>[nb(o.nome),num(o.rotas,0),num(o.ent,0),nb(pct((o.ent+o.fal)?o.ent/(o.ent+o.fal):NaN)),nb(brl(o.ganho))])});
   if(R.itens.length&&!R.semDesp){const tot=R.itens.reduce((t,d)=>t+d.val,0)||1;
     tabs.push({titulo:'Despesas',cab:['Data','Tipo','Valor','%'],esq:2,linhas:R.itens.map(d=>[d.k.slice(8)+'/'+d.k.slice(5,7)+'/'+d.k.slice(0,4),nb(d.cat),nb(brl(d.val)),pf(d.val/tot*100)+'%']),total:['Total','',nb(brl(R.itens.reduce((t,d)=>t+d.val,0))),'100,00%']})}
-  const LIM=283, secT=txt=>{doc.setFillColor(...CY);doc.rect(12,y-2.6,2,2.6,'F');doc.setTextColor(...DK);doc.setFont('helvetica','bold');doc.setFontSize(9.5);doc.text(txt,16.5,y)};
+  const LIM=276.5, TOP=8, RH=7.9, HH=8.1, secT=(txt,yy)=>{doc.setFillColor(...CY);doc.roundedRect(MX,yy-2.8,3.2,3.2,.7,.7,'F');doc.setTextColor(...DK);doc.setFont('helvetica','bold');doc.setFontSize(8.9);doc.text(txt,MX+5.2,yy)};
   tabs.forEach(t=>{
-    const W=t.cab.map((c,i)=>i<t.esq?(c==='Data'?1.25:2.4):(/Ganho|Líquido|Despesas|Valor/.test(c)?1.45:c.length>9?1.5:1)), f=186/W.reduce((a,b)=>a+b,0), cw=W.map(w=>w*f);
-    const row=(vals,yy,bold)=>{let x=12;vals.forEach((v,i)=>{const l=i<t.esq,txt=bold&&i===0?String(v):fit(v,cw[i]-3);doc.text(txt,l?x+1.8:x+cw[i]-1.8,yy,{align:l?'left':'right'});x+=cw[i]})};
-    const head=()=>{doc.setFillColor(...DK);doc.rect(12,y,186,6,'F');doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(7.4);row(t.cab,y+4.1,true);y+=6};
+    const W2=t.cab.map((c,i)=>i<t.esq?(c==='Data'?1.25:2.4):(/Ganho|Líquido|Despesas|Valor/.test(c)?1.45:c.length>9?1.5:1)), f=W/W2.reduce((a,b)=>a+b,0), cw=W2.map(w=>w*f);
+    const row=(vals,yy,bold)=>{let x=MX;vals.forEach((v,i)=>{const l=i<t.esq,txt=bold&&i===0?String(v):fit(v,cw[i]-4.2);doc.text(txt,l?x+2.1:x+cw[i]-2.1,yy,{align:l?'left':'right'});x+=cw[i]})};
+    const head=()=>{doc.setFillColor(...DK);doc.rect(MX,y,W,HH,'F');doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(6.7);row(t.cab,y+HH/2+1.1,true);y+=HH};
     // tabelas curtas ficam inteiras na mesma página; as longas só precisam do título, do cabeçalho e de duas linhas
-    const need=t.linhas.length<=8?8+6+t.linhas.length*5.4+(t.total?6:0)+2:8+6+5.4*2;
-    if(y+need>LIM){doc.addPage();y=16}
-    y+=1;secT(t.titulo);y+=2.6;head();
-    doc.setFont('helvetica','normal');doc.setFontSize(7.6);
+    const need=5.6+6.5+(t.linhas.length<=8?HH+t.linhas.length*RH+(t.total?RH+.5:0):HH+RH*2);
+    if(y+need>LIM){doc.addPage();y=TOP-5.6}
+    y+=5.6;secT(t.titulo,y+3.4);y+=6.5;head();
+    doc.setFont('helvetica','normal');doc.setFontSize(7.1);
     t.linhas.forEach((l,i)=>{
       // textos longos das colunas à esquerda quebram em até 2 linhas, em vez de cortar
-      const cells=l.map((v,j)=>{if(j>=t.esq)return [fit(v,cw[j]-3)];const ls=doc.splitTextToSize(nb(String(v)),cw[j]-3);return ls.length>2?[ls[0],fit(ls.slice(1).join(' '),cw[j]-3)]:ls.length?ls:['']});
-      const nl=Math.max(...cells.map(c=>c.length)),rh=nl>1?8.6:5.4;
-      if(y+rh+(t.total&&i===t.linhas.length-1?6:0)>LIM){doc.addPage();y=14;head();doc.setFont('helvetica','normal');doc.setFontSize(7.6)}
-      if(i%2){doc.setFillColor(...LT);doc.rect(12,y,186,rh,'F')}
-      doc.setTextColor(...DK);let x=12;
-      cells.forEach((c,j)=>{const lf=j<t.esq,off=nl>1&&c.length===1?1.6:0;c.forEach((ln,q)=>doc.text(ln,lf?x+1.8:x+cw[j]-1.8,y+3.8+off+q*3.3,{align:lf?'left':'right'}));x+=cw[j]});
+      const cells=l.map((v,j)=>{if(j>=t.esq)return [fit(v,cw[j]-4.2)];const ls=doc.splitTextToSize(nb(String(v)),cw[j]-4.2);return ls.length>2?[ls[0],fit(ls.slice(1).join(' '),cw[j]-4.2)]:ls.length?ls:['']});
+      const nl=Math.max(...cells.map(c=>c.length)),rh=nl>1?RH+3.6:RH;
+      if(y+rh+(t.total&&i===t.linhas.length-1?RH+.5:0)>LIM){doc.addPage();y=TOP;head();doc.setFont('helvetica','normal');doc.setFontSize(7.1)}
+      if(i%2){doc.setFillColor(...LT);doc.rect(MX,y,W,rh,'F')}
+      doc.setDrawColor(227,233,243);doc.setLineWidth(.2);doc.line(MX,y+rh,MX+W,y+rh);
+      doc.setTextColor(...DK);let x=MX;
+      cells.forEach((c,j)=>{const lf=j<t.esq,off=nl>1&&c.length===1?1.8:0;c.forEach((ln,q)=>doc.text(ln,lf?x+2.1:x+cw[j]-2.1,y+RH/2+1.15+off+q*3.6,{align:lf?'left':'right'}));x+=cw[j]});
       y+=rh});
     if(t.total){
-      if(y+6>LIM){doc.addPage();y=14;head()}
-      doc.setDrawColor(...DK);doc.setLineWidth(.35);doc.line(12,y,198,y);doc.setFillColor(232,238,252);doc.rect(12,y,186,6,'F');
-      doc.setFont('helvetica','bold');doc.setTextColor(...DK);row(t.total,y+4,true);y+=6}
-    y+=7});
+      if(y+RH+.5>LIM){doc.addPage();y=TOP;head()}
+      doc.setFillColor(255,255,255);doc.rect(MX,y,W,RH+.5,'F');doc.setDrawColor(...DK);doc.setLineWidth(.7);doc.line(MX,y,MX+W,y);
+      doc.setFont('helvetica','bold');doc.setFontSize(7.1);doc.setTextColor(...DK);row(t.total,y+RH/2+1.6,true);y+=RH+.5}
+    });
   const nota=R.semDesp?'Ganho bruto = pacotes x valor + valor fixo + bônus.':R.bruto?'Relatório por empresa: as despesas são lançadas por dia e não são atribuídas a empresas (líquido = bruto).':'Líquido = ganho bruto - despesas; bruto = pacotes x valor + bônus.';
-  y-=4;doc.setFont('helvetica','normal');doc.setFontSize(7);const nt=doc.splitTextToSize(nb(nota),186);
-  if(y+nt.length*3>284){doc.addPage();y=16}
-  doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(...GR);doc.text(nt,12,y);
-  // rodapé: faixa azul fixa no fim de todas as páginas
+  doc.setFont('helvetica','normal');doc.setFontSize(6.4);const nt=doc.splitTextToSize(nb(nota),W);
+  y+=2.8+2.2;
+  if(y+nt.length*3>LIM){doc.addPage();y=TOP+2}
+  doc.setTextColor(...GR);doc.text(nt,MX,y);
+  // rodapé: faixa azul fixa no fim de todas as páginas (sem numeração, como no app)
   const np=doc.getNumberOfPages();for(let p=1;p<=np;p++){doc.setPage(p);
-    doc.setFillColor(...DK);doc.rect(0,286.5,210,10.5,'F');doc.setFillColor(...OR);doc.circle(12.8,291.8,1.2,'F');doc.setFillColor(...DK);doc.circle(12.8,291.8,.45,'F');
-    doc.setFontSize(7);doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.text('Cada entrega, uma missão cumprida.',16.5,290.6);
-    doc.setFont('helvetica','normal');doc.setFontSize(6.2);doc.setTextColor(197,208,228);doc.text('Space Logistics · valores em reais (R$)',16.5,294.2);
-    if(np>1){doc.setFontSize(7);doc.setTextColor(255,255,255);doc.text(p+'/'+np,198,291.8,{align:'right'})}}
+    doc.setFillColor(...DK);doc.rect(0,280.1,210,16.9,'F');doc.setFillColor(...OR);doc.circle(MX+2.1,288.5,2.1,'F');doc.setFillColor(...DK);doc.circle(MX+2.1,288.5,1,'F');
+    doc.setFontSize(7.4);doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.text('Cada entrega, uma missão cumprida.',MX+7.5,287.6);
+    doc.setFont('helvetica','normal');doc.setFontSize(6);doc.setTextColor(197,208,228);doc.text('Space Logistics · valores em reais (R$)',MX+7.5,291.3)}
   return doc.output('arraybuffer');
 }
 function xlsRel(R){
