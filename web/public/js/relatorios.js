@@ -49,18 +49,28 @@ function relData(tipo,mes,sc){
   const tx=o=>(o.ent+o.fal)?o.ent/(o.ent+o.fal):NaN;
   const fd=k=>k.slice(8)+'/'+k.slice(5,7)+'/'+k.slice(0,4), n2=v=>pf(v);
   // gestor: uma linha por motorista em cada dia (igual ao app); os demais perfis, uma linha por dia
-  const linhas=dias.flatMap(d=>{
-    const mk=(v,mt)=>[fd(d.k),...(comMot?[mt]:[]),...(comEmp?[uniq(rotasDe(v).map(r=>empNome(r.emp||E0,r))).join(', ')||'-']:[]),num(+v.ent||0,0),num(+v.fal||0,0),n2(+v.hr||0),n2(+v.gan||0),...(B?[]:[n2(+v.dep||0),n2((+v.gan||0)-(+v.dep||0))])];
-    if(!comMot)return [mk(d.e,'')];
-    const L=d.motIds.slice().sort((p,q)=>motNome(p).localeCompare(motNome(q),'pt-BR')).map(id=>{const v=visao(d.e,sc.t==='e'?{mot:id,emp:sc.id}:{mot:id});return v?mk(v,motNome(id,rotasDe(v)[0])):null}).filter(Boolean);
-    return L.length?L:[mk(d.e,d.motTxt)]});
+  // uma linha por motorista (gestor) e por empresa em cada dia, cada uma com os próprios valores; as despesas (por dia) ficam na primeira linha do dia
+  const partes=dias.flatMap(d=>{
+    const mots=comMot?d.motIds.slice().sort((p,q)=>motNome(p).localeCompare(motNome(q),'pt-BR')):[null];
+    const out=[];
+    mots.forEach(mid=>{
+      const base=mid?visao(d.e,sc.t==='e'?{mot:mid,emp:sc.id}:{mot:mid}):d.e; if(!base)return;
+      const emps=comEmp?uniq(rotasDe(base).map(r=>r.emp||E0)).sort((p,q)=>empNome(p).localeCompare(empNome(q),'pt-BR')):[null];
+      emps.forEach(eid=>{const v=eid?visao(base,{emp:eid}):base; if(v)out.push({d,v,mt:comMot?motNome(mid,rotasDe(v)[0]):'',et:comEmp?empNome(eid,rotasDe(v)[0]):''})})});
+    if(!out.length)out.push({d,v:d.e,mt:d.motTxt,et:d.empTxt});
+    // despesas (por dia) entram na primeira linha do dia
+    out.forEach((q,i)=>{const gan=+q.v.gan||0,bon=(+q.v.bon||0)+(+q.v.bex||0),dep=i===0?(+d.dep||0):0;
+      q.x={k:d.k,e:q.v,gan,bon,bauto:+q.v.bon||0,bman:+q.v.bex||0,dep,liq:gan-dep,ent:+q.v.ent||0,fal:+q.v.fal||0,par:+q.v.par||0,hr:+q.v.hr||0,ini:q.v.ini||'',fim:q.v.fim||'',un:q.v.un,nRot:nRotas(q.v),motTxt:q.mt||d.motTxt,empTxt:q.et||d.empTxt,motIds:d.motIds,empIds:d.empIds,obs:d.obs}});
+    return out});
+  const diasX=partes.map(q=>q.x);
+  const linhas=partes.map(({x,mt,et})=>[fd(x.k),...(comMot?[mt]:[]),...(comEmp?[et]:[]),num(x.ent,0),num(x.fal,0),n2(x.hr),n2(x.gan),...(B?[]:[n2(x.dep),n2(x.liq)])]);
   const tabs=[{titulo:'Detalhamento diário',cab,linhas,esq:1+(comMot?1:0)+(comEmp?1:0),
     total:['Total · '+plu(s.dias,'dia','dias'),...(comMot?['']:[]),...(comEmp?['']:[]),num(s.ent,0),num(s.fal,0),n2(s.hr),n2(s.ger),...(B?[]:[n2(s.dep),n2(s.liq)])]}];
   const desemp=(tit,rot,lista,key)=>lista.length?[{titulo:tit,cab:[rot,'Dias trabalhados','Entregues','Insucessos','Taxa','Ganho'],esq:1,
     linhas:lista.slice().sort((p,q)=>q.ganho-p.ganho).map(o=>[nb(o.nome),num(diasDe(o.id,key),0),num(o.ent,0),num(o.fal,0),nb(pct(tx(o))),nb(brl(o.ganho))])}]:[];
   if(sc.t==='e'&&isG())tabs.push(...desemp('Desempenho dos motoristas','Motorista',mots,'motIds'));
   if(sc.t==='e'&&!isG())tabs.push(...desemp('Desempenho por empresas','Empresa',emps,'empIds'));
-  return {tabs,dias,s,rows,comp,emps,empShow,mots,motShow,sc,bruto:sc.t==='e'||isG(),semDesp:isG(),sub,subL,escNome,tipo,cats:Object.entries(cats).sort((p,q)=>q[1]-p[1]),itens,
+  return {tabs,dias,diasX,s,rows,comp,emps,empShow,mots,motShow,sc,bruto:sc.t==='e'||isG(),semDesp:isG(),sub,subL,escNome,tipo,cats:Object.entries(cats).sort((p,q)=>q[1]-p[1]),itens,
     titulo:tipo==='m'?'Relatório mensal':`Relatório quinzenal · ${tipo==='q1'?'1ª':'2ª'} quinzena`,
     periodo:`${pad2(a)}/${pad2(m)}/${y} a ${pad2(b)}/${pad2(m)}/${y}`,
     arquivo:`spacelogistics-${tipo==='m'?'mensal':'quinzenal-'+tipo.slice(1)}-${mes}${sc.t==='g'?'':'-'+(sc.t==='m'?'motorista':'empresa')+'-'+(slug(escNome)||'x')}`};
@@ -205,12 +215,12 @@ function xlsRel(R){
   // Motorista e Empresa logo após a Data (igual ao PDF e ao app); as colunas seguintes deslocam xc posições
   const xm=isG()&&R.sc.t!=='m', xe=R.sc.t!=='e', xc=(xm?1:0)+(xe?1:0), cl=i=>X.utils.encode_col(i+xc);
   const A=[];A.push(pick(H));
-  R.dias.forEach((d,i)=>{const r=i+2;A.push(pick([d.k.slice(8)+'/'+d.k.slice(5,7)+'/'+d.k.slice(0,4),DIAS[new Date(d.k+'T12:00:00').getDay()],d.ini||'',d.fim||'',d.hr,d.ent,d.fal,(d.ent+d.fal)?{t:'n',f:`${cl(5)}${r}/(${cl(5)}${r}+${cl(6)}${r})`,v:d.ent/(d.ent+d.fal)}:null,d.un==null?null:+d.un,d.gan,d.bauto,d.bman,d.dep,{t:'n',f:`${cl(9)}${r}-${cl(12)}${r}`,v:d.liq},d.par,d.nRot,d.obs]))});
-  const n=R.dias.length, T=n+2, vtot=[0,0,0,0,s.hr,s.ent,s.fal,0,0,s.ger,R.dias.reduce((t,d)=>t+d.bauto,0),R.dias.reduce((t,d)=>t+d.bman,0),s.dep,s.liq,s.par,s.rotas];
+  R.diasX.forEach((d,i)=>{const r=i+2;A.push(pick([d.k.slice(8)+'/'+d.k.slice(5,7)+'/'+d.k.slice(0,4),DIAS[new Date(d.k+'T12:00:00').getDay()],d.ini||'',d.fim||'',d.hr,d.ent,d.fal,(d.ent+d.fal)?{t:'n',f:`${cl(5)}${r}/(${cl(5)}${r}+${cl(6)}${r})`,v:d.ent/(d.ent+d.fal)}:null,d.un==null?null:+d.un,d.gan,d.bauto,d.bman,d.dep,{t:'n',f:`${cl(9)}${r}-${cl(12)}${r}`,v:d.liq},d.par,d.nRot,d.obs]))});
+  const n=R.diasX.length, T=n+2, vtot=[0,0,0,0,s.hr,s.ent,s.fal,0,0,s.ger,R.diasX.reduce((t,d)=>t+d.bauto,0),R.diasX.reduce((t,d)=>t+d.bman,0),s.dep,s.liq,s.par,s.rotas];
   const tot=keepI.map((ci,j)=>ci===0?'Total':(ci<4||ci>15||ci===8)?null:ci===7?(s.tot?{t:'n',f:`${cl(5)}${T}/(${cl(5)}${T}+${cl(6)}${T})`,v:s.suc}:null):{t:'n',f:`SUM(${cl(j)}2:${cl(j)}${n+1})`,v:vtot[ci]});
   A.push(tot);
   // Motorista e Empresa por dia (ao final, para não deslocar as fórmulas)
-  if(xc){A[0].splice(1,0,...(xm?['Motorista']:[]),...(xe?['Empresa']:[]));R.dias.forEach((d,i)=>A[i+1].splice(1,0,...(xm?[d.motTxt]:[]),...(xe?[d.empTxt]:[])));A[A.length-1].splice(1,0,...Array(xc).fill(null))}
+  if(xc){A[0].splice(1,0,...(xm?['Motorista']:[]),...(xe?['Empresa']:[]));R.diasX.forEach((d,i)=>A[i+1].splice(1,0,...(xm?[d.motTxt]:[]),...(xe?[d.empTxt]:[])));A[A.length-1].splice(1,0,...Array(xc).fill(null))}
   const w2=X.utils.aoa_to_sheet(A);
   const fm=R.semDesp?{4:'0.00',5:'0',6:'0',7:'0.00%',8:CUR,9:CUR,10:CUR,11:CUR,12:'0.0',13:'0'}:{4:'0.00',5:'0',6:'0',7:'0.00%',8:CUR,9:CUR,10:CUR,11:CUR,12:CUR,13:CUR,14:'0.0',15:'0'};
   Object.entries(fm).forEach(([c,z])=>fz(w2,+c+xc,z,1,n+1));

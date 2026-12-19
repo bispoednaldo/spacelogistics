@@ -48,11 +48,16 @@ export default function Relatorios() {
   const dG = at.L.length && an.dias && va > 0 ? ((valor - va) / va) * 100 : NaN;
   const compG = isNaN(dG) ? 'Sem período anterior para comparar' : `${dG >= 0 ? '▲' : '▼'} ${num(Math.abs(dG), 1)}% vs ${rotAnt}`;
   const liquido = !bruto;
-  const empDe = (r: any) => [...new Set((r.dia.rotas || []).map((o: any) => app.empresas.find((e) => e.id === o.emp)?.nome || o.en || '').filter(Boolean))].join(', ') || '—';
   const comMot = G && esc !== 'm', comEmp = esc !== 'e';
+  // uma linha por motorista (gestor) e por empresa em cada dia, cada uma com os próprios valores; despesas (por dia) ficam na primeira linha do dia
+  const det = at.L.flatMap((r) => {
+    const ids = comEmp ? [...new Set((r.dia.rotas || []).map((o: any) => o.emp || app.empresas[0]?.id || ''))] : [''];
+    const partes = ids.length > 1 ? ids.flatMap((id) => { const x = recorte([r], id)[0]; return x ? [{ r: x, emp: app.empresas.find((e) => e.id === id)?.nome || '—' }] : []; }) : [{ r, emp: comEmp ? (app.empresas.find((e) => e.id === ids[0])?.nome || (r.dia.rotas?.[0] as any)?.en || '—') : '' }];
+    return partes.map((q, i) => ({ data: r.data, mot: r.mot, emp: q.emp, ent: q.r.dia.ent, fal: q.r.dia.fal, hr: q.r.dia.hr, gan: q.r.dia.gan, dep: i === 0 ? r.dia.dep || 0 : 0 }));
+  }).sort((p, q) => (p.data < q.data ? -1 : p.data > q.data ? 1 : app.nome(p.mot).localeCompare(app.nome(q.mot), 'pt-BR') || p.emp.localeCompare(q.emp, 'pt-BR')));
   const cab = ['Data', ...(comMot ? ['Motorista'] : []), ...(comEmp ? ['Empresa'] : []), 'Entregues', 'Insucessos', 'Horas', 'Ganho', ...(liquido ? ['Despesas', 'Líquido'] : [])];
-  const linhas = at.L.map((r) => [dataBR(r.data), ...(comMot ? [app.nome(r.mot)] : []), ...(comEmp ? [empDe(r)] : []), num(r.dia.ent), num(r.dia.fal), num(r.dia.hr, 2), num(r.dia.gan, 2),
-    ...(liquido ? [num(r.dia.dep || 0, 2), num(r.dia.gan - (r.dia.dep || 0), 2)] : [])]);
+  const linhas = det.map((d) => [dataBR(d.data), ...(comMot ? [app.nome(d.mot)] : []), ...(comEmp ? [d.emp] : []), num(d.ent), num(d.fal), num(d.hr, 2), num(d.gan, 2),
+    ...(liquido ? [num(d.dep, 2), num(d.gan - d.dep, 2)] : [])]);
   const titulo = [tipo === 'm' ? 'Relatório mensal' : `Relatório quinzenal · ${tipo === 'q1' ? '1ª' : '2ª'} quinzena`].join('');
   const arquivo = `spacelogistics-${tipo === 'm' ? 'mensal' : 'quinzenal-' + tipo.slice(1)}-${mes}${esc === 'g' ? '' : '-' + (esc === 'm' ? 'motorista' : 'empresa') + '-' + (nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'x')}`;
   const rot = bruto ? 'Bruto' : 'Líquido';
@@ -85,7 +90,7 @@ export default function Relatorios() {
   const gerarXlsx = () => {
     const dd = (k: string) => dataBR(k);
     const dias = { cab, fmt: [undefined, ...(comMot ? [undefined] : []), ...(comEmp ? [undefined] : []), '0', '0', '0.00', CUR, ...(liquido ? [CUR, CUR] : [])] as (string | undefined)[],
-      linhas: at.L.map((r) => [dd(r.data), ...(comMot ? [app.nome(r.mot)] : []), ...(comEmp ? [empDe(r)] : []), r.dia.ent, r.dia.fal, Math.round((+r.dia.hr || 0) * 100) / 100, r.dia.gan, ...(liquido ? [r.dia.dep || 0, r.dia.gan - (r.dia.dep || 0)] : [])]) };
+      linhas: det.map((d) => [dd(d.data), ...(comMot ? [app.nome(d.mot)] : []), ...(comEmp ? [d.emp] : []), d.ent, d.fal, Math.round((+d.hr || 0) * 100) / 100, d.gan, ...(liquido ? [d.dep, d.gan - d.dep] : [])]) };
     const rotas = { cab: ['Data', 'Dia', 'Rota', 'Início', 'Término', 'Horas (decimal)', 'Pacotes entregues', 'Insucessos', 'Taxa de sucesso', 'Valor por pacote', 'Ganho dos pacotes', 'Valor fixo', 'Paradas', 'Empresa', 'Motorista'],
       fmt: [undefined, undefined, undefined, undefined, undefined, '0.00', '0', '0', '0.00%', CUR, CUR, CUR, '0', undefined, undefined] as (string | undefined)[],
       linhas: at.L.flatMap((r) => r.dia.rotas.map((o, i) => [dd(r.data), semana(r.data), o.nome || `Rota ${i + 1}`, o.ini || '', o.fim || '', Math.round((+(o.hr || 0)) * 100) / 100, o.ent, o.fal, o.ent + o.fal ? o.ent / (o.ent + o.fal) : null,
