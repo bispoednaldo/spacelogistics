@@ -46,8 +46,10 @@ export default function Relatorios() {
   const dG = at.L.length && an.dias && va > 0 ? ((valor - va) / va) * 100 : NaN;
   const compG = isNaN(dG) ? 'Sem período anterior para comparar' : `${dG >= 0 ? '▲' : '▼'} ${num(Math.abs(dG), 1)}% vs ${rotAnt}`;
   const liquido = !bruto;
-  const cab = ['Data', ...(G ? ['Motorista'] : []), 'Entregues', 'Insucessos', 'Horas', 'Ganho', ...(liquido ? ['Despesas', 'Líquido'] : [])];
-  const linhas = at.L.map((r) => [dataBR(r.data), ...(G ? [app.nome(r.mot)] : []), num(r.dia.ent), num(r.dia.fal), num(r.dia.hr, 2), num(r.dia.gan, 2),
+  const empDe = (r: any) => [...new Set((r.dia.rotas || []).map((o: any) => app.empresas.find((e) => e.id === o.emp)?.nome || o.en || '').filter(Boolean))].join(', ') || '—';
+  const comMot = G && esc !== 'm', comEmp = esc !== 'e';
+  const cab = ['Data', ...(comMot ? ['Motorista'] : []), ...(comEmp ? ['Empresa'] : []), 'Entregues', 'Insucessos', 'Horas', 'Ganho', ...(liquido ? ['Despesas', 'Líquido'] : [])];
+  const linhas = at.L.map((r) => [dataBR(r.data), ...(comMot ? [app.nome(r.mot)] : []), ...(comEmp ? [empDe(r)] : []), num(r.dia.ent), num(r.dia.fal), num(r.dia.hr, 2), num(r.dia.gan, 2),
     ...(liquido ? [num(r.dia.dep || 0, 2), num(r.dia.gan - (r.dia.dep || 0), 2)] : [])]);
   const titulo = [tipo === 'm' ? 'Relatório mensal' : `Relatório quinzenal · ${tipo === 'q1' ? '1ª' : '2ª'} quinzena`].join('');
   const arquivo = `spacelogistics-${tipo === 'm' ? 'mensal' : 'quinzenal-' + tipo.slice(1)}-${mes}${esc === 'g' ? '' : '-' + (esc === 'm' ? 'motorista' : 'empresa') + '-' + (nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'x')}`;
@@ -62,8 +64,10 @@ export default function Relatorios() {
   const itens = !G ? at.Lb.slice().reverse().flatMap((r) => (r.dia.desp || []).map((d) => ({ k: r.data, cat: d.cat, val: +d.val || 0 }))) : [];
   const totDesp = itens.reduce((a, d) => a + d.val, 0);
   const tabelas = [
-    { titulo: 'Detalhamento diário', cab, linhas, esq: G ? 2 : 1,
-      total: [`Total · ${plural(x.dias, 'dia', 'dias')}`, ...(G ? [''] : []), num(x.ent), num(x.fal), num(x.hr, 2), num(x.ger, 2), ...(liquido ? [num(x.dep, 2), num(x.liq, 2)] : [])] },
+    { titulo: 'Detalhamento diário', cab, linhas, esq: 1 + (comMot ? 1 : 0) + (comEmp ? 1 : 0),
+      total: [`Total · ${plural(x.dias, 'dia', 'dias')}`, ...(comMot ? [''] : []), ...(comEmp ? [''] : []), num(x.ent), num(x.fal), num(x.hr, 2), num(x.ger, 2), ...(liquido ? [num(x.dep, 2), num(x.liq, 2)] : [])] },
+    ...(esc === 'e' && G ? (() => { const m = porMotorista(at.L, app.nome); return m.length ? [{ titulo: 'Desempenho dos motoristas', cab: ['Motorista', 'Dias trabalhados', 'Entregues', 'Insucessos', 'Taxa', 'Ganho'], linhas: m.map((o) => [o.nome, num(o.dias), num(o.ent), num(o.fal), pct(o.suc), brl(o.ger)]) }] : []; })() : []),
+    ...(esc === 'e' && !G ? (() => { const m = porEmpresa(at.L, app.empresas); return m.length ? [{ titulo: 'Desempenho por empresas', cab: ['Empresa', 'Dias trabalhados', 'Entregues', 'Insucessos', 'Taxa', 'Ganho'], linhas: m.map((o) => [o.nome, num(o.dias), num(o.ent), num(o.fal), pct(o.suc), brl(o.ger)]) }] : []; })() : []),
     ...(emps.length > 1 ? [{ titulo: 'Por empresa', cab: ['Empresa', 'Rotas', 'Entregues', 'Taxa', 'Ganho total'], linhas: emps.map((o) => [o.nome, num(o.rotas), num(o.ent), pct(o.suc), brl(o.ger)]) }] : []),
     ...(mots.length > 1 ? [{ titulo: 'Por motorista', cab: ['Motorista', 'Rotas', 'Entregues', 'Taxa', 'Ganho bruto'], linhas: mots.map((o) => [o.nome, num(o.rotas), num(o.ent), pct(o.suc), brl(o.ger)]) }] : []),
     ...(itens.length ? [{ titulo: 'Despesas', cab: ['Data', 'Tipo', 'Valor', '%'], esq: 2, linhas: itens.map((d) => [dataBR(d.k), d.cat, brl(d.val), pct(totDesp ? d.val / totDesp : 0)]), total: ['Total', '', brl(totDesp), '100,00%'] }] : []),
@@ -78,8 +82,8 @@ export default function Relatorios() {
   });
   const gerarXlsx = () => {
     const dd = (k: string) => dataBR(k);
-    const dias = { cab, fmt: [undefined, ...(G ? [undefined] : []), '0', '0', '0.00', CUR, ...(liquido ? [CUR, CUR] : [])] as (string | undefined)[],
-      linhas: at.L.map((r) => [dd(r.data), ...(G ? [app.nome(r.mot)] : []), r.dia.ent, r.dia.fal, Math.round((+r.dia.hr || 0) * 100) / 100, r.dia.gan, ...(liquido ? [r.dia.dep || 0, r.dia.gan - (r.dia.dep || 0)] : [])]) };
+    const dias = { cab, fmt: [undefined, ...(comMot ? [undefined] : []), ...(comEmp ? [undefined] : []), '0', '0', '0.00', CUR, ...(liquido ? [CUR, CUR] : [])] as (string | undefined)[],
+      linhas: at.L.map((r) => [dd(r.data), ...(comMot ? [app.nome(r.mot)] : []), ...(comEmp ? [empDe(r)] : []), r.dia.ent, r.dia.fal, Math.round((+r.dia.hr || 0) * 100) / 100, r.dia.gan, ...(liquido ? [r.dia.dep || 0, r.dia.gan - (r.dia.dep || 0)] : [])]) };
     const rotas = { cab: ['Data', 'Dia', 'Rota', 'Início', 'Término', 'Horas (decimal)', 'Pacotes entregues', 'Insucessos', 'Taxa de sucesso', 'Valor por pacote', 'Ganho dos pacotes', 'Valor fixo', 'Paradas', 'Empresa', 'Motorista'],
       fmt: [undefined, undefined, undefined, undefined, undefined, '0.00', '0', '0', '0.00%', CUR, CUR, CUR, '0', undefined, undefined] as (string | undefined)[],
       linhas: at.L.flatMap((r) => r.dia.rotas.map((o, i) => [dd(r.data), semana(r.data), o.nome || `Rota ${i + 1}`, o.ini || '', o.fim || '', Math.round((+(o.hr || 0)) * 100) / 100, o.ent, o.fal, o.ent + o.fal ? o.ent / (o.ent + o.fal) : null,
@@ -89,7 +93,10 @@ export default function Relatorios() {
       ['Pacotes entregues', x.ent, '0'], ['Insucessos', x.fal, '0'], ['Taxa de sucesso', isNaN(x.suc) ? '' : x.suc, '0.00%'], ['Dias trabalhados', x.dias, '0'], ['Horas trabalhadas (decimal)', x.hr, '0.00'], ['Paradas', x.par, '0'],
       ['Bruto por pacote', isNaN(x.ppp) ? '' : x.ppp, CUR], [`${rot} por hora`, isNaN(x.rh) ? '' : x.rh, CUR], [`${rot} por parada`, isNaN(x.rpar) ? '' : x.rpar, CUR], ['Pacotes por hora', isNaN(x.pph) ? '' : Math.round(x.pph), '0'],
     ];
-    return xlsxRelatorio({ titulo: titulo + (nome ? ' · ' + nome : ''), faixa, sub: nome, resumo, dias, rotas, despesas: !G ? itens : undefined });
+    const dsp = esc === 'e' ? (G ? porMotorista(at.L, app.nome) : porEmpresa(at.L, app.empresas)) : [];
+    const desempenho = dsp.length ? { nome: G ? 'Desempenho motoristas' : 'Desempenho empresas', cab: [G ? 'Motorista' : 'Empresa', 'Dias trabalhados', 'Entregues', 'Insucessos', 'Taxa', 'Ganho'],
+      fmt: [undefined, '0', '0', '0', '0.00%', CUR] as (string | undefined)[], linhas: dsp.map((o) => [o.nome, o.dias, o.ent, o.fal, isNaN(o.suc) ? null : o.suc, o.ger]) } : undefined;
+    return xlsxRelatorio({ desempenho, titulo: titulo + (nome ? ' · ' + nome : ''), faixa, sub: nome, resumo, dias, rotas, despesas: !G ? itens : undefined });
   };
 
   return (

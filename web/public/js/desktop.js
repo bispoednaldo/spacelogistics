@@ -292,15 +292,7 @@ function dkCsv(chave){
 const slug=t=>dkSemAcento(t).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'x';
 const dkNumCsv=n=>(Math.round((+n||0)*100)/100).toFixed(2).replace('.',',');
 function dkDiasLista(m){
-  const E0=empresas()[0].id,q=dkSemAcento(dkDQ.trim());
-  return docsMonth(m).filter(([k,mot,e])=>{
-    if(dkDMot&&mot!==dkDMot)return false;
-    if(dkDEmp&&!rotasDe(e).some(r=>(r.emp||E0)===dkDEmp))return false;
-    if(dkDPer==='1'&&+k.slice(8)>15)return false;
-    if(dkDPer==='2'&&+k.slice(8)<=15)return false;
-    if(q&&!dkSemAcento(fd(k)+' '+dbr(k)+' '+motNome(mot,(e.rotas||[])[0])+' '+[...new Set(rotasDe(e).map(r=>empNome(r.emp,r)))].join(' ')).includes(q))return false;
-    return true;
-  }).map(([k,mot,e])=>{const t=(+e.ent||0)+(+e.fal||0);return {k,mot,e,nome:motNome(mot,(e.rotas||[])[0]),emps:[...new Set(rotasDe(e).map(r=>empNome(r.emp,r)))].join(', ')||'—',tx:t?e.ent/t:NaN,bon:(+e.bon||0)+(+e.bex||0),liq:(+e.gan||0)-(+e.dep||0)}});
+  return diasFiltra(docsMonth(m)).map(([k,mot,e])=>{const t=(+e.ent||0)+(+e.fal||0);return {k,mot,e,nome:motNome(mot,(e.rotas||[])[0]),emps:[...new Set(rotasDe(e).map(r=>empNome(r.emp,r)))].join(', ')||'—',tx:t?e.ent/t:NaN,bon:(+e.bon||0)+(+e.bex||0),liq:(+e.gan||0)-(+e.dep||0)}});
 }
 const dkDiasCols=[{k:'data',l:'Data',al:'l',s:o=>o.k},{k:'mot',l:'Motorista',al:'l',s:o=>o.nome},{k:'emp',l:'Empresas',al:'l',s:o=>o.emps},{k:'ent',l:'Entregues',s:o=>+o.e.ent||0},{k:'fal',l:'Insucessos',s:o=>+o.e.fal||0},{k:'tx',l:'Taxa',s:o=>o.tx},{k:'hr',l:'Horas',s:o=>+o.e.hr||0},{k:'bon',l:'Bônus',s:o=>o.bon},{k:'liq',l:'Ganho',s:o=>o.liq}];
 function dkDiasTab(){
@@ -324,7 +316,7 @@ function dkDias(box,m){
   const docsM=docsMonth(m),mots=[...new Set(docsM.map(d=>d[1]))];
   if(dkDMot&&!mots.includes(dkDMot))dkDMot='';
   const E=empresas(),opE=`<option value="">Todas as empresas</option>`+E.map(x=>`<option value="${esc(x.id)}"${x.id===dkDEmp?' selected':''}>${esc(x.nome)}</option>`).join('');
-  const opP=[['','Mês inteiro'],['1','1ª quinzena (1 a 15)'],['2','2ª quinzena (16 em diante)']].map(([v,l])=>`<option value="${v}"${v===dkDPer?' selected':''}>${l}</option>`).join('');
+  const opP=[['','Mês todo'],['1','1ª quinzena'],['2','2ª quinzena']].map(([v,l])=>`<option value="${v}"${v===dkDPer?' selected':''}>${l}</option>`).join('');
   box.innerHTML=`    ${bannerMes()?`<div class="pn banner">${bannerMes()}</div>`:''}
     <section class="pn flush"><header class="ph pad"><h3>Registros de ${mname(m)}</h3><span class="mut sm" id="dx-dcnt"></span></header>
     <div class="dtb"><label class="sr" for="dx-q">Buscar</label><input id="dx-q" type="search" placeholder="Buscar por data, motorista ou empresa" value="${esc(dkDQ)}" autocomplete="off"><label class="sr" for="dx-e">Empresa</label><select id="dx-e">${opE}</select><label class="sr" for="dx-p">Período</label><select id="dx-p">${opP}</select><button type="button" class="ghost" data-dx-csv="dias">Exportar CSV</button></div>

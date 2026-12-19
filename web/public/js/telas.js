@@ -37,7 +37,7 @@ function render(){
   { const T={res:'Início',mot:'Motorista',emp:'Empresas',dias:'Dias',rel:'Relatórios',cfg:'Configurações',conta:'Conta',meta:'Meta',mais:'Mais'},pt=$('#ptit');if(pt)pt.textContent=T[view]||'' }
   document.querySelectorAll('#nav [data-v]').forEach(b=>{const v=b.dataset.v;b.hidden=isG()?(v==='dias'||v==='rel'||v==='meta'):(v==='mot'||v==='emp'||v==='mais')});
   const dk=typeof isDesk==='function'&&isDesk()&&DKV.includes(view);
-  $('#cbtn').hidden=isG()&&dk;$('#mpill').hidden=dk||!(isG()&&(view==='res'||view==='mot'||view==='emp'));{const dm=$('#dmes');if(dm)dm.hidden=!dk}{const dp=$('#dpills');if(dp&&!dk){dp.hidden=true;dp.innerHTML=''}}
+  $('#cbtn').hidden=isG()&&dk;$('#mpill').hidden=dk||!(isG()&&(view==='res'||view==='mot'||view==='emp'||view==='dias'));{const dm=$('#dmes');if(dm)dm.hidden=!dk}{const dp=$('#dpills');if(dp&&!dk){dp.hidden=true;dp.innerHTML=''}}
   const metb=document.querySelector('#nav [data-v="meta"]');if(metb&&!isG())metb.hidden=!eu.motorista;
   const rm=document.querySelector('[data-rs="m"]');if(rm)rm.hidden=!isG();
   document.querySelectorAll('#nav [data-v],#cbtn,#side [data-v]').forEach(b=>{const on=b.dataset.v===view||(b.dataset.v==='mais'&&isG()&&['cfg','conta','dias','rel'].includes(view));b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
@@ -53,6 +53,7 @@ function setView(v){
 }
 document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>setView(b.dataset.v));
 $('#mp-sel').onchange=()=>{const n=$('#mp-sel').value;
+  if(view==='dias'){month=n;dkMes=n;const pc=garantirMes(n);renderDias();pc.then(ch=>{if(ch&&view==='dias'&&month===n)renderDias(true)});return}
   if(view==='mot'||view==='emp'){const k=view;PF[k].mes=n;const pc=garantirMes(n);render();pc.then(ch=>{if(ch&&view===k&&PF[k].mes===n)render()});return}
   resMes=n;const pc=garantirMes(n);renderRes();pc.then(ch=>{if(ch&&view==='res'&&resMes===n)renderRes()})};
 
@@ -426,34 +427,49 @@ function docsMonth(m){
   const L=[];Object.keys(docs).filter(k=>k.startsWith(m)).forEach(k=>Object.entries(docs[k]).forEach(([mot,d])=>L.push([k,mot,d])));
   return L.sort((a,b)=>a[0]<b[0]?1:a[0]>b[0]?-1:motNome(a[1],(a[2].rotas||[])[0]).localeCompare(motNome(b[1],(b[2].rotas||[])[0])));
 }
-let dmQ='',dmM='';
 const semAc=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+// filtros de Dias (celular e desktop compartilham o estado: busca, motorista, empresa e período)
 function diasFiltra(L){
-  const q=semAc(dmQ.trim());
-  return L.filter(([k,mot,e])=>(!dmM||mot===dmM)&&(!q||semAc(fd(k)+' '+dbr(k)+' '+motNome(mot,(e.rotas||[])[0])).includes(q)));
+  const E0=empresas()[0].id,q=semAc(dkDQ.trim());
+  return L.filter(([k,mot,e])=>{
+    if(dkDMot&&mot!==dkDMot)return false;
+    if(dkDEmp&&!rotasDe(e).some(r=>(r.emp||E0)===dkDEmp))return false;
+    if(dkDPer==='1'&&+k.slice(8)>15)return false;
+    if(dkDPer==='2'&&+k.slice(8)<=15)return false;
+    if(q&&!semAc(fd(k)+' '+dbr(k)+' '+motNome(mot,(e.rotas||[])[0])+' '+[...new Set(rotasDe(e).map(r=>empNome(r.emp,r)))].join(' ')).includes(q))return false;
+    return true;
+  });
 }
-// barra de busca/filtro da lista de Dias; criada uma vez e mantida entre renderizações (o foco não se perde)
+const diasFiltrado=()=>!!(dkDQ||dkDMot||dkDEmp||dkDPer);
+function diasLimpa(){dkDQ=dkDMot=dkDEmp=dkDPer='';dkDLim=100;const b=$('#dias-bar');if(b)b.dataset.sig='';renderDias(true)}
+// barra de busca e filtros da lista de Dias; criada uma vez e mantida entre renderizações (o foco não se perde)
 function diasBar(todas){
   let bar=$('#dias-bar');
   if(!bar){bar=document.createElement('div');bar.id='dias-bar';bar.className='dbar';$('#dias-list').before(bar);
-    bar.addEventListener('input',e=>{if(e.target.id==='dm-q'){dmQ=e.target.value;renderDias(true)}});
-    bar.addEventListener('change',e=>{if(e.target.id==='dm-m'){dmM=e.target.value;renderDias(true)}});
-    bar.addEventListener('click',e=>{if(e.target.closest('#dm-x')){dmQ=dmM='';bar.innerHTML='';renderDias(true)}})}
-  const ids=[...new Set(todas.map(r=>r[1]))];
-  if(todas.length<6&&!dmQ&&!dmM){bar.innerHTML='';return}
-  if(bar.dataset.n===String(ids.length)&&bar.querySelector('#dm-q')){const x=bar.querySelector('#dm-x');if(x)x.hidden=!(dmQ||dmM);return}
-  bar.dataset.n=ids.length;
-  bar.innerHTML=`<input id="dm-q" type="search" inputmode="search" placeholder="${isG()?'Buscar dia ou motorista':'Buscar dia (ex.: 12/12 ou sábado)'}" aria-label="Buscar dias" value="${esc(dmQ)}">`
-    +(isG()&&ids.length>1?`<select id="dm-m" aria-label="Filtrar por motorista"><option value="">Todos os motoristas</option>${ids.map(i=>`<option value="${esc(i)}"${i===dmM?' selected':''}>${esc(motNome(i))}</option>`).join('')}</select>`:'')
-    +`<button type="button" id="dm-x" class="ghost"${dmQ||dmM?'':' hidden'}>Limpar</button>`;
+    bar.addEventListener('input',e=>{if(e.target.id==='dm-q'){dkDQ=e.target.value;renderDias(true)}});
+    bar.addEventListener('change',e=>{const t=e.target;if(t.id==='dm-m')dkDMot=t.value;else if(t.id==='dm-e')dkDEmp=t.value;else if(t.id==='dm-p')dkDPer=t.value;else return;renderDias(true)});
+    bar.addEventListener('click',e=>{if(e.target.closest('#dm-x'))diasLimpa()})}
+  const mots=[...new Set(todas.map(r=>r[1]))],E=empresas();
+  if(dkDMot&&!mots.includes(dkDMot))dkDMot='';
+  const comMot=isG()&&mots.length>1,comEmp=E.length>1,sig=[month,comMot?mots.join(','):'',comEmp?E.map(x=>x.id).join(','):'',isG()].join('|');
+  if(bar.dataset.sig===sig&&bar.querySelector('#dm-q')){const x=bar.querySelector('#dm-x');if(x)x.hidden=!diasFiltrado();return}
+  bar.dataset.sig=sig;
+  const op=(v,l,on)=>`<option value="${esc(v)}"${on?' selected':''}>${esc(l)}</option>`;
+  bar.innerHTML=`<input id="dm-q" type="search" inputmode="search" placeholder="${isG()?'Buscar data ou nome':'Buscar dia (ex.: 12/12 ou sábado)'}" aria-label="Buscar dias" value="${esc(dkDQ)}" autocomplete="off">`
+    +(comEmp?`<select id="dm-e" aria-label="Filtrar por empresa">${op('','Todas empresas',!dkDEmp)}${E.map(x=>op(x.id,x.nome||'Empresa',x.id===dkDEmp)).join('')}</select>`:'')
+    +(comMot?`<select id="dm-m" aria-label="Filtrar por motorista">${op('','Todos motoristas',!dkDMot)}${mots.map(i=>op(i,motNome(i),i===dkDMot)).join('')}</select>`:'')
+    +`<select id="dm-p" aria-label="Filtrar por período">${[['','Mês todo'],['1','1ª quinzena'],['2','2ª quinzena']].map(([v,l])=>op(v,l,v===dkDPer)).join('')}</select>`
+    +`<button type="button" id="dm-x" class="ghost"${diasFiltrado()?'':' hidden'}>Limpar</button>`;
 }
 function renderDias(semCarga){
+  if(isG())pillMes(month);{const r=$('#dm-row');if(r)r.hidden=isG()}
   if(!semCarga&&precisaCarga(month)){const m0=month;$('#mes').innerHTML=months().map(m=>`<option value="${m}" ${m===month?'selected':''}>${mname(m)}</option>`).join('');$('#dias-list').innerHTML='<div class="card mut">Carregando…</div>';garantirMes(m0).then(()=>{if(view==='dias'&&month===m0)renderDias(true)});return}
   $('#mes').innerHTML=months().map(m=>`<option value="${m}" ${m===month?'selected':''}>${mname(m)}</option>`).join('');
   const est=estadoMes(month);if(est){$('#dias-list').innerHTML=est;return}
   const todas=docsMonth(month),rows=diasFiltra(todas), nm=isG();diasBar(todas);
   $('#dias-list').innerHTML=`<div class="card">${bannerMes()}${rows.length?rows.map(([k,mot,e])=>{const l=(+e.gan||0)-(+e.dep||0),t=(+e.ent||0)+(+e.fal||0);
-    return `<div class="it" role="button" tabindex="0" data-k="${k}" data-m="${esc(mot)}"><div><b>${travado(k,mot)?ic('lock','sm')+' ':''}${fd(k)}${travado(k,mot)&&pedAberto(k)?'<span class="mut" style="font-weight:500"> · pedido enviado</span>':''}${nm?' · '+esc(motNome(mot,(e.rotas||[])[0])):''}</b><div class="mut dmeta"><span>${plu(e.ent,'entregue','entregues')}</span>${+e.fal?`<span>${plu(e.fal,'insucesso','insucessos')}</span>`:''}${t?`<span>${pf(e.ent/t*100)}%</span>`:''}${(+e.bon||+e.bex)?`<span>bônus ${brl((+e.bon||0)+(+e.bex||0))}</span>`:''}</div>${nm?`<div class="mut">${esc([...new Set(rotasDe(e).map(r=>empNome(r.emp,r)))].join(', ')||'—')}</div>`:''}<div class="mut dmeta">${+e.hr?`<span>${fmtH(e.hr)}</span>`:''}${+e.par?`<span>${plu(e.par,'parada','paradas')}</span>`:''}</div>${rotasLinha(e)}</div><div style="text-align:right"><b>${brl(l)}</b>${isG()?'<div class="mut">Ganho</div>':!(+e.dep>0)?'':`<div class="mut">bruto ${brl(+e.gan||0)}</div>`}</div></div>`}).join(''):(todas.length?'<div class="mut">Nenhum dia corresponde ao filtro.</div>':'<div class="mut">Nenhum registro neste mês.</div>')}</div>`;
+    return `<div class="it" role="button" tabindex="0" data-k="${k}" data-m="${esc(mot)}"><div><b>${travado(k,mot)?ic('lock','sm')+' ':''}${fd(k)}${travado(k,mot)&&pedAberto(k)?'<span class="mut" style="font-weight:500"> · pedido enviado</span>':''}${nm?' · '+esc(motNome(mot,(e.rotas||[])[0])):''}</b><div class="mut dmeta"><span>${plu(e.ent,'entregue','entregues')}</span>${+e.fal?`<span>${plu(e.fal,'insucesso','insucessos')}</span>`:''}${t?`<span>${pf(e.ent/t*100)}%</span>`:''}${(+e.bon||+e.bex)?`<span>bônus ${brl((+e.bon||0)+(+e.bex||0))}</span>`:''}</div>${nm?`<div class="mut">${esc([...new Set(rotasDe(e).map(r=>empNome(r.emp,r)))].join(', ')||'—')}</div>`:''}<div class="mut dmeta">${+e.hr?`<span>${fmtH(e.hr)}</span>`:''}${+e.par?`<span>${plu(e.par,'parada','paradas')}</span>`:''}</div>${rotasLinha(e)}</div><div style="text-align:right"><b>${brl(l)}</b>${isG()?'<div class="mut">Ganho</div>':!(+e.dep>0)?'':`<div class="mut">bruto ${brl(+e.gan||0)}</div>`}</div></div>`}).join(''):(todas.length?'<div class="vazio"><b>Nenhum dia com esses filtros</b><div class="mut">Ajuste a busca, a empresa ou o período.</div><button type="button" class="ghost" data-dm-x>Limpar filtros</button></div>':'<div class="mut">Nenhum registro neste mês.</div>')}</div>`;
+  document.querySelectorAll('#dias-list [data-dm-x]').forEach(b=>b.onclick=diasLimpa);
   document.querySelectorAll('#dias-list .it').forEach(b=>{const abre=()=>{if(travado(b.dataset.k,b.dataset.m)){bloqueioAcao(b.dataset.k);return}openForm(b.dataset.k,b.dataset.m)};b.onclick=abre;b.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();abre()}}});
 }
 // prévia do que será exportado: período, totais e aviso quando não há registros (os botões de exportar ficam desativados)

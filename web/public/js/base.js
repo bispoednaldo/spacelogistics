@@ -178,4 +178,4 @@ document.addEventListener('click',async ev=>{
   await flush();await carregar(true);
 });
 // versão do aplicativo web (a mesma do cache em sw.js; um teste confere que as duas andam juntas)
-const WEB_VERSAO='p67';
+const WEB_VERSAO='p68';

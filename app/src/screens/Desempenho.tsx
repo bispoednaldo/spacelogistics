@@ -4,7 +4,7 @@ import { useLembrado } from '../lembrar';
 import { Pressable, View } from 'react-native';
 import { useApp } from '../store';
 import { useNav } from '../nav';
-import { Barra, Card, Icone, Seletor, SeletorMes, T } from '../ui';
+import { Barra, Card, Icone, Seletor, T } from '../ui';
 import { brl, nomeMes, num, pct, somaMes, ultimoDia } from '../format';
 import { C } from '../theme';
 import { fmtH, metaSucesso, plural, porMotorista, recorte, somar } from '../stats';
@@ -21,11 +21,13 @@ function diasParados(datas: string[], mes: string, hoje: string) {
   return { total, parados: total - trab, pct: (total - trab) / total };
 }
 
-function Desempenho({ tipo, mot, data }: { tipo: 'mot' | 'emp'; mot?: string; data?: string }) {
+function Desempenho({ tipo, mot, data, mes: mG, onMes }: { tipo: 'mot' | 'emp'; mot?: string; data?: string; mes?: string; onMes?: (m: string) => void }) {
   const app = useApp(), nav = useNav(), hoje = app.hoje(), M = tipo === 'mot';
   const opcoes: [string, string][] = M ? app.boot!.usuarios.filter((u) => u.motorista).map((u) => [u.id, u.nome]) : app.empresas.map((e) => [e.id, e.nome]);
   const [id, setId] = useLembrado(tipo + '.id', mot || '');
-  const [mes, setMes] = useLembrado(tipo + '.mes', data || hoje.slice(0, 7));
+  const [mProp, setMProp] = useLembrado(tipo + '.mes', data || hoje.slice(0, 7));
+  // o mês vem do cabeçalho (App), como na web
+  const mes = onMes && mG ? mG : mProp, setMes = (m: string) => (onMes ? onMes(m) : setMProp(m));
   const [dm, setDm] = useState('');
   useEffect(() => { if (mot) setId(mot); if (data) setMes(data); }, [mot, data]);
   useEffect(() => { app.garantirMes(mes); app.garantirMes(somaMes(mes, -1)); setDm(''); }, [mes, app.boot, id]);
@@ -54,7 +56,6 @@ function Desempenho({ tipo, mot, data }: { tipo: 'mot' | 'emp'; mot?: string; da
     <>
       {titulo}
       <Seletor rotulo={M ? 'Motorista' : 'Empresa'} opcoes={opcoes} valor={atual} onChange={setId} />
-      <SeletorMes mes={mes} max={hoje.slice(0, 7)} onChange={setMes} />
       <Destaque rotulo={`Ganho no mês · ${nome}`} mes={mes} atual={x} anteriores={todos} extra={`${plural(x.dias, 'dia', 'dias')} · ${plural(x.rotas, 'rota', 'rotas')}`}>
         <T v="mut" cor={C.onDark}>{projecao(todos, hoje, mes, em?.metaGanho)}</T>
       </Destaque>

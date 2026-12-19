@@ -37,7 +37,22 @@ function relData(tipo,mes,sc){
       const bruto0=sc.t==='e'||isG(),v=x=>bruto0?x.ger:x.liq,va=v(A.s),vn=v(s);
       comp={rotulo:(t2==='m'?'mês anterior':t2==='q1'?'1ª quinzena':'2ª quinzena de '+mname(m2).split(' ')[0]),
         dG:va>0?(vn-va)/va*100:NaN,dS:(isNaN(s.suc)||isNaN(A.s.suc))?NaN:(s.suc-A.s.suc)*100,dE:A.s.ent>0?(s.ent-A.s.ent)/A.s.ent*100:NaN}}}
-  return {dias,s,rows,comp,emps,empShow,mots,motShow,sc,bruto:sc.t==='e'||isG(),semDesp:isG(),sub,subL,escNome,tipo,cats:Object.entries(cats).sort((p,q)=>q[1]-p[1]),itens,
+  // colunas e tabelas do relatório (mesmo modelo do app)
+  const M0=motoristas()[0].id,E0=empresas()[0].id,uniq=a=>[...new Set(a)];
+  dias.forEach(d=>{const rr=rotasDe(d.e);d.motIds=uniq(rr.map(r=>r.mot||M0));d.empIds=uniq(rr.map(r=>r.emp||E0));
+    d.motTxt=uniq(rr.map(r=>motNome(r.mot||M0,r))).join(', ')||'-';d.empTxt=uniq(rr.map(r=>empNome(r.emp||E0,r))).join(', ')||'-'});
+  const diasDe=(ids,k)=>dias.filter(d=>d[k].includes(ids)).length;
+  const comMot=isG()&&sc.t!=='m', comEmp=sc.t!=='e', B=sc.t==='e'||isG();
+  const cab=['Data',...(comMot?['Motorista']:[]),...(comEmp?['Empresa']:[]),'Entregues','Insucessos','Horas','Ganho',...(B?[]:['Despesas','Líquido'])];
+  const fh=h=>String(Math.round((h||0)*100)/100).replace('.',','),tx=o=>(o.ent+o.fal)?o.ent/(o.ent+o.fal):NaN;
+  const linhas=dias.map(d=>[d.k.slice(8)+'/'+d.k.slice(5,7)+'/'+d.k.slice(0,4),...(comMot?[d.motTxt]:[]),...(comEmp?[d.empTxt]:[]),num(d.ent,0),num(d.fal,0),fh(d.hr),nb(brl(d.gan)),...(B?[]:[nb(brl(d.dep)),nb(brl(d.liq))])]);
+  const tabs=[{titulo:'Detalhamento diário',cab,linhas,esq:1+(comMot?1:0)+(comEmp?1:0),
+    total:['Total · '+plu(s.dias,'dia','dias'),...(comMot?['']:[]),...(comEmp?['']:[]),num(s.ent,0),num(s.fal,0),fh(s.hr),nb(brl(s.ger)),...(B?[]:[nb(brl(s.dep)),nb(brl(s.liq))])]}];
+  const desemp=(tit,rot,lista,key)=>lista.length?[{titulo:tit,cab:[rot,'Dias trabalhados','Entregues','Insucessos','Taxa','Ganho'],esq:1,
+    linhas:lista.map(o=>[nb(o.nome),num(diasDe(o.id,key),0),num(o.ent,0),num(o.fal,0),nb(pct(tx(o))),nb(brl(o.ganho))])}]:[];
+  if(sc.t==='e'&&isG())tabs.push(...desemp('Desempenho dos motoristas','Motorista',mots,'motIds'));
+  if(sc.t==='e'&&!isG())tabs.push(...desemp('Desempenho por empresas','Empresa',emps,'empIds'));
+  return {tabs,dias,s,rows,comp,emps,empShow,mots,motShow,sc,bruto:sc.t==='e'||isG(),semDesp:isG(),sub,subL,escNome,tipo,cats:Object.entries(cats).sort((p,q)=>q[1]-p[1]),itens,
     titulo:tipo==='m'?'Relatório mensal':`Relatório quinzenal - ${tipo==='q1'?'1ª':'2ª'} quinzena`,
     periodo:`${pad2(a)}/${pad2(m)}/${y} a ${pad2(b)}/${pad2(m)}/${y}`,
     arquivo:`spacelogistics-${tipo==='m'?'mensal':'quinzenal-'+tipo.slice(1)}-${mes}${sc.t==='g'?'':'-'+(sc.t==='m'?'motorista':'empresa')+'-'+(slug(escNome)||'x')}`};
@@ -52,113 +67,90 @@ function kp(R){const s=R.s,B=R.bruto,L=B?'Bruto':'Líquido';return [
 const LOGO_PDF='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgCAMAAAC8EZcfAAADAFBMVEVMaXH////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////+/v7///8LHzr/ah8Yx9jO0tidpbA8TGH+//8NITv////8/v+NlqMWKkPu8PIfMUoZx9j/civ/bycQIz7/+/n/9vFBUWaD4eomy9tB0d//bCL//v7/ayAkNk7r7e+TnKj/pXdSYHP/1L5odIW5v8c6SmAsPVTY2+DHy9KZ5u5O1OKS5e0fydkcyNn/gUEbLkf09Pb/sYr/7+f/28n/x6v/dTD/38/f4ubIztSKlKGyuMFbanu2vMVrd4f8/f3p6+207fLO8/b5+vtYZXgtzNyk6fBz3ujK8vbn+fv6/f44SV+9w8r/uJX/y7D/5tr/bSN7hpX/qHxGVWr/m2n/6d7/5NYZLEZyfo3/fTovQFg2R12e6O//lWDR1du0usPi5eits72Aipj2+Pmjq7VV1uNQXnHL0NXx+/zT9Pha2OTa9vl94Om8wslIV2zd9fjx8vQyQ1r/iUxfbH7/wKD/0LmFj5z/8+3Cx85jcIH/7OP/xKUnOFD//fve4OT/2MR0gI//jFL/+vebpK/f+PqXn6uQ5Oz3+frAxczF8fUhydq67vPj9vnc3uKqsbpUYnT/3cv/rIL/n26aoq3/hUbW2d6or7nm6OvP09hNXG96QS2G4utuPS/wZSA5z940zt3hYCJu3OcWIjlH0+DU8/aI4uvr+fv1/f5m2uXm9/nt+/z/roX/oXL/qn9aNzFj2eX/vJo1LDW0UyiU5e0kJzdNNDLVg12p6vBiOjDP0NXxiFSDRC2ZSypYNjL2+/zV8/bj6OtVY3Yb41e0AAAAQHRSTlMAKuG3Avf7MwH1QxFeUqKlOeQNFFwo0QscYQO8VpKqaiLqduho17m1lS1FzCSzHtlL8zUEF1vmek5NSXPy2r38jJHG4wAAAAlwSFlzAAAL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';
 function pdfRel(R){
   const {jsPDF}=window.jspdf, doc=new jsPDF({unit:'mm',format:'a4'}), s=R.s;
-  const AC=[22,80,224],DK=[11,31,58],GR=[86,98,122];
-  // cabeçalho da marca: azul profundo, símbolo, assinatura e filete laranja
-  doc.setFillColor(...DK);doc.rect(0,0,210,27,'F');
-  { const gs=new doc.GState({opacity:.16});doc.saveGraphicsState();doc.setGState(gs);doc.setDrawColor(24,199,216);doc.setLineWidth(.35);
-    doc.circle(176,2,30,'S');doc.circle(176,2,21,'S');doc.circle(176,2,12,'S');doc.restoreGraphicsState() }
-  // rota da marca: origem (quadrado), trajetória pontilhada ciano e destino laranja vazado
-  doc.setFillColor(24,199,216);doc.rect(12,23.3,2.2,2.2,'F');doc.setFillColor(24,199,216);for(let x=17;x<193;x+=3)doc.circle(x,24.4,.28,'F');
-  doc.setFillColor(255,106,31);doc.circle(197,24.4,1.7,'F');doc.setFillColor(...DK);doc.circle(197,24.4,.7,'F');
-  doc.addImage(LOGO_PDF,'PNG',12,4.5,14,14);
-  doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(12);doc.text('SPACE',29,10.5,{charSpace:1.1});
-  doc.setFontSize(7.5);doc.text('LOGISTICS',29,15.5,{charSpace:.75});
-  doc.setFontSize(13);doc.text(R.titulo,198,10,{align:'right'});
-  doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(197,208,228);
-  doc.text('Período: '+R.periodo+'  |  Gerado em '+new Date().toLocaleDateString('pt-BR'),198,15,{align:'right'});
-  const extra=[R.sub&&!R.escNome?R.subL+': '+R.sub:'',R.comp?compTxt(R.comp,true):''].filter(Boolean).join('  |  ');
-  if(extra)doc.text(nb(extra).slice(0,110),198,19.4,{align:'right'});
-  // relatório nominal (por motorista ou por empresa): placa com o nome em destaque
-  const off=R.escNome?17:0;
+  const AC=[22,80,224],DK=[11,31,58],GR=[86,98,122],CY=[24,199,216],OR=[255,106,31],LT=[242,245,250],UP=[10,107,48],DN=[179,38,30];
+  const fit=(t,w)=>{t=nb(String(t));if(doc.getTextWidth(t)<=w)return t;while(t.length>1&&doc.getTextWidth(t+'...')>w)t=t.slice(0,-1);return t+'...'};
+  const op=(v,f)=>{doc.saveGraphicsState();doc.setGState(new doc.GState({opacity:v}));f();doc.restoreGraphicsState()};
+  // cabeçalho da marca: azul profundo, órbitas, símbolo, título e rota
+  doc.setFillColor(...DK);doc.rect(0,0,210,44,'F');
+  op(.16,()=>{doc.setDrawColor(...CY);doc.setLineWidth(.35);doc.circle(178,2,34,'S');doc.circle(178,2,24,'S');doc.circle(178,2,14,'S')});
+  doc.addImage(LOGO_PDF,'PNG',12,7,13,13);
+  doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(12);doc.text('SPACE',28,13,{charSpace:1.4});
+  doc.setFontSize(7);doc.text('LOGISTICS',28,18,{charSpace:1.1});
+  doc.setFontSize(17);doc.text(R.titulo,12,29);
+  doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(197,208,228);
+  doc.text('Período: '+R.periodo+'  |  gerado em '+new Date().toLocaleDateString('pt-BR'),12,34.5);
+  doc.setFillColor(...CY);doc.rect(12,39.3,2.2,2.2,'F');for(let x=17;x<193;x+=3)doc.circle(x,40.4,.28,'F');
+  doc.setFillColor(...OR);doc.circle(197,40.4,1.7,'F');doc.setFillColor(...DK);doc.circle(197,40.4,.7,'F');
+  let y=50;
+  // relatório nominal: placa com o nome em destaque e foguete como marca d'água
   if(R.escNome){
-    doc.setFillColor(...DK);doc.roundedRect(12,31,186,14,1.8,1.8,'F');
-    doc.setFillColor(255,106,31);doc.roundedRect(12,31,2.4,14,1.2,1.2,'F');
-    doc.setFont('helvetica','bold');doc.setFontSize(6.5);doc.setTextColor(24,199,216);doc.text(R.subL.toUpperCase(),18,36.2,{charSpace:.8});
-    doc.setFontSize(R.escNome.length>34?13:16);doc.setTextColor(255,255,255);doc.text(nb(R.escNome).slice(0,48),18,42.6);
-    const det=R.sub&&R.sub!==R.escNome?nb(R.sub.replace(R.escNome,'').replace(/^\s*-\s*/,'')):'';
-    if(det){doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(197,208,228);doc.text(det.slice(0,50),194,40,{align:'right'})}
+    doc.setFillColor(...DK);doc.roundedRect(12,y,186,17,2,2,'F');
+    op(.13,()=>{doc.setFillColor(255,255,255);doc.ellipse(185,y+8.5,3.2,7,'F');doc.triangle(181.8,y+12,178,y+17,181.8,y+16,'F');doc.triangle(188.2,y+12,192,y+17,188.2,y+16,'F');doc.triangle(182,y+3.5,185,y-.5,188,y+3.5,'F')});
+    doc.setFillColor(...OR);doc.roundedRect(12,y,2.6,17,1.2,1.2,'F');
+    doc.setFont('helvetica','bold');doc.setFontSize(6.5);doc.setTextColor(...CY);doc.text(R.subL.toUpperCase(),18,y+5.4,{charSpace:.8});
+    doc.setFontSize(R.escNome.length>30?13:17);doc.setTextColor(255,255,255);doc.text(fit(R.escNome,150),18,y+13.2);
+    y+=21;
   }
-  const w=(186-12)/5;
-  kp(R).forEach(([l,v],i)=>{const x=12+(i%5)*(w+3),y=32+off+Math.floor(i/5)*15.5;
-    if(i===0)doc.setFillColor(232,238,252);else doc.setFillColor(242,245,250);
-    doc.roundedRect(x,y,w,14.6,1.5,1.5,'F');
-    doc.setFillColor(...(i===0?AC:[24,199,216]));doc.roundedRect(x,y+2,1,10.6,.5,.5,'F');
-    doc.setTextColor(...GR);doc.setFontSize(6.5);doc.setFont('helvetica','normal');doc.text(l,x+3.5,y+4.5);
-    doc.setTextColor(...(i===0?AC:DK));doc.setFontSize(10.5);doc.setFont('helvetica','bold');doc.text(v,x+3.5,y+10.5);
-    if(i===0){ // comparativo com o período anterior, no próprio bloco de ganho
-      const ok=R.comp&&!isNaN(R.comp.dG);doc.setFontSize(6.8);doc.setFont('helvetica','bold');
-      doc.setTextColor(...(!ok?GR:R.comp.dG>=0?[8,96,42]:[168,28,20]));
-      doc.text(ok?(R.comp.dG>=0?'+':'-')+pf(Math.abs(R.comp.dG))+'% vs '+R.comp.rotulo.replace(/^2ª quinzena de .*/,'quinzena ant.'):'sem período anterior',x+3.5,y+13.2)}
-  });
-  let cols=[['Data',16,'l'],['Horário',20,'l'],['Horas',16,'r'],['Rotas',9,'r'],['Entr.',13,'r'],['Insuc.',12,'r'],['Taxa',13,'r'],['Paradas',12,'r'],['Bruto',20,'r'],['Bônus',18,'r'],['Despesas',18,'r'],['Líquido',22,'r']];
-  if(R.bruto)cols=cols.slice(0,10);
-  { const f=186/cols.reduce((a,c)=>a+c[1],0);cols=cols.map(c=>[c[0],c[1]*f,c[2]]) }  // a soma das colunas é sempre 186 mm (margem a margem)
-  let y=83+off;const secT=(txt,yy)=>{doc.setFillColor(24,199,216);doc.rect(12,yy-2.6,1.8,2.6,'F');doc.setTextColor(...DK);doc.setFont('helvetica','bold');doc.setFontSize(9);doc.text(txt,16,yy)};
-  secT('Detalhamento diário',y);y+=2.5;
-  const n=R.dias.length, catRes=(R.empShow?(16+R.emps.length*5):0)+(R.motShow?(16+R.mots.length*5):0);
-  const rowH=Math.min(6.2,(284-catRes-(y+6))/(n+1)), fs=rowH>=5.5?8:7;
-  const cell=(vals,yy)=>{let x=12;cols.forEach(([,cw,al],i)=>{doc.text(String(vals[i]),al==='r'?x+cw-1.5:x+1.5,yy,{align:al==='r'?'right':'left'});x+=cw})};
-  doc.setFillColor(...DK);doc.rect(12,y,186,6,'F');doc.setTextColor(255,255,255);doc.setFontSize(7.5);doc.setFont('helvetica','bold');
-  cell(cols.map(c=>c[0]),y+4.2);y+=6;
-  doc.setFontSize(fs);doc.setFont('helvetica','normal');
-  R.dias.forEach((d,i)=>{
-    if(i%2){doc.setFillColor(242,245,250);doc.rect(12,y,186,rowH,'F')}
-    doc.setTextColor(...DK);
-    cell([d.k.slice(8)+'/'+d.k.slice(5,7)+' '+DIAS[new Date(d.k+'T12:00:00').getDay()],d.ini&&d.fim?d.ini+'-'+d.fim:'-',d.hr?fmtH(d.hr):'-',d.nRot,d.ent,d.fal,(d.ent+d.fal)?pct(d.ent/(d.ent+d.fal)):'-',d.par?num(d.par,0):'-',nb(brl(d.gan)),d.bon?nb(brl(d.bon)):'-',d.dep?nb(brl(d.dep)):'-',nb(brl(d.liq))],y+rowH*0.7);
-    y+=rowH;
-  });
-  doc.setDrawColor(...DK);doc.setLineWidth(.3);doc.line(12,y,198,y);
-  doc.setFont('helvetica','bold');doc.setTextColor(...DK);
-  cell(['Total',plu(s.dias,'dia','dias'),s.hr?fmtH(s.hr):'-',s.rotas,num(s.ent,0),num(s.fal,0),nb(pct(s.suc)),num(s.par,0),nb(brl(s.ger)),nb(brl(s.bonus)),nb(brl(s.dep)),nb(brl(s.liq))],y+rowH*0.7);
-  y+=rowH+6;
-  if(R.empShow){
-    secT('Por empresa',y);y+=2.5;
-    // a meta de ganhos só é visível ao gestor: sem meta, as colunas "Meta mensal" e "% meta" não aparecem
-    const temMeta=isG()&&R.emps.some(o=>+o.metaGanho>0);
-    const ec=temMeta?[['Empresa',54,'l'],['Rotas',14,'r'],['Entregues',20,'r'],['Taxa',18,'r'],['Ganho total',28,'r'],['Meta mensal',28,'r'],['% meta',24,'r']]:[['Empresa',66,'l'],['Rotas',24,'r'],['Entregues',32,'r'],['Taxa',28,'r'],['Ganho total',36,'r']];
-    const erow=(vals,yy)=>{let x=12;ec.forEach(([,cw,al],i)=>{doc.text(String(vals[i]),al==='r'?x+cw-1.5:x+1.5,yy,{align:al==='r'?'right':'left'});x+=cw})};
-    doc.setFillColor(...DK);doc.rect(12,y,186,5.5,'F');doc.setTextColor(255,255,255);doc.setFontSize(7.5);erow(ec.map(c=>c[0]),y+3.9);y+=5.5;
-    doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...DK);
-    R.emps.forEach((o,i)=>{if(i%2){doc.setFillColor(242,245,250);doc.rect(12,y,186,5,'F')}
-      const tx=(o.ent+o.fal)?o.ent/(o.ent+o.fal):NaN;
-      const m=+o.metaGanho>0, v=[nb(o.nome).slice(0,30),o.rotas,num(o.ent,0),nb(pct(tx)),nb(brl(o.ganho))];
-      if(temMeta)v.push(m?nb(brl(o.metaGanho)):'-',m?pf(o.ganho/o.metaGanho*100)+'%':'-');
-      erow(v,y+3.6);y+=5});
-    if(temMeta&&R.tipo!=='m'){doc.setFontSize(6.5);doc.setTextColor(...GR);doc.text('% meta = ganho da quinzena sobre a meta mensal da empresa.',12,y+3);y+=3.5}
-    y+=6;
-  }
-  if(R.motShow){
-    secT('Por motorista',y);y+=2.5;
-    const mc=R.semDesp?[['Motorista',78,'l'],['Rotas',22,'r'],['Entregues',30,'r'],['Taxa',26,'r'],['Ganho bruto',30,'r']]:[['Motorista',54,'l'],['Rotas',14,'r'],['Entregues',20,'r'],['Taxa',18,'r'],['Bruto',28,'r'],['Despesas',28,'r'],['Líquido',24,'r']];
-    const mrow=(vals,yy)=>{let x=12;mc.forEach(([,cw,al],i)=>{doc.text(String(vals[i]),al==='r'?x+cw-1.5:x+1.5,yy,{align:al==='r'?'right':'left'});x+=cw})};
-    doc.setFillColor(...DK);doc.rect(12,y,186,5.5,'F');doc.setTextColor(255,255,255);doc.setFontSize(7.5);mrow(mc.map(c=>c[0]),y+3.9);y+=5.5;
-    doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...DK);
-    R.mots.forEach((o,i)=>{if(i%2){doc.setFillColor(242,245,250);doc.rect(12,y,186,5,'F')}
-      const tx=(o.ent+o.fal)?o.ent/(o.ent+o.fal):NaN;
-      mrow(R.semDesp?[nb(o.nome).slice(0,30),o.rotas,num(o.ent,0),nb(pct(tx)),nb(brl(o.ganho))]:[nb(o.nome).slice(0,30),o.rotas,num(o.ent,0),nb(pct(tx)),nb(brl(o.ganho)),o.dep?nb(brl(o.dep)):'-',nb(brl(o.liq))],y+3.6);y+=5});
-    y+=6;
-  }
-  if(R.itens.length&&!R.semDesp){
-    // tabela Data | Tipo | Valor | %, ordenada por data; quebra de página com cabeçalho repetido
-    const dc=[['Data',34,'l'],['Tipo',92,'l'],['Valor',34,'r'],['%',26,'r']];
-    const drow=(vals,yy)=>{let x=12;dc.forEach(([,cw,al],i)=>{doc.text(String(vals[i]),al==='r'?x+cw-1.5:x+1.5,yy,{align:al==='r'?'right':'left'});x+=cw})};
-    const cab=()=>{secT('Despesas',y);y+=2.5;
-      doc.setFillColor(...DK);doc.rect(12,y,186,5.5,'F');doc.setTextColor(255,255,255);doc.setFontSize(7.5);drow(dc.map(c=>c[0]),y+3.9);y+=5.5;doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...DK)};
-    if(y+8+5.5*3>284){doc.addPage();y=14}
-    cab();
-    const tot=R.itens.reduce((t,d)=>t+d.val,0)||1;
-    R.itens.forEach((d,i)=>{
-      if(y+5>284){doc.addPage();y=14;cab()}
-      if(i%2){doc.setFillColor(242,245,250);doc.rect(12,y,186,5,'F')}
-      doc.setTextColor(...DK);drow([d.k.slice(8)+'/'+d.k.slice(5,7)+'/'+d.k.slice(0,4),nb(d.cat).slice(0,48),nb(brl(d.val)),pf(d.val/tot*100)+'%'],y+3.6);y+=5});
-    if(y+6>284){doc.addPage();y=14}
-    doc.setDrawColor(...DK);doc.setLineWidth(.3);doc.line(12,y,198,y);doc.setFont('helvetica','bold');drow(['Total','',nb(brl(tot===1&&!R.itens.length?0:R.itens.reduce((t,d)=>t+d.val,0))),'100,00%'],y+3.9);y+=6;
-  }
-  const rod=R.semDesp?'Space Logistics  |  valores em reais (R$)  |  ganho bruto = pacotes x valor + valor fixo + bônus':R.bruto?'Space Logistics  |  valores em reais (R$)  |  relatório por empresa: as despesas são lançadas por dia e não são atribuídas a empresas (líquido = bruto)':'Space Logistics  |  valores em reais (R$)  |  líquido = ganho bruto - despesas; bruto = pacotes x valor + bônus';
+  // bloco de ganho (azul) e bloco da taxa de sucesso
+  const val=R.bruto?s.ger:s.liq, hh=30;
+  doc.setFillColor(...AC);doc.roundedRect(12,y,112,hh,2.5,2.5,'F');
+  doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.setTextColor(214,226,252);doc.text(R.bruto?'Ganho bruto':'Ganho líquido',17,y+7);
+  doc.setFont('helvetica','bold');doc.setFontSize(22);doc.setTextColor(255,255,255);doc.text(nb(brl(val)),17,y+17.5);
+  { const ok=R.comp&&!isNaN(R.comp.dG),up=ok&&R.comp.dG>=0;
+    const t=ok?pf(Math.abs(R.comp.dG)).replace(/,00$/,'')+'% vs '+R.comp.rotulo:'Sem período anterior para comparar';
+    doc.setFontSize(7);const pw=doc.getTextWidth(nb(t))+(ok?10:6);
+    if(ok){doc.setFillColor(255,255,255);doc.roundedRect(17,y+21,pw,5.6,2.8,2.8,'F');doc.setFillColor(...(up?UP:DN));
+      if(up)doc.triangle(20,y+25,22.6,y+25,21.3,y+22.6,'F');else doc.triangle(20,y+22.6,22.6,y+22.6,21.3,y+25,'F');
+      doc.setTextColor(...(up?UP:DN));doc.text(nb(t),24.4,y+24.9)}
+    else{doc.setDrawColor(255,255,255);doc.setLineWidth(.3);doc.roundedRect(17,y+21,pw,5.6,2.8,2.8,'S');doc.setTextColor(255,255,255);doc.text(nb(t),20,y+24.9)}}
+  doc.setFillColor(244,247,252);doc.setDrawColor(214,222,236);doc.setLineWidth(.3);doc.roundedRect(127,y,71,hh,2.5,2.5,'FD');
+  doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.setTextColor(...GR);doc.text('Taxa de sucesso',132,y+7);
+  doc.setFont('helvetica','bold');doc.setFontSize(17);doc.setTextColor(...DK);doc.text(nb(pct(s.suc)),132,y+16.5);
+  { const bw=61,f=isNaN(s.suc)?0:Math.max(0,Math.min(1,s.suc));doc.setFillColor(214,222,236);doc.roundedRect(132,y+19.2,bw,2.2,1.1,1.1,'F');
+    if(f>0){doc.setFillColor(...CY);doc.roundedRect(132,y+19.2,Math.max(2.2,bw*f),2.2,1.1,1.1,'F');doc.setFillColor(...OR);doc.circle(132+Math.max(1.1,bw*f-.2),y+20.3,1.3,'F')}}
+  doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(...GR);doc.text(num(s.ent,0)+' entregues  |  '+num(s.fal,0)+' insucessos',132,y+26.5);
+  y+=hh+4;
+  // indicadores
+  const L=R.bruto?'Bruto':'Líquido';
+  const ind=[['Bônus',brl(s.bonus)],['Pacotes entregues',num(s.ent,0)],['Insucessos',num(s.fal,0)],['Dias trabalhados',num(s.dias,0)],['Horas trabalhadas',s.hr?fmtH(s.hr):'-'],['Bruto por pacote',isNaN(s.ppp)?'-':brl(s.ppp)],
+    [L+' por hora',isNaN(s.rh)?'-':brl(s.rh)],[L+' por parada',isNaN(s.rpar)?'-':brl(s.rpar)],['Pacotes por hora',isNaN(s.pph)?'-':num(s.pph,0)],...(R.bruto?[]:[['Ganho bruto',brl(s.ger)],['Despesas',brl(s.dep)]])];
+  const kw=(186-9)/4;
+  ind.forEach(([l,v],i)=>{const x=12+(i%4)*(kw+3),yy=y+Math.floor(i/4)*14.5;
+    doc.setFillColor(...LT);doc.roundedRect(x,yy,kw,12.5,1.8,1.8,'F');doc.setFillColor(...CY);doc.roundedRect(x,yy+2,1,8.5,.5,.5,'F');
+    doc.setFont('helvetica','normal');doc.setFontSize(6.4);doc.setTextColor(...GR);doc.text(fit(l,kw-6),x+3.5,yy+4.8);
+    doc.setFont('helvetica','bold');doc.setFontSize(9.5);doc.setTextColor(...DK);doc.text(fit(v,kw-6),x+3.5,yy+10)});
+  y+=Math.ceil(ind.length/4)*14.5+3;
+  // tabelas (as do modelo do app + resumos por empresa/motorista + despesas)
+  const tabs=[...R.tabs];
+  if(R.empShow)tabs.push({titulo:'Por empresa',cab:['Empresa','Rotas','Entregues','Taxa','Ganho total'],esq:1,linhas:R.emps.map(o=>[nb(o.nome),num(o.rotas,0),num(o.ent,0),nb(pct((o.ent+o.fal)?o.ent/(o.ent+o.fal):NaN)),nb(brl(o.ganho))])});
+  if(R.motShow)tabs.push({titulo:'Por motorista',cab:['Motorista','Rotas','Entregues','Taxa','Ganho bruto'],esq:1,linhas:R.mots.map(o=>[nb(o.nome),num(o.rotas,0),num(o.ent,0),nb(pct((o.ent+o.fal)?o.ent/(o.ent+o.fal):NaN)),nb(brl(o.ganho))])});
+  if(R.itens.length&&!R.semDesp){const tot=R.itens.reduce((t,d)=>t+d.val,0)||1;
+    tabs.push({titulo:'Despesas',cab:['Data','Tipo','Valor','%'],esq:2,linhas:R.itens.map(d=>[d.k.slice(8)+'/'+d.k.slice(5,7)+'/'+d.k.slice(0,4),nb(d.cat),nb(brl(d.val)),pf(d.val/tot*100)+'%']),total:['Total','',nb(brl(R.itens.reduce((t,d)=>t+d.val,0))),'100,00%']})}
+  const LIM=281, secT=txt=>{doc.setFillColor(...CY);doc.rect(12,y-2.6,2,2.6,'F');doc.setTextColor(...DK);doc.setFont('helvetica','bold');doc.setFontSize(9.5);doc.text(txt,16.5,y)};
+  tabs.forEach(t=>{
+    const W=t.cab.map((c,i)=>i<t.esq?(c==='Data'?1.25:2.4):(/Ganho|Líquido|Despesas|Valor/.test(c)?1.45:c.length>9?1.5:1)), f=186/W.reduce((a,b)=>a+b,0), cw=W.map(w=>w*f);
+    const row=(vals,yy,bold)=>{let x=12;vals.forEach((v,i)=>{const l=i<t.esq,txt=bold&&i===0?String(v):fit(v,cw[i]-3);doc.text(txt,l?x+1.8:x+cw[i]-1.8,yy,{align:l?'left':'right'});x+=cw[i]})};
+    const head=()=>{doc.setFillColor(...DK);doc.rect(12,y,186,6,'F');doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(7.4);row(t.cab,y+4.1,true);y+=6};
+    if(y+8+6+5.4*2>LIM){doc.addPage();y=16}
+    y+=1;secT(t.titulo);y+=2.6;head();
+    doc.setFont('helvetica','normal');doc.setFontSize(7.6);
+    t.linhas.forEach((l,i)=>{
+      if(y+5.4>LIM){doc.addPage();y=14;head();doc.setFont('helvetica','normal');doc.setFontSize(7.6)}
+      if(i%2){doc.setFillColor(...LT);doc.rect(12,y,186,5.4,'F')}
+      doc.setTextColor(...DK);row(l,y+3.8);y+=5.4});
+    if(t.total){
+      if(y+6>LIM){doc.addPage();y=14;head()}
+      doc.setDrawColor(...DK);doc.setLineWidth(.35);doc.line(12,y,198,y);doc.setFillColor(232,238,252);doc.rect(12,y,186,6,'F');
+      doc.setFont('helvetica','bold');doc.setTextColor(...DK);row(t.total,y+4,true);y+=6}
+    y+=7});
+  const nota=R.semDesp?'Ganho bruto = pacotes x valor + valor fixo + bônus.':R.bruto?'Relatório por empresa: as despesas são lançadas por dia e não são atribuídas a empresas (líquido = bruto).':'Líquido = ganho bruto - despesas; bruto = pacotes x valor + bônus.';
+  if(y+6>LIM){doc.addPage();y=16}
+  doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(...GR);doc.text(doc.splitTextToSize(nb(nota),186),12,y-1);
+  // rodapé: faixa azul fixa no fim de todas as páginas
   const np=doc.getNumberOfPages();for(let p=1;p<=np;p++){doc.setPage(p);
-    doc.setFillColor(...DK);doc.rect(0,286.5,210,10.5,'F');doc.setFillColor(255,106,31);doc.circle(12.8,291.8,1.2,'F');doc.setFillColor(...DK);doc.circle(12.8,291.8,.45,'F');
+    doc.setFillColor(...DK);doc.rect(0,286.5,210,10.5,'F');doc.setFillColor(...OR);doc.circle(12.8,291.8,1.2,'F');doc.setFillColor(...DK);doc.circle(12.8,291.8,.45,'F');
     doc.setFontSize(7);doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.text('Cada entrega, uma missão cumprida.',16.5,290.6);
-    doc.setFont('helvetica','normal');doc.setFontSize(6.2);doc.setTextColor(197,208,228);doc.text(nb(rod.replace(/^Space Logistics {2}\| /,'')).slice(0,150),16.5,294.2);
+    doc.setFont('helvetica','normal');doc.setFontSize(6.2);doc.setTextColor(197,208,228);doc.text('Space Logistics  |  valores em reais (R$)',16.5,294.2);
     if(np>1){doc.setFontSize(7);doc.setTextColor(255,255,255);doc.text(p+'/'+np,198,291.8,{align:'right'})}}
   return doc.output('arraybuffer');
 }
@@ -197,12 +189,20 @@ function xlsRel(R){
   const n=R.dias.length, T=n+2, vtot=[0,0,0,0,s.hr,s.ent,s.fal,0,0,s.ger,R.dias.reduce((t,d)=>t+d.bauto,0),R.dias.reduce((t,d)=>t+d.bman,0),s.dep,s.liq,s.par,s.rotas];
   const tot=keepI.map((ci,j)=>ci===0?'Total':(ci<4||ci>15||ci===8)?null:ci===7?(s.tot?{t:'n',f:`F${T}/(F${T}+G${T})`,v:s.suc}:null):{t:'n',f:`SUM(${X.utils.encode_col(j)}2:${X.utils.encode_col(j)}${n+1})`,v:vtot[ci]});
   A.push(tot);
+  // Motorista e Empresa por dia (ao final, para não deslocar as fórmulas)
+  const xm=isG()&&R.sc.t!=='m', xe=R.sc.t!=='e', xc=(xm?1:0)+(xe?1:0);
+  if(xc){A[0].push(...(xm?['Motorista']:[]),...(xe?['Empresa']:[]));R.dias.forEach((d,i)=>A[i+1].push(...(xm?[d.motTxt]:[]),...(xe?[d.empTxt]:[])));A[A.length-1].push(...Array(xc).fill(null))}
   const w2=X.utils.aoa_to_sheet(A);
   const fm=R.semDesp?{4:'0.00',5:'0',6:'0',7:'0.00%',8:CUR,9:CUR,10:CUR,11:CUR,12:'0.0',13:'0'}:{4:'0.00',5:'0',6:'0',7:'0.00%',8:CUR,9:CUR,10:CUR,11:CUR,12:CUR,13:CUR,14:'0.0',15:'0'};
   Object.entries(fm).forEach(([c,z])=>fz(w2,+c,z,1,n+1));
-  w2['!cols']=pick([12,6,8,9,12,12,11,12,13,13,14,12,12,13,8,7,30]).map(wch=>({wch}));
-  w2['!autofilter']={ref:X.utils.encode_range({s:{r:0,c:0},e:{r:n,c:keepI.length-1}})};
+  w2['!cols']=[...pick([12,6,8,9,12,12,11,12,13,13,14,12,12,13,8,7,30]),...Array(xc).fill(24)].map(wch=>({wch}));
+  w2['!autofilter']={ref:X.utils.encode_range({s:{r:0,c:0},e:{r:n,c:keepI.length-1+xc}})};
   X.utils.book_append_sheet(wb,w2,'Dias');
+  { const dt=R.tabs.find(t=>/^Desempenho/.test(t.titulo));
+    if(dt){const lst=R.sc.t==='e'&&isG()?R.mots:R.emps,key=isG()?'motIds':'empIds';
+      const rows=lst.map(o=>[o.nome,R.dias.filter(d=>d[key].includes(o.id)).length,o.ent,o.fal,(o.ent+o.fal)?o.ent/(o.ent+o.fal):null,o.ganho]);
+      const wd=X.utils.aoa_to_sheet([dt.cab,...rows]);[[1,'0'],[2,'0'],[3,'0'],[4,'0.00%'],[5,CUR]].forEach(([c,z])=>fz(wd,c,z,1,rows.length));
+      wd['!cols']=[28,16,12,12,10,14].map(wch=>({wch}));X.utils.book_append_sheet(wb,wd,isG()?'Desempenho motoristas':'Desempenho empresas')}}
   // Rotas
   const RT=[['Data','Dia','Rota','Início','Término','Horas (decimal)','Pacotes entregues','Insucessos','Taxa de sucesso','Valor por pacote','Ganho dos pacotes','Valor fixo','Paradas','Empresa','Motorista']];
   R.dias.forEach(d=>{rotasDe(d.e).forEach((r,i)=>{const q=RT.length+1,ent=+r.ent||0,fal=+r.fal||0;

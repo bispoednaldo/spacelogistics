@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, BackHandler, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, View, Appearance } from 'react-native';
+import { ActivityIndicator, BackHandler, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, View, Appearance, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
@@ -98,6 +98,7 @@ function Raiz() {
   const [mesInicio, setMesInicio] = useState('');
   const [escolhendo, setEscolhendo] = useState(false);
   const [atualizando, setAtualizando] = useState(false);
+  const compacto = useWindowDimensions().width < 360;
   // com formulário alterado, pergunta antes de sair dele
   const seguir = (f: () => void) => sujo.v
     ? confirmar('Descartar o que você digitou?', 'As alterações desta tela não foram salvas.', () => { sujo.v = false; f(); }) : f();
@@ -138,7 +139,9 @@ function Raiz() {
   const hora = new Date().getHours();
   const saudacao = app.gestor ? 'Gestor' : hora < 12 ? 'Bom dia,' : hora < 18 ? 'Boa tarde,' : 'Boa noite,';
   const atual = app.hoje().slice(0, 7), mes = mesInicio || atual;
-  const rotuloMes = `${nomeMes(mes)[0].toUpperCase()}${nomeMes(mes).slice(1, 3)} ${mes.slice(0, 4)}`;
+  const rotuloMes = `${nomeMes(mes)[0].toUpperCase()}${nomeMes(mes).slice(1, 3)} ${compacto ? mes.slice(2, 4) : mes.slice(0, 4)}`;
+  // gestor: o mês fica sempre no cabeçalho (Início, Motorista, Empresas e Dias), como na web
+  const comMes = app.gestor && ['inicio', 'motorista', 'empresas', 'dias'].includes(r.tela);
   const meses = [...new Set([atual, somaMes(atual, -1), mes, ...app.boot!.meses])].sort().reverse();
   const redondo = { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: '#FFFFFF33', alignItems: 'center', justifyContent: 'center' } as const;
   return (
@@ -146,19 +149,19 @@ function Raiz() {
       <View key={tema} style={{ flex: 1, backgroundColor: C.bg }}>
         <StatusBar style="light" />
         <SafeAreaView edges={['top', 'left', 'right']} style={{ backgroundColor: C.deep, borderBottomLeftRadius: 16, borderBottomRightRadius: 16 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: E.s3, paddingHorizontal: E.s4, paddingVertical: E.s3 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: compacto ? E.s2 : E.s3, paddingHorizontal: compacto ? E.s3 : E.s4, paddingVertical: E.s3 }}>
             {pilha.length > 1
               ? <Pressable accessibilityRole="button" accessibilityLabel="Voltar" onPress={nav.voltar} style={{ width: 44, height: 44, justifyContent: 'center' }}><Icone n="voltar" cor={C.white} /></Pressable>
               : <Simbolo size={34} neg />}
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontFamily: F.t, color: C.onDark, fontSize: 13 }}>{saudacao}</Text>
+            <View style={{ flex: 1, minWidth: 0, flexShrink: 1 }}>
+              <Text numberOfLines={1} style={{ fontFamily: F.t, color: C.onDark, fontSize: 13 }}>{saudacao}</Text>
               <Text numberOfLines={1} style={{ fontFamily: F.h, color: C.white, fontSize: 17 }}>{app.eu.nome}</Text>
               {app.offline || app.pend.length ? <Text style={{ fontFamily: F.m, color: C.onDark, fontSize: 12 }}>
                 {[app.offline ? 'offline' : '', app.pend.length ? `${app.pend.length} aguardando envio` : ''].filter(Boolean).join(' · ')}
               </Text> : null}
             </View>
-            {app.gestor && r.tela === 'inicio' ? (
-              <Pressable accessibilityRole="button" accessibilityLabel="Mês exibido" onPress={() => setEscolhendo(true)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1, borderColor: '#FFFFFF33' }}>
+            {comMes ? (
+              <Pressable accessibilityRole="button" accessibilityLabel={`Mês exibido: ${nomeMes(mes)}`} onPress={() => setEscolhendo(true)} style={{ flexDirection: 'row', flexShrink: 0, alignItems: 'center', gap: compacto ? 4 : 6, minHeight: 44, paddingHorizontal: compacto ? 10 : 14, borderRadius: 22, borderWidth: 1, borderColor: '#FFFFFF33' }}>
                 <Text style={{ fontFamily: F.tb, fontSize: 13, color: C.white }}>{rotuloMes}</Text><Icone n="chevron_b" size={13} cor={C.white} />
               </Pressable>
             ) : null}
@@ -168,7 +171,7 @@ function Raiz() {
         <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
           <ScrollView key={pilha.length + r.tela} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: E.s4, gap: E.s4, paddingBottom: 40 }}
             refreshControl={<RefreshControl refreshing={atualizando} onRefresh={async () => { setAtualizando(true); await app.carregar(); setAtualizando(false); }} colors={[C.btn]} tintColor={C.act} />}>
-            <Tela {...(r as any)} {...(r.tela === 'inicio' ? { mes, onMes: setMesInicio } : {})} />
+            <Tela {...(r as any)} {...(app.gestor && ['inicio', 'motorista', 'empresas', 'dias'].includes(r.tela) ? { mes, onMes: setMesInicio } : {})} />
           </ScrollView>
         </KeyboardAvoidingView>
         <SafeAreaView edges={['bottom', 'left', 'right']} style={{ backgroundColor: C.card }}>
