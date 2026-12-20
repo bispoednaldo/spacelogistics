@@ -32,7 +32,7 @@ export function Destaque({ rotulo, mes, atual, anteriores, campo = 'ger', extra,
         <View style={{ width: 88, height: 88, alignItems: 'center', justifyContent: 'center' }}>
           <Svg width={88} height={88} viewBox="0 0 100 100" style={{ position: 'absolute' }}>
             <Circle cx="50" cy="50" r="40" fill="none" stroke="#FFFFFF33" strokeWidth="12" />
-            <Circle cx="50" cy="50" r="40" fill="none" stroke={C.orange} strokeWidth="12" strokeLinecap="round" strokeDasharray={`${p * circ} ${circ}`} rotation="-90" origin="50, 50" />
+            <Circle cx="50" cy="50" r="40" fill="none" stroke={p >= 1 ? C.ok : C.orange} strokeWidth="12" strokeLinecap="round" strokeDasharray={`${p * circ} ${circ}`} rotation="-90" origin="50, 50" />
           </Svg>
           <Text style={{ fontFamily: F.h, color: C.white, fontSize: 14 }}>{num(p * 100, 0)}%</Text>
         </View>
@@ -48,7 +48,7 @@ export function Destaque({ rotulo, mes, atual, anteriores, campo = 'ger', extra,
         {meta && meta > 0 ? (
           <View accessible accessibilityLabel={`${pct(v / meta)} da meta de ganhos de ${brl(meta)}`} style={{ gap: 4, marginTop: E.s1 }}>
             <View style={{ height: 8, borderRadius: 4, backgroundColor: '#FFFFFF33', overflow: 'hidden' }}>
-              <View style={{ height: 8, width: `${Math.max(0, Math.min(1, v / meta)) * 100}%`, backgroundColor: C.orange }} />
+              <View style={{ height: 8, width: `${Math.max(0, Math.min(1, v / meta)) * 100}%`, backgroundColor: v / meta >= 1 ? C.ok : C.orange }} />
             </View>
             <T v="mut" cor={C.onDark}>{pct(v / meta)} da meta de {brl(meta)}</T>
           </View>

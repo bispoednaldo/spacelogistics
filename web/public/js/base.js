@@ -204,7 +204,7 @@ document.addEventListener('click',async ev=>{
   await flush();await carregar(true);
 });
 // versão do aplicativo web (a mesma do cache em sw.js; um teste confere que as duas andam juntas)
-const WEB_VERSAO='p75';
+const WEB_VERSAO='p76';
 // nova versão do app: o service worker novo assumiu o controle; avisa e deixa recarregar quando não há formulário aberto
 let novaVersaoAvisada=false;
 function avisarNovaVersao(){
@@ -212,7 +212,13 @@ function avisarNovaVersao(){
   const dlg=document.getElementById('dlg');
   if(dlg&&dlg.open){dlg.addEventListener('close',()=>setTimeout(avisarNovaVersao,300),{once:true});return}
   novaVersaoAvisada=true;
-  avisoAcao('Nova versão disponível.','Recarregar',()=>location.reload(),60000);
+  // mesmo desenho do aviso do app: título em cima; "Atualizar" e "Depois" lado a lado na linha de baixo (fica até a pessoa escolher)
+  const x=document.getElementById('upd');x.textContent='';
+  const t=document.createElement('b');t.textContent='Nova versão disponível.';
+  const a=document.createElement('button');a.type='button';a.className='p ua';a.textContent='Atualizar';a.onclick=()=>{x.hidden=true;location.reload()};
+  const d=document.createElement('button');d.type='button';d.className='ud';d.textContent='Depois';d.onclick=()=>{x.hidden=true};
+  const bs=document.createElement('div');bs.className='ub';bs.append(a,d);
+  x.append(t,bs);x.hidden=false;
 }
 try{
   if('serviceWorker' in navigator){

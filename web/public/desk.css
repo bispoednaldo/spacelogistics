@@ -77,6 +77,11 @@ html[data-layout=desk] .evtip{z-index:5}
 /* Relatórios: duas colunas (período | tipo e exportação) */
 html[data-layout=desk] #v-rel>.card{max-width:1000px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 40px;padding:20px 24px;margin:0}
 html[data-layout=desk] #v-rel .rcol>label:first-child{margin-top:0!important}
+html[data-layout=desk] #v-rel .rsel{display:contents}
+html[data-layout=desk] #v-rel .r1{grid-column:1;grid-row:1/span 3}
+html[data-layout=desk] #v-rel .r3{grid-column:2;grid-row:1}
+html[data-layout=desk] #v-rel #rprev{grid-column:2;grid-row:2}
+html[data-layout=desk] #v-rel .r4{grid-column:2;grid-row:3}
 /* Configurações: menu das seções à esquerda e conteúdo à direita */
 html[data-layout=desk] #v-cfg{display:grid;grid-template-columns:230px minmax(0,1fr);column-gap:24px;row-gap:0;align-items:start}
 html[data-layout=desk] #v-cfg>*{grid-column:2;min-width:0;max-width:900px}
@@ -91,19 +96,7 @@ html[data-layout=desk] #v-conta>.vers{grid-column:1/-1;text-align:left}
 @media(max-width:1280px){html[data-layout=desk] #v-rel>.card{grid-template-columns:1fr}html[data-layout=desk] #v-conta{grid-template-columns:1fr}}
 
 /* Ficha (Motorista e Empresas): calendário, régua de comparação e registros do mês */
-.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
-.cd{height:auto;aspect-ratio:1/1;border-radius:10px;padding:8px 10px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;text-align:left;font:inherit;color:var(--tx);border:1px solid transparent;min-width:0;width:100%}
-button.cd{cursor:pointer;margin:0}
-button.cd:hover{filter:brightness(.97)}
-.cd .cn{font-size:12px;font-weight:600;color:var(--mut)}
-.cd .cv{display:block;font-size:24px;line-height:1.1;font-weight:700}
 
-.cd.ok{background:var(--okbg)}
-.cd.bad{background:color-mix(in srgb,var(--bad) 13%,var(--card))}
-.cd.n{background:var(--seg)}
-.cd.z{background:var(--bg);border-color:var(--bd)}
-.cd.fut{background:var(--card);border:1px dashed var(--bd)}
-.cd.on{box-shadow:0 0 0 2px var(--tx)}
 /* Dias: barra de filtros, "mostrar mais", cabeçalhos ordenáveis */
 .mais{display:flex;justify-content:center;padding:14px}
 .mais button{width:auto;padding:0 18px;min-height:40px}
@@ -116,7 +109,6 @@ button.lnk{background:none;border:0;color:var(--act);font-weight:700;padding:0;w
 .vazio{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:28px}
 .vazio .p{width:auto;padding:0 18px;min-height:44px}
 
-.cd.out{outline:2px solid var(--bad);outline-offset:-3px}
 
 /* respiro entre blocos: cada tela empilha os blocos com o mesmo vão, sem margens próprias */
 html[data-layout=desk] :is(#v-res,#v-mot,#v-emp,#dk-dias):not([hidden]){display:flex;flex-direction:column;gap:var(--gap)}

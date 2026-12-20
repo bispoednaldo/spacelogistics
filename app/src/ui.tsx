@@ -84,9 +84,10 @@ export function SeletorMes({ mes, max, onChange }: { mes: string; max: string; o
 export const Kpi = ({ l, v, cor }: { l: string; v: string; cor?: string }) => (
   <View style={[s.card, { flexGrow: 1, flexBasis: '46%', padding: E.s4, gap: E.s1 }]}><Text style={s.mut}>{l}</Text><Text style={[s.h2, cor ? { color: cor } : null]}>{v}</Text></View>
 );
-export const Barra = ({ valor, cor = C.btn, fundo = C.track }: { valor: number; cor?: string; fundo?: string }) => (
+// `concluida`: meta batida (100% ou mais) deixa a barra verde; as demais barras não mudam
+export const Barra = ({ valor, cor = C.btn, fundo = C.track, concluida }: { valor: number; cor?: string; fundo?: string; concluida?: boolean }) => (
   <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(Math.max(0, Math.min(1, valor || 0)) * 100) }} style={{ height: 8, borderRadius: 4, backgroundColor: fundo, overflow: 'hidden' }}>
-    <View style={{ height: 8, width: `${Math.max(0, Math.min(1, valor || 0)) * 100}%`, backgroundColor: cor }} />
+    <View style={{ height: 8, width: `${Math.max(0, Math.min(1, valor || 0)) * 100}%`, backgroundColor: concluida ? C.ok : cor }} />
   </View>
 );
 // duas ou três colunas iguais (campos lado a lado)

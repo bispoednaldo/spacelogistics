@@ -243,7 +243,7 @@ await T('abertura com 90 dias: mês antigo é carregado ao ser escolhido', async
   assert.equal(M.js("Object.keys(docs).includes('2025-01-10')"), false); assert.equal(M.js("mesesSrv.includes('2025-01')"), true);
   M.view('dias'); M.q('#mes').value = '2025-01'; M.ev(M.q('#mes'), 'change');
   assert.match(M.q('#dias-list').textContent, /Carregando/); await sleep(300);
-  assert.match(M.q('#dias-list').textContent, /10\/01/); assert.match(M.q('#dias-list').textContent, /33 entregues/); assert.equal(M.js("Object.keys(docs).includes('2025-01-10')"), true);
+  assert.match(M.q('#dias-list').textContent, /10\/01/); assert.match(M.q('#dias-list').textContent, /Entregues\s*33/); assert.equal(M.js("Object.keys(docs).includes('2025-01-10')"), true);
   M.view('rel'); await sleep(30); assert.ok([...M.d.querySelectorAll('#rmes option')].some((o) => o.value === '2025-01'));
   await handle(new Request(`https://a.com/api/dias/${idJ}/2025-01-10`, { method: 'DELETE', headers: { 'x-app': '1', 'cf-access-jwt-assertion': em.emitir('chefe@x.com') } }), env);
 });
@@ -698,7 +698,7 @@ await T('motorista: Total do período, dias sem registro no calendário, abrir d
   { const qd = X.q('#dm-q'), dig = (v) => { qd.value = v; qd.dispatchEvent(new X.w.Event('input', { bubbles: true })); }; dig('zzzz'); assert.equal(X.q('#dias-tot'), null, 'total respeita o filtro'); dig(''); assert.ok(X.q('#dias-tot')); }
   // calendário: rodapé com dias sem registro, colapsável, com Pedir liberação quando bloqueado
   X.js(`(()=>{const m=hoje().slice(0,7);resMes=dMes(m,-1);return 1})()`); X.view('res'); X.js(`(()=>{resMes=dMes(hoje().slice(0,7),-1);render();return 1})()`); await sleep(40);
-  assert.ok(X.q('#v-res details.nr summary'), 'lista recolhida das datas sem registro'); assert.ok(X.q('#v-res [data-pl]'), 'Pedir liberação em dia bloqueado'); assert.equal(X.q('#v-res').textContent.includes('Dias não trabalhados'), false);
+  assert.ok(X.q('#v-res details.nr summary'), 'lista recolhida das datas sem registro'); assert.ok(X.q('#v-res [data-pl]'), 'Pedir liberação em dia bloqueado'); assert.ok(X.q('#v-res .calc .nrf .prog.a'), 'rodapé Dias não trabalhados com barra dentro do calendário'); assert.equal(X.d.querySelectorAll('#v-res .nrf').length, 1, 'um só bloco de dias não trabalhados');
   // abrir dia existente
   const k = X.js('Object.keys(docs).sort().pop()');
   X.view('res'); X.q('#add').click(); X.type(X.q('#f_date'), k); await sleep(10);
@@ -710,7 +710,9 @@ await T('motorista: Total do período, dias sem registro no calendário, abrir d
   // títulos de cartão são cabeçalhos
   assert.ok(X.d.querySelectorAll('[role=heading]').length >= 1);
   // nova versão: só com o formulário fechado
-  X.js(`(()=>{novaVersaoAvisada=false;avisarNovaVersao();return 1})()`); assert.match(X.q('#toast').textContent, /Nova versão disponível/); assert.ok(X.q('#toast .ta'));
+  X.js(`(()=>{novaVersaoAvisada=false;avisarNovaVersao();return 1})()`); assert.match(X.q('#upd').textContent, /Nova versão disponível/); assert.equal(X.q('#upd').hidden, false);
+  { const bs = [...X.d.querySelectorAll('#upd .ub button')].map((b) => b.textContent); assert.deepEqual(bs, ['Atualizar', 'Depois'], 'botões lado a lado, na linha de baixo'); assert.equal(X.q('#upd .ub').previousElementSibling.tagName, 'B', 'título em cima, botões embaixo');
+    X.d.querySelectorAll('#upd .ub button')[1].click(); assert.equal(X.q('#upd').hidden, true, 'Depois dispensa o aviso'); }
 });
 await T('fila de envios: sem_acesso/inativo/sessão pausam e mantêm; só validação vai a não aceitos; hoje em Brasília', async () => {
   const X = await abrir('joao@x.com'); await sleep(30);
@@ -771,7 +773,7 @@ await T('C) Últimos 6 meses: gestor (filtro de empresa) e motorista; carregamen
   assert.equal(X.js('seisDados({emp:"zzz"},"ger").every(x=>x.vazio)'), true, 'respeita o filtro');
   const mesAnt = X.js('seisMeses()[0]'); X.js(`(mesErro['${mesAnt}']='Sem conexão.',render(),1)`); assert.match(sec().textContent, /Não foi possível carregar/); assert.ok(X.q('#v-res [data-retry6]'));
   X.js(`(delete mesErro['${mesAnt}'],mesCarregando.add('${mesAnt}'),render(),1)`); assert.ok(sec().querySelector('[aria-busy=true]'), 'carregando'); X.js(`(mesCarregando.delete('${mesAnt}'),render(),1)`);
-  const V = await abrir('joao@x.com'); await sleep(60); V.view('res'); await sleep(100); assert.match(V.q('#v-res .pn.s6').textContent, /Líquido por mês/);
+  const V = await abrir('joao@x.com'); await sleep(60); V.view('res'); await sleep(100); assert.match(V.q('#v-res .s6a').textContent, /ganho líquido do mês/); assert.equal(V.d.querySelectorAll('#v-res .s6a .s6c').length, 12, '6 colunas de valor + 6 de taxa');
 });
 await T('D) Volume em queda: -25% ou mais, ≥3 dias em cada janela, por motorista e por empresa, tocável', async () => {
   const X = await abrir('chefe@x.com'); X.view('res'); injeta(X);
@@ -853,5 +855,27 @@ await T('ids únicos nas telas Motorista e Empresas; sw.js guarda a página e co
   assert.doesNotMatch(fs.readFileSync(new URL('../public/manifest.json', import.meta.url), 'utf8'), /orientation/);
 });
 
+// ---------- p76 ----------
+await T('p76: barra de meta fica verde em 100%; calendário igual ao do app; aviso de atualização', async () => {
+  const X = await abrir('joao@x.com'); await sleep(40);
+  X.js(`(()=>{metaD={mes:0.01,pv:1,pt:'mes'};view='meta';drawMeta();return 1})()`);
+  assert.equal(X.d.querySelectorAll('#v-meta .prog.ok').length, 2, 'meta mensal e de pacotes batidas: duas barras verdes');
+  X.js(`(()=>{metaD={mes:99999999,pv:99999999,pt:'sem'};drawMeta();return 1})()`);
+  assert.equal(X.d.querySelectorAll('#v-meta .prog.ok').length, 0, 'abaixo de 100%: barras na cor normal');
+  assert.ok(/--barra:#12A150/i.test(CSS) && /\.prog\.ok i\{background:var\(--barra\)\}/.test(CSS));
+  X.js(`(()=>{metaD=null;return 1})()`);
+  X.view('res'); await sleep(60);
+  const cal = X.q('#v-res .calc'); assert.ok(cal, 'bloco calendário');
+  assert.match(cal.textContent, /dia a dia/); assert.match(cal.textContent, /toque num dia para ver o ganho/);
+  assert.equal(cal.querySelectorAll('.cal>.cw').length, 7, 'cabeçalho dom a sáb');
+  const d1 = cal.querySelector('button.cd[data-cal]'); assert.ok(d1 && d1.querySelector('.cr .cn') && d1.querySelector('.cv'), 'célula: dia em cima, pacotes embaixo');
+  d1.click(); assert.equal(cal.querySelector('.cdet').hidden, false, 'detalhe do dia abaixo da grade'); assert.match(cal.querySelector('.cdet').textContent, /Ganho bruto/); assert.ok(d1.classList.contains('sel'));
+  d1.click(); assert.equal(cal.querySelector('.cdet').hidden, true);
+  assert.equal(X.d.querySelectorAll('#v-res .caltip').length, 0, 'sem tooltip flutuante');
+  const ordem = [...X.d.querySelectorAll('#v-res>.card,#v-res>.pn,#v-res>.hero')].map((e) => (e.querySelector('b,h3') || e).textContent.trim());
+  const iq = ordem.findIndex((t) => /Quinzenas do mês/.test(t)), i6 = ordem.findIndex((t) => /Últimos 6 meses/.test(t)), ic = ordem.findIndex((t) => /dia a dia/.test(t));
+  assert.ok(ic > -1 && iq > ic && i6 > iq, 'ordem do app: calendário, quinzenas, últimos 6 meses');
+  assert.equal(ordem.some((t) => /Dias de destaque/.test(t)), false, 'motorista não tem Dias de destaque (como no app)');
+});
 console.log(`\n${ok} testes de front-end OK`);
 process.exit(0);

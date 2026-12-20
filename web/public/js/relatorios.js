@@ -395,14 +395,14 @@ function drawConta(){
   const box=$('#v-conta');box.innerHTML='';box.append(mk$('h2','Conta'));
   const c=mk$('div',null,'card');
   c.append(mk$('b',eu.nome||eu.email),mk$('div',eu.email,'mut'),mk$('div','Perfil: '+p,'mut'));
-  const vp=[eu.veic,eu.placa].filter(Boolean).join(' - ');if(eu.motorista&&vp)c.append(mk$('div','Veículo: '+vp,'mut'));
+  if(eu.motorista)c.append(mk$('div','Veículo: '+(eu.veic||'não informado')+(eu.placa?' · placa '+eu.placa:''),'mut'));
   box.append(c);
   if(n){const w=mk$('div',null,'card');w.append(mk$('div',plu(n,'alteração','alterações')+' aguardando envio. Serão enviadas quando houver conexão.','mut'));const b=mk$('button','Enviar agora');b.type='button';b.style.marginTop='8px';b.onclick=async()=>{await flush();await carregar(true);drawConta()};w.append(b);box.append(w)}
   if(eu.gestor&&eu.motorista){
     const mc=mk$('div',null,'card');mc.append(mk$('b','Modo de uso'));
     const mt=mk$('div',null,'tabs');mt.style.margin='8px 0 0';
     [['gestor','Gestor'],['motorista','Motorista']].forEach(([v,t])=>{const b=mk$('button',t);b.type='button';b.dataset.modo=v;if((v==='motorista')===modoP)b.className='on';b.onclick=()=>setModo(v);mt.append(b)});
-    mc.append(mt,mk$('div','Gestor: todos os motoristas e empresas, sem despesas. Motorista: só os seus dias, com as suas despesas, que ficam neste aparelho.','mut'));box.append(mc);
+    mc.append(mt);box.append(mc);
   }
   if(!isG()&&eu.motorista)box.append(cardDesp());
   const tc=mk$('div',null,'card');tc.append(mk$('b','Tema'));

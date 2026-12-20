@@ -165,7 +165,7 @@ function dkResHtml(m,comp){
 function metaHeroHtml(ganho,mg,parcial){
   if(!(mg>0))return '';
   const p=Math.max(0,Math.min(100,ganho/mg*100));
-  return `<div class="hmeta"><div class="hl2">Meta de ganhos ${brl(mg)}${parcial?' (empresas com meta)':''} · <b>${pct(ganho/mg)}</b></div><div class="prog" role="img" aria-label="Meta de ganhos: ${pf(p)}% atingido"><i style="width:${p.toFixed(1)}%"></i></div><div class="hl2">${ganho>=mg?'meta atingida':'faltam '+brl(mg-ganho)}</div></div>`;
+  return `<div class="hmeta"><div class="hl2">Meta de ganhos ${brl(mg)}${parcial?' (empresas com meta)':''} · <b>${pct(ganho/mg)}</b></div><div class="prog${ganho>=mg?' ok':''}" role="img" aria-label="Meta de ganhos: ${pf(p)}% atingido"><i style="width:${p.toFixed(1)}%"></i></div><div class="hl2">${ganho>=mg?'meta atingida':'faltam '+brl(mg-ganho)}</div></div>`;
 }
 function dkRes(box,m,comp){const R=dkResHtml(m,comp);box.innerHTML=R.h;dkFitEvo(box,R.evo)}
 
@@ -189,29 +189,27 @@ function dkKbF(s,metaSuc,dp,bon,V){
   return gsKpis(K,K.length>6?4:3);
 }
 // meta de ganhos do mês (só Empresas)
-const dkMetaCard=(s,mg)=>mg>0?`<div class="card cmp"><div class="row sp"><b>Meta de ganhos do mês</b><b>${pct(s.ger/mg)}</b></div><div class="prog"><i style="width:${Math.min(100,Math.max(0,s.ger/mg*100))}%"></i></div><div class="mut">${brl(s.ger)} de ${brl(mg)} · faltam ${brl(Math.max(0,mg-s.ger))}</div></div>`:'';
+const dkMetaCard=(s,mg)=>mg>0?`<div class="card cmp"><div class="row sp"><b>Meta de ganhos do mês</b><b>${pct(s.ger/mg)}</b></div><div class="prog${s.ger>=mg?' ok':''}"><i style="width:${Math.min(100,Math.max(0,s.ger/mg*100))}%"></i></div><div class="mut">${brl(s.ger)} de ${brl(mg)} · faltam ${brl(Math.max(0,mg-s.ger))}</div></div>`:'';
 const dkTxCell=(o,mt)=>{const t=dkTx(o);const c=isNaN(t)||!(mt>0)?'':t*100>=mt?'pos':'neg';return `<span class="tx ${c}">${pct(t)}${c==='neg'?'<small class="ab">abaixo<span class="sr"> da meta</span></small>':metaTxt(t,mt)}</span>`};
 /* ---- Ficha (Motorista e Empresas): calendário do mês, régua de comparação e registros do mês ---- */
 const DKSEG=['var(--rk0)','var(--rk1)','var(--rk2)','var(--rk3)','var(--rk4)'];
-// calendário: um quadrado por dia com os pacotes; verde = taxa na meta, vermelho = abaixo; tracejado = ainda não chegou
+// calendário (igual ao do app): um quadrado por dia com os pacotes; \u2713 verde = taxa na meta, ↓ vermelho = abaixo; tracejado = ainda não chegou
 function dkCal(rows,cur,metaSuc,mot){
-  const ult=new Date(+cur.slice(0,4),+cur.slice(5),0).getDate(),pd=n=>cur+'-'+String(n).padStart(2,'0'),hk=hoje(),curMes=cur===hk.slice(0,7);
+  const ult=new Date(+cur.slice(0,4),+cur.slice(5),0).getDate(),pd=n=>cur+'-'+String(n).padStart(2,'0'),hk=hoje();
   const off=(new Date(+cur.slice(0,4),+cur.slice(5)-1,1).getDay());
   const hd=['dom','seg','ter','qua','qui','sex','sáb'].map(d=>`<div class="cw">${d}</div>`).join('');
-  let c='<div></div>'.repeat(off);const AM=dkAcimaMedia(rows),OUT=AM.out,MU=AM.mu;
+  let c='<div class="cd0"></div>'.repeat(off);const AM=dkAcimaMedia(rows),OUT=AM.out,MU=AM.mu,dm2=new Set(rows.map(r=>r[0])).size>1;
   for(let n=1;n<=ult;n++){
-    const k=pd(n),ds=rows.filter(r=>r[0]===k).map(r=>r[1]),fut=curMes&&k>hk,on=curMes&&k===hk;
+    const k=pd(n),ds=rows.filter(r=>r[0]===k).map(r=>r[1]),on=k===hk,fut=k>hk;
     if(ds.length){
-      const o=calc(ds),t=o.suc,cls=!(metaSuc>0)||isNaN(t)?'n':t*100>=metaSuc?'ok':'bad';
-      const inner=`<span class="cn">${n}</span><b class="cv">${num(o.ent,0)}</b>`,
-        mtx=cls==='ok'?'na meta':cls==='bad'?'abaixo da meta':'',
-        tt=`${dbr(k)}: ${num(o.ent,0)} pacotes · taxa ${pct(t)}${mtx?' ('+mtx+')':''} · ${isG()?brl(o.ger):'líquido '+brl(o.liq)}`+` · ${plu(o.fal,'insucesso','insucessos')} (média do mês ${num(MU,0)}/dia${OUT[k]?', acima da média':''})`;
-      const liq=!isG()&&+o.liq!==+o.ger?`<span class="tr"><i>Líquido</i><b>${brl(o.liq)}</b></span>`:'',al=!!OUT[k];
-      const tip=`<b class="th">${dbr(k)}</b><span class="tg"><i>Ganho no dia</i><strong>${brl(o.ger)}</strong></span>${liq}<span class="tr"><i>Pacotes</i><b>${num(o.ent,0)}</b></span><span class="tr"><i>Taxa</i><b>${pct(t)}${mtx?' · '+mtx:''}</b></span><span class="tr${al?' al':''}"><i>Insucessos no dia</i><b>${num(o.fal,0)}</b></span><span class="tr"><i>Média de insucessos do mês</i><b>${num(MU,0)}/dia</b></span>${al?'<span class="ta">Insucessos acima da média do mês</span>':''}`;
-      c+=`<button type="button" class="cd ${cls}${on?' on':''}${al?' out':''}" data-cal="${k}" data-tip="${esc(tip)}" aria-label="${esc(tt)}">${inner}</button>`;
-    }else c+=`<div class="cd z${fut?' fut':''}${on?' on':''}" title="${dbr(k)}: ${fut?'ainda sem registro':'sem registro'}"><span class="cn">${n}</span></div>`;
+      const o=calc(ds),t=o.suc,al=!!OUT[k],tem=metaSuc>0&&!isNaN(t),ok=tem&&t*100>=metaSuc,bad=tem&&!ok,
+        cls=ok?'ok':bad?'bad':'n',mtx=ok?'na meta':bad?'abaixo da meta':'';
+      const tt=`${dbr(k)}: ${num(o.ent,0)} pacotes${mtx?', '+mtx:''}${al?', insucessos acima da média':''}`;
+      const det=`<b>${dbr(k)} · ${isG()?brl(o.ger):brl(o.liq)+' líquidos'}</b><span class="mut">${plu(o.ent,'pacote','pacotes')} · taxa ${pct(t)} · ${plu(o.fal,'insucesso','insucessos')}${dm2?` (média ${num(MU,0)}/dia${o.fal>MU?', acima da média':''})`:''}</span>${isG()&&!(+o.dep)?'':`<span class="mut">Ganho bruto ${brl(o.ger)}</span>`}`;
+      c+=`<button type="button" class="cd ${cls}${on?' hj':''}${al?' out':''}" data-cal="${k}" data-det="${esc(det)}" aria-pressed="false" aria-label="${esc(tt)}"><span class="cr"><span class="cn">${n}</span>${mtx?`<span class="cs">${ok?'\u2713':'↓'}</span>`:''}</span><b class="cv">${num(o.ent,0)}</b></button>`;
+    }else c+=`<div class="cd z${fut?' fut':''}${on?' hj':''}" aria-label="${dbr(k)}: sem registro"><span class="cr"><span class="cn">${n}</span></span></div>`;
   }
-  return `<div class="calw"><div class="cal" role="group" aria-label="Pacotes entregues por dia; toque num dia para ver o ganho">${hd}${c}</div><div class="caltip" role="status" hidden></div></div>`;
+  return `<div class="calw"><div class="cal" role="group" aria-label="Pacotes entregues por dia; toque num dia para ver o ganho">${hd}${c}</div><div class="cdet" role="status" hidden></div></div>`;
 }
 // régua: do menor ao maior valor do grupo; ponto vermelho = o item aberto, cinzas = os demais
 function dkRegua(l,vals,id,fm){
@@ -441,21 +439,11 @@ document.addEventListener('keydown',ev=>{
   else if(/^[1-6]$/.test(k)){setView(V[+k-1])}
 });
 
-// calendário: toque/clique num dia com lançamento mostra o ganho do dia (não abre o lançamento)
-function calTip(btn){
-  const w=btn.closest('.calw');if(!w)return;const tip=w.querySelector('.caltip'),on=w.querySelector('.cd.sel');
-  w.querySelectorAll('.cd.sel').forEach(x=>x.classList.remove('sel'));
-  if(on===btn){tip.hidden=true;return}
-  btn.classList.add('sel');tip.innerHTML=btn.dataset.tip;tip.hidden=false;
-  const a=btn.getBoundingClientRect(),b=w.getBoundingClientRect(),tw=tip.offsetWidth,th=tip.offsetHeight;
-  tip.style.left=Math.max(0,Math.min(b.width-tw,a.left-b.left+a.width/2-tw/2)).toFixed(0)+'px';
-  const acima=a.top-b.top-th-6,abaixo=a.bottom-b.top+6;
-  // prefere acima do dia; senão abaixo; sempre dentro do bloco do calendário (nunca sobre outros blocos)
-  const y=acima>=0?acima:abaixo;tip.style.top=Math.max(0,Math.min(b.height-th,y)).toFixed(0)+'px';
+// calendário: toque/clique num dia com lançamento mostra o ganho do dia abaixo da grade (não abre o lançamento)
+function calSel(btn){
+  const w=btn.closest('.calw');if(!w)return;const det=w.querySelector('.cdet'),on=btn.classList.contains('sel');
+  w.querySelectorAll('.cd.sel').forEach(x=>{x.classList.remove('sel');x.setAttribute('aria-pressed','false')});
+  if(on){det.hidden=true;return}
+  btn.classList.add('sel');btn.setAttribute('aria-pressed','true');det.innerHTML=btn.dataset.det;det.hidden=false;
 }
-document.addEventListener('click',ev=>{
-  const c=ev.target.closest('.cal [data-cal]');
-  if(c){calTip(c);return}
-  document.querySelectorAll('.caltip').forEach(t=>{if(!ev.target.closest('.caltip')){t.hidden=true;t.closest('.calw').querySelectorAll('.cd.sel').forEach(x=>x.classList.remove('sel'))}});
-});
-document.addEventListener('keydown',ev=>{if(ev.key==='Escape')document.querySelectorAll('.caltip').forEach(t=>{t.hidden=true;t.closest('.calw').querySelectorAll('.cd.sel').forEach(x=>x.classList.remove('sel'))})});
+document.addEventListener('click',ev=>{const c=ev.target.closest('.cal [data-cal]');if(c)calSel(c)});

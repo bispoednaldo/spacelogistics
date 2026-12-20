@@ -120,10 +120,11 @@ function insucessosHtml(rows,meta){
   const D=rows.map(([k,e])=>({k,fal:+e.fal||0,tot:(+e.ent||0)+(+e.fal||0)})).filter(d=>d.tot);
   const fal=D.reduce((a,d)=>a+d.fal,0);if(!fal)return '';
   const tot=D.reduce((a,d)=>a+d.tot,0),sem=D.filter(d=>!d.fal).length,list=rows.map(r=>r[1]);
-  const grupos=[['Por empresa',porEmpresa(list,false)]];if(isG())grupos.push(['Por motorista',porMotorista(list,false)]);
+  const grupos=[];if(isG()){grupos.push(['Por empresa',porEmpresa(list,false)]);grupos.push(['Por motorista',porMotorista(list,false)])}
   const gh=grupos.map(([t,L])=>{L=L.filter(o=>o.rotas>0);if(L.length<2)return '';const mx=Math.max(1,...L.map(o=>o.fal));
     return `<div style="margin-top:12px"><div class="mut">${t}</div>${L.sort((a,b)=>b.fal-a.fal).slice(0,5).map(o=>`<div style="margin-top:6px"><div class="row sp"><span>${esc(o.nome)}</span><b>${num(o.fal,0)}</b></div><div class="prog" role="img" aria-label="${esc(o.nome)}: ${plu(o.fal,'insucesso','insucessos')}"><i style="width:${(o.fal/mx*100).toFixed(1)}%"></i></div></div>`).join('')}</div>`}).join('');
-  return `<div class="card"><b style="display:block;margin-bottom:8px">Onde estão os insucessos</b><div><b>${plu(fal,'insucesso','insucessos')}</b> em ${num(tot,0)} pacotes (${pct(fal/tot)})</div><div class="mut" style="margin-top:4px">Média de ${num(fal/D.length,1)} por dia com registro · ${sem} de ${plu(D.length,'dia','dias')} sem insucesso</div>${gh}</div>`;
+  const sucT=tot?(tot-fal)/tot:NaN;
+  return `<div class="card ins"><b>Onde estão os insucessos</b><div>${plu(fal,'insucesso','insucessos')} em ${num(tot,0)} pacotes (${pct(sucT)} de sucesso).</div><div class="mut">Média de ${num(fal/D.length,1)} por dia com registro · ${plu(sem,'dia','dias')} sem nenhum insucesso</div>${gh}</div>`;
 }
 const semanaCurta=k=>['dom','seg','ter','qua','qui','sex','sáb'][new Date(k+'T12:00:00').getDay()];
 // itens de aviso (estruturados): m = texto do celular; t/d/a/ak = título, detalhe, ação e atributo do botão (painel desktop)
@@ -248,14 +249,10 @@ function mselHtml(mes,at){
 }
 const kc=(l,v,s,cls='')=>`<div class="kpi kc"><div class="l">${l}</div><div class="v ${cls}">${v}</div><div class="s">${s||''}</div></div>`;
 function despDonut(ce,s){
-  if(!ce.length)return `<div class="card"><b>Despesas do mês</b><div class="mut" style="margin-top:6px">${ic('lock','sm')} Sem despesas neste mês. Elas ficam só neste aparelho.</div></div>`;
-  const tot=ce.reduce((t,x)=>t+x[1],0)||1,C=2*Math.PI*38;let off=0;
-  const cor=c=>PALD[Math.max(0,CATS.indexOf(c))%PALD.length];
-  const segs=ce.map(([c,v])=>{const len=v/tot*C,el=`<circle cx="50" cy="50" r="38" fill="none" stroke="${cor(c)}" stroke-width="16" stroke-dasharray="${len.toFixed(1)} ${(C-len).toFixed(1)}" stroke-dashoffset="${(-off).toFixed(1)}" transform="rotate(-90 50 50)"/>`;off+=len;return el}).join('');
-  return `<div class="card"><div class="row sp"><b>Despesas do mês</b><span class="mut">${ic('lock','sm')} só neste aparelho</span></div>
-    <div class="dn" style="margin-top:12px"><svg role="img" aria-label="Despesas por categoria: ${ce.map(([c,v])=>c+' '+pf(v/tot*100)+'%').join(', ')}" width="124" height="124" viewBox="0 0 100 100">${segs}</svg>
-    <div class="lg">${ce.map(([c,v])=>`<div><i style="background:${cor(c)}"></i><span>${esc(c)}</span><b>${brl(v)}</b><span class="mut" style="width:38px;text-align:right">${pf(v/tot*100)}%</span></div>`).join('')}</div></div>
-    <div class="row sp" style="border-top:1px solid var(--bd);margin-top:12px;padding-top:10px"><span></span><b>${brl(s.dep)}</b></div></div>`;
+  const hd=`<div class="row sp"><b>Despesas do mês</b><span class="mut dl">${ic('lock','sm')} só neste aparelho</span></div>`;
+  if(!ce.length)return `<div class="card dsp">${hd}<div class="mut">Sem despesas neste mês. Elas ficam só neste aparelho.</div></div>`;
+  const tot=ce.reduce((t,x)=>t+x[1],0)||1;
+  return `<div class="card dsp">${hd}${ce.map(([c,v],i)=>`<div class="dsl"><div class="row sp"><span class="mut">${esc(c)} · ${pct(v/tot)}</span><b>${brl(v)}</b></div><div class="prog" role="img" aria-label="${esc(c)}: ${pct(v/tot)}"><i style="width:${(v/tot*100).toFixed(1)}%;background:var(--rk${i%5})"></i></div></div>`).join('')}<b class="dst2">${brl(s.dep)}</b></div>`;
 }
 const EVOK='entregas_evo';
 let evoV=(()=>{try{return localStorage.getItem(EVOK)==='sem'?'sem':'dia'}catch(e){return 'dia'}})();
@@ -298,7 +295,7 @@ function renderRes(){
   if(G){$('#v-res').innerHTML=h+dkResHtml(cur,comp).h;return}
   {
     const M=lerMeta(),pm=M.mes>0?Math.min(100,Math.max(0,s.liq/M.mes*100)):0,C=2*Math.PI*40;
-    h+=`<div class="hero rg">${M.mes>0?`<svg aria-hidden="true" width="92" height="92" viewBox="0 0 100 100" style="flex:none"><circle cx="50" cy="50" r="40" fill="none" stroke="var(--hero-trk)" stroke-width="12"/><circle cx="50" cy="50" r="40" fill="none" stroke="var(--ring)" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(pm/100*C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 50 50)"/><text x="50" y="55" text-anchor="middle" font-weight="800" font-size="15" fill="#fff">${pf(pm)}%</text></svg>`:''}
+    h+=`<div class="hero rg">${M.mes>0?`<svg aria-hidden="true" width="92" height="92" viewBox="0 0 100 100" style="flex:none"><circle cx="50" cy="50" r="40" fill="none" stroke="var(--hero-trk)" stroke-width="12"/><circle cx="50" cy="50" r="40" fill="none" stroke="${pm>=100?'var(--barra)':'var(--laranja)'}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(pm/100*C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 50 50)"/><text x="50" y="55" text-anchor="middle" font-weight="800" font-size="15" fill="#fff">${pf(pm)}%</text></svg>`:''}
       <div style="min-width:0"><div class="hl2">Líquido no mês</div><div class="hv m">${brl(s.liq)}</div>${compHero(cur,s,'','liq')}</div></div>`;
     if(!(meta.empresas||[]).length)h+=`<div class="card hoje" role="status"><div><b>Nenhuma empresa liberada. Fale com o gestor.</b><div class="mut">Assim que ele liberar uma empresa para você, o registro do dia aparece aqui.</div></div></div>`;
     else if(isCur){
@@ -315,9 +312,9 @@ function renderRes(){
     const V=compVar(cur,rows,null)||{};
     h+=`<div class="card kl">${R('Pacotes entregues',subKpi(plu(s.fal,'insucesso','insucessos'),V.ent),num(s.ent,0))}${R('Taxa de sucesso',subKpi(kSuc,V.suc),pct(s.suc),sucCls)}${R('Líquido por hora',subKpi(`${isNaN(s.pph)?'—':num(s.pph,0)} pacotes/h`,V.rh),isNaN(s.rh)?'—':brl(s.rh))}${R('Líquido por parada',porParada(s),isNaN(s.rpar)?'—':brl(s.rpar))}${R('Horas trabalhadas',`${s.dias?fmtH(s.hr/s.dias):'—'} por dia`,fmtH(s.hr))}</div>`;
   }
-  h+=dkDestaques(rows,metaSuc)+insucessosHtml(rows,metaSuc);
-  if(!G)h+=`<div class="card"><b style="display:block;margin-bottom:8px">${(x=>x[0].toUpperCase()+x.slice(1))(mname(cur))} dia a dia</b><div class="mut" style="margin-bottom:8px;font-size:12px">Pacotes entregues${metaSuc>0?' · verde = na meta, vermelho = abaixo da meta':''} · toque num dia para ver o ganho</div>${dkCal(rows,cur,metaSuc,eu.id)}${diasFaltaHtml(cur,rows)}</div>`;
-  if(!G){h+=dkCompMesHtml(cur,rows,null,'liq','card');h+=seisMesesHtml(null,'liq',340,230)+dkQuinzHtml(rows,cur,metaSuc,{mot:eu.id})}
+  h+=(G?dkDestaques(rows,metaSuc):'')+insucessosHtml(rows,metaSuc);
+  if(!G){const fd0=diasFaltaHtml(cur,rows);if(rows.length||fd0)h+=`<div class="card calc"><b>${(x=>x[0].toUpperCase()+x.slice(1))(mname(cur))} dia a dia</b><div class="mut">Pacotes entregues${metaSuc>0?' · \u2713 verde = na meta, ↓ vermelho = abaixo da meta':''} · toque num dia para ver o ganho</div>${dkCal(rows,cur,metaSuc,eu.id)}${fd0}</div>`}
+  if(!G){h+=dkQuinzHtml(rows,cur,metaSuc,{mot:eu.id})+seisMesesHtml(null,'liq',340,230,metaSuc||0)+dkCompMesHtml(cur,rows,null,'liq','card')}
   if(!comp){
     const E=empresas(), pe=pe0;
     if(!G&&pe.some(o=>o.rotas>0)&&(E.length>1||E.some(x=>+x.metaGanho||+x.metaSuc))){
@@ -343,13 +340,14 @@ const porParada=s=>num(s.par,0)+' paradas no mês'+minParada(s);
 // rodapé do calendário do motorista: dias sem registro em % e a lista das datas (recolhida), cada uma com Registrar ou Pedir liberação
 function diasFaltaHtml(m,rows,h=hoje()){
   const d=diasParados(rows.map(r=>r[0]),m,h);if(!d)return '';
-  const feitos=new Set(rows.map(r=>r[0])),ult=m<h.slice(0,7)?new Date(+m.slice(0,4),+m.slice(5),0).getDate():+h.slice(8)-(feitos.has(h)?0:1),falta=[];
-  for(let n=ult;n>=1;n--){const k=m+'-'+String(n).padStart(2,'0');if(!feitos.has(k))falta.push(k)}
-  const rod=`<div class="mut nrf"><b>${d.parados} de ${plu(d.total,'dia','dias')}</b> sem registro (${pct(d.pct)})${m===h.slice(0,7)?' até hoje':''}</div>`;
-  if(!falta.length)return rod;
+  const feitos=new Set(rows.map(r=>r[0])),ult=new Date(+m.slice(0,4),+m.slice(5),0).getDate(),falta=[];
+  // dias já passados sem registro (hoje só entra depois de lançado: o dia ainda está aberto)
+  for(let n=1;n<=ult;n++){const k=m+'-'+String(n).padStart(2,'0');if(k<h&&!feitos.has(k))falta.push(k)}
+  const rod=`<div class="nrf"><div class="row sp"><b>Dias não trabalhados</b><b>${pct(d.pct)}</b></div><div class="prog a" role="img" aria-label="${pct(d.pct)} dos dias sem registro"><i style="width:${(d.pct*100).toFixed(1)}%"></i></div><div class="mut">${d.parados} de ${plu(d.total,'dia','dias')} sem registro${m===h.slice(0,7)?' até hoje':''}</div>`;
+  if(!falta.length)return rod+'</div>';
   const li=falta.map(k=>{const lk=travado(k,eu.id);
-    return `<div class="row sp nrl"><span>${fd(k)}${lk?' '+ic('lock','sm'):''}</span>${lk?(pedAberto(k)?'<span class="mut">pedido enviado</span>':`<button type="button" class="g" data-pl="${k}" aria-label="Pedir liberação de ${dbr(k)}">Pedir liberação</button>`):`<button type="button" data-nr="${k}" aria-label="Registrar ${dbr(k)}">Registrar</button>`}</div>`}).join('');
-  return rod+`<details class="nr"><summary>Ver as datas sem registro (${falta.length})</summary>${li}</details>`;
+    return `<div class="row sp nrl"><span>${semanaCurta(k)}, ${dbr(k)}${lk?' · bloqueado':''}${lk&&pedAberto(k)?' · pedido enviado':''}</span>${lk?(pedAberto(k)?'':`<button type="button" data-pl="${k}" aria-label="Pedir liberação de ${dbr(k)}">Pedir liberação</button>`):`<button type="button" data-nr="${k}" aria-label="Registrar ${dbr(k)}">Registrar</button>`}</div>`}).join('');
+  return rod+`<details class="nr"><summary>Ver as datas sem registro</summary>${li}</details></div>`;
 }
 function diasParados(datas,mes,h=hoje()){
   if(mes>h.slice(0,7))return null;
@@ -393,26 +391,26 @@ function drawMeta(){
   const box=$('#v-meta');if(!metaD)metaD=lerMeta();const M=metaD;box.innerHTML='';
   const cur=hoje().slice(0,7),sm=calc(inMonth(cur).map(r=>r[1])),[a,b]=semAtual();
   const pacSem=Object.keys(entries).filter(k=>k>=a&&k<=b).reduce((t,k)=>t+calc([entries[k]]).ent,0),pacMes=sm.ent;
-  const h2=mk$('h2','Minhas metas');h2.style.cssText='font-size:24px;font-weight:800;letter-spacing:-.01em;margin:0';box.append(h2,mk$('div','Só você vê e edita. '+(metaSrvAtivo?'Ficam salvas na sua conta e valem em qualquer aparelho.':'Ficam salvas neste aparelho.')+(metaPend()?' Há alterações aguardando envio.':''),'mut metanota'));
-  const bar=(v,m)=>{const d=mk$('div',null,'prog'),i=document.createElement('i');i.style.width=Math.min(100,Math.max(0,m>0?v/m*100:0))+'%';d.append(i);return d};
+  const h2=mk$('h2','Minhas metas');h2.style.cssText='margin:0';box.append(h2,mk$('div','Só você vê e edita. '+(metaSrvAtivo?'Ficam salvas na sua conta e aparecem em qualquer aparelho em que você entrar.':'Ficam salvas neste aparelho.')+(metaPend()?' Há alterações aguardando envio.':''),'mut metanota'));
+  const bar=(v,m)=>{const d=mk$('div',null,'prog'),i=document.createElement('i');i.style.width=Math.min(100,Math.max(0,m>0?v/m*100:0))+'%';d.classList.toggle('ok',m>0&&v>=m);d.append(i);return d};
   const fld=(inp,pre,suf)=>{const d=mk$('div',null,'fld');if(pre)d.append(mk$('span',pre));d.append(inp);if(suf)d.append(mk$('span',suf));return d};
-  const c1=mk$('div',null,'card');c1.style.cssText='margin-top:14px;display:flex;flex-direction:column;gap:10px';
-  const l1=mk$('label','Meta mensal (R$)'),i1=document.createElement('input');l1.style.cssText='font-size:14px;font-weight:700;color:var(--tx);margin:0';l1.htmlFor=i1.id='mm';i1.placeholder='0,00';moeda(i1,M.mes,v=>{M.mes=Math.max(0,v);up1()});
-  const f1=fld(i1,'R$');f1.classList.add('on');
+  const c1=mk$('div',null,'card');c1.style.cssText='margin-top:14px;display:flex;flex-direction:column;gap:12px';
+  const l1=mk$('label','Meta mensal (R$)'),i1=document.createElement('input');l1.htmlFor=i1.id='mm';i1.placeholder='0,00';moeda(i1,M.mes,v=>{M.mes=Math.max(0,v);up1()});
+  const f1=i1;
   const t1=mk$('div',null,'mut');
   const p1=bar(sm.liq,M.mes);
-  const up1=()=>{const v=parseBR(i1.value);t1.textContent=v>0?`Já fez ${brl(sm.liq)} (${pf(Math.min(100,sm.liq/v*100))}%). Faltam ${brl(Math.max(0,v-sm.liq))}.`:'Defina um valor para acompanhar o progresso no Início.';p1.firstChild.style.width=Math.min(100,v>0?sm.liq/v*100:0)+'%'};
-  c1.append(l1,f1,p1,t1);
-  const c2=mk$('div',null,'card');c2.style.cssText='display:flex;flex-direction:column;gap:10px';c2.append(mk$('b','Meta de pacotes entregues'));
+  const up1=()=>{const v=parseBR(i1.value);t1.textContent=v>0?`Já fez ${brl(sm.liq)} (${pf(Math.min(100,sm.liq/v*100))}%). Faltam ${brl(Math.max(0,v-sm.liq))}.`:'Defina um valor para acompanhar o progresso no Início.';p1.firstChild.style.width=Math.min(100,v>0?sm.liq/v*100:0)+'%';p1.classList.toggle('ok',v>0&&sm.liq>=v)};
+  const g1=mk$('div');g1.append(l1,f1);c1.append(g1,p1,t1);
+  const c2=mk$('div',null,'card');c2.style.cssText='display:flex;flex-direction:column;gap:12px';c2.append(mk$('b','Meta de pacotes entregues'));
   const tg=mk$('div',null,'tabs');tg.style.margin='0';tg.setAttribute('role','group');tg.setAttribute('aria-label','Período da meta');
   [['sem','Semanal'],['mes','Mensal']].forEach(([v,t])=>{const x=mk$('button',t);x.type='button';x.dataset.mp=v;x.setAttribute('aria-pressed',M.pt===v);if(M.pt===v)x.className='on';x.onclick=()=>{M.pt=v;drawMeta()};tg.append(x)});
   const i2=document.createElement('input');i2.type='number';i2.step='1';i2.inputMode='numeric';i2.value=M.pv||'';i2.placeholder='0';
-  const l2=mk$('label',M.pt==='sem'?'Pacotes por semana':'Pacotes por mês');l2.htmlFor=i2.id='mp';l2.style.cssText='font-size:13px;margin:0';
+  const l2=mk$('label',M.pt==='sem'?'Pacotes por semana':'Pacotes por mês');l2.htmlFor=i2.id='mp';
   const feito=M.pt==='sem'?pacSem:pacMes,t2=mk$('div',null,'mut');
   const p2=bar(feito,M.pv);
-  const up2=()=>{const v=+i2.value||0;t2.textContent=v>0?`${M.pt==='sem'?'Esta semana':'Este mês'}: ${num(feito,0)} de ${num(v,0)} pacotes (${pf(Math.min(100,feito/v*100))}%).`:'Defina uma quantidade para acompanhar.';p2.firstChild.style.width=Math.min(100,v>0?feito/v*100:0)+'%'};
+  const up2=()=>{const v=+i2.value||0;t2.textContent=v>0?`${M.pt==='sem'?'Esta semana':'Este mês'}: ${num(feito,0)} de ${num(v,0)} pacotes (${pf(Math.min(100,feito/v*100))}%).`:'Defina uma quantidade para acompanhar.';p2.firstChild.style.width=Math.min(100,v>0?feito/v*100:0)+'%';p2.classList.toggle('ok',v>0&&feito>=v)};
   i2.oninput=()=>{M.pv=Math.max(0,Math.round(+i2.value||0));up2()};
-  c2.append(tg,l2,fld(i2,'','pacotes'),p2,t2);
+  const g2=mk$('div');g2.append(l2,i2);c2.append(tg,g2,p2,t2);
   const sv=mk$('button','Salvar metas');sv.type='button';sv.className='p pl';sv.onclick=async()=>{
     if(!gravMeta(M))return;
     const salvo={...M};metaD=null;const est=await enviarMeta(salvo);
@@ -487,22 +485,26 @@ function dkDiasEscopo(m){
 // "Total do período": soma do que está na lista (respeita mês, quinzena, empresa, motorista e busca). L = [[data, motorista, dia]]
 function diasTotalHtml(L,desk,escopo){
   if(!L.length)return '';
-  const c=calc(L.map(r=>r[2])),dias=new Set(L.map(r=>r[0])).size,G=isG(),N=desk?'':'';
+  const c=calc(L.map(r=>r[2])),dias=new Set(L.map(r=>r[0])).size,G=isG();
+  if(!desk){ // celular: igual ao app (cartão com fundo de abas, título com os dias e três colunas)
+    const K=[['Entregues',num(c.ent,0)],['Taxa',pct(c.suc)],['Horas',c.hr?fmtH(c.hr):'—'],[G?'Ganho':'Ganho bruto',brl(c.ger)]];
+    if(!G)K.push(['Despesas',brl(c.dep)],['Líquido',brl(c.liq)]);
+    return `<div class="card tot3" id="dias-tot"><b>Total do período · ${plu(dias,'dia','dias')}</b><div class="t3">${K.map(k=>`<div><div class="mut">${k[0]}</div><b>${k[1]}</b></div>`).join('')}</div></div>`;
+  }
   const K=[['Dias',String(dias),plu(L.length,'registro','registros')],['Entregues',num(c.ent,0),plu(c.fal,'insucesso','insucessos')],['Taxa de sucesso',pct(c.suc),''],['Horas',c.hr?fmtH(c.hr):'—',c.par?plu(c.par,'parada','paradas'):''],
     G?['Ganho',brl(c.ger),'']:['Ganho bruto',brl(c.ger),'']];
   if(!G)K.push(['Despesas',brl(c.dep),''],['Líquido',brl(c.liq),'']);
   const it=k=>`<div class="kpi kc"><div class="l">${k[0]}</div><div class="v">${k[1]}</div><div class="s">${k[2]||''}</div></div>`;
-  return desk?`<section class="pn" id="dias-tot"><header class="ph"><h3>Total do período</h3><span class="mut sm">${esc(escopo||'')}</span></header><div class="tpg tpd">${K.map(it).join('')}</div></section>`
-    :`<div class="card" id="dias-tot"><b>Total do período</b>${escopo?`<div class="mut">${esc(escopo)}</div>`:''}<div class="tpg">${K.map(it).join('')}</div></div>`;
+  return `<section class="pn" id="dias-tot"><header class="ph"><h3>Total do período</h3><span class="mut sm">${esc(escopo||'')}</span></header><div class="tpg tpd">${K.map(it).join('')}</div></section>`;
 }
 const diasFiltrado=()=>!!(dkDQ||dkDMot||dkDEmp||dkDPer);
-function diasLimpa(){dkDQ=dkDMot=dkDEmp=dkDPer='';dkDLim=100;const b=$('#dias-bar');if(b)b.dataset.sig='';renderDias(true)}
+function diasLimpa(){diasLimM=40;dkDQ=dkDMot=dkDEmp=dkDPer='';dkDLim=100;const b=$('#dias-bar');if(b)b.dataset.sig='';renderDias(true)}
 // barra de busca e filtros da lista de Dias; criada uma vez e mantida entre renderizações (o foco não se perde)
 function diasBar(todas){
   let bar=$('#dias-bar');
   if(!bar){bar=document.createElement('div');bar.id='dias-bar';bar.className='dbar';$('#dias-list').before(bar);
-    bar.addEventListener('input',e=>{if(e.target.id==='dm-q'){dkDQ=e.target.value;renderDias(true)}});
-    bar.addEventListener('change',e=>{const t=e.target;if(t.id==='dm-m')dkDMot=t.value;else if(t.id==='dm-e')dkDEmp=t.value;else if(t.id==='dm-p')dkDPer=t.value;else return;renderDias(true)});
+    bar.addEventListener('input',e=>{if(e.target.id==='dm-q'){dkDQ=e.target.value;diasLimM=40;renderDias(true)}});
+    bar.addEventListener('change',e=>{const t=e.target;if(t.id==='dm-m')dkDMot=t.value;else if(t.id==='dm-e')dkDEmp=t.value;else if(t.id==='dm-p')dkDPer=t.value;else return;diasLimM=40;renderDias(true)});
     bar.addEventListener('click',e=>{if(e.target.closest('#dm-x'))diasLimpa()})}
   const mots=[...new Set(todas.map(r=>r[1]))],E=empresas();
   if(dkDMot&&!mots.includes(dkDMot))dkDMot='';
@@ -510,12 +512,14 @@ function diasBar(todas){
   if(bar.dataset.sig===sig&&bar.querySelector('#dm-q')){const x=bar.querySelector('#dm-x');if(x)x.hidden=!diasFiltrado();return}
   bar.dataset.sig=sig;
   const op=(v,l,on)=>`<option value="${esc(v)}"${on?' selected':''}>${esc(l)}</option>`;
-  bar.innerHTML=`<input id="dm-q" type="search" inputmode="search" placeholder="${isG()?'Buscar dia, motorista ou empresa':'Ex.: 12/12 ou sáb'}" aria-label="Buscar dias" value="${esc(dkDQ)}" autocomplete="off">`
-    +(comEmp?`<select id="dm-e" aria-label="Filtrar por empresa">${op('','Todas as empresas',!dkDEmp)}${E.map(x=>op(x.id,x.nome||'Empresa',x.id===dkDEmp)).join('')}</select>`:'')
-    +(comMot?`<select id="dm-m" aria-label="Filtrar por motorista">${op('','Todos os motoristas',!dkDMot)}${mots.map(i=>op(i,motNome(i),i===dkDMot)).join('')}</select>`:'')
-    +`<select id="dm-p" aria-label="Filtrar por período">${[['','Mês inteiro'],['1','1ª quinzena (1 a 15)'],['2','2ª quinzena (16 em diante)']].map(([v,l])=>op(v,l,v===dkDPer)).join('')}</select>`
+  const L=(l,id,h)=>`<div class="dbf"><label for="${id}">${l}</label>${h}</div>`;
+  bar.innerHTML=L('Buscar dias','dm-q',`<input id="dm-q" type="search" inputmode="search" placeholder="${isG()?'Buscar dia, motorista ou empresa':'Ex.: 12/12 ou sáb'}" aria-label="Buscar dias" value="${esc(dkDQ)}" autocomplete="off">`)
+    +(comMot?L('Motorista','dm-m',`<select id="dm-m" aria-label="Filtrar por motorista">${op('','Todos os motoristas',!dkDMot)}${mots.map(i=>op(i,motNome(i),i===dkDMot)).join('')}</select>`):'')
+    +(comEmp?L('Empresa','dm-e',`<select id="dm-e" aria-label="Filtrar por empresa">${op('','Todas as empresas',!dkDEmp)}${E.map(x=>op(x.id,x.nome||'Empresa',x.id===dkDEmp)).join('')}</select>`):'')
+    +L('Período','dm-p',`<select id="dm-p" aria-label="Filtrar por período">${[['','Mês inteiro'],['1','1ª quinzena (1 a 15)'],['2','2ª quinzena (16 em diante)']].map(([v,l])=>op(v,l,v===dkDPer)).join('')}</select>`)
     +`<button type="button" id="dm-x" class="ghost"${diasFiltrado()?'':' hidden'}>Limpar</button>`;
 }
+let diasLimM=40;
 function renderDias(semCarga){
   if(isG())pillMes(month);{const r=$('#dm-row');if(r)r.hidden=isG()}
   if(!semCarga&&precisaCarga(month)){const m0=month;$('#mes').innerHTML=months().map(m=>`<option value="${m}" ${m===month?'selected':''}>${cap(mname(m))}</option>`).join('');diasBar(docsMonth(month));$('#dias-list').innerHTML='<div class="card mut">Carregando…</div>';garantirMes(m0).then(()=>{if(view==='dias'&&month===m0)renderDias(true)});return}
@@ -523,8 +527,21 @@ function renderDias(semCarga){
   const todas=docsMonth(month);diasBar(todas);
   const est=estadoMes(month);if(est){$('#dias-list').innerHTML=est;return}
   const rows=diasFiltra(todas), nm=isG();
-  $('#dias-list').innerHTML=diasTotalHtml(rows,false,dkDiasEscopo(month))+`<div class="card">${bannerMes()}${rows.length?rows.map(([k,mot,e])=>{const l=(+e.gan||0)-(+e.dep||0),t=(+e.ent||0)+(+e.fal||0);
-    return `<div class="it" role="button" tabindex="0" data-k="${k}" data-m="${esc(mot)}"><div><b>${travado(k,mot)?ic('lock','sm')+' ':''}${fd(k)}${travado(k,mot)&&pedAberto(k)?'<span class="mut" style="font-weight:500"> · pedido enviado</span>':''}${nm?' · '+esc(motNome(mot,(e.rotas||[])[0])):''}</b><div class="mut dmeta"><span>${plu(e.ent,'entregue','entregues')}</span>${+e.fal?`<span>${plu(e.fal,'insucesso','insucessos')}</span>`:''}${t?`<span>taxa ${pf(e.ent/t*100)}%</span>`:''}${(+e.bon||+e.bex)?`<span>bônus ${brl((+e.bon||0)+(+e.bex||0))}</span>`:''}</div><div class="mut">${esc([...new Set(rotasDe(e).map(r=>empNome(r.emp,r)))].join(', ')||'—')}</div><div class="mut dmeta">${+e.hr?`<span>${fmtH(e.hr)}</span>`:''}${+e.par?`<span>${plu(e.par,'parada','paradas')}</span>`:''}</div>${rotasLinha(e)}</div><div style="text-align:right"><b>${brl(l)}</b><div class="mut">${isG()?'Ganho':'Líquido'}</div>${!isG()&&+e.dep>0?`<div class="mut">bruto ${brl(+e.gan||0)}</div>`:''}</div></div>`}).join(''):(todas.length?'<div class="vazio"><b>Nenhum dia com esses filtros</b><div class="mut">Ajuste a busca, a empresa ou o período.</div><button type="button" class="ghost" data-dm-x>Limpar filtros</button></div>':'<div class="mut">Nenhum registro neste mês.</div>')}</div>`;
+  const lim=diasLimM,vis=rows.slice(0,lim),bn=bannerMes();
+  const cel=(l,v)=>`<div><div class="mut">${l}</div><b>${v}</b></div>`;
+  const card=([k,mot,e])=>{const l=(+e.gan||0)-(+e.dep||0),t=(+e.ent||0)+(+e.fal||0),lk=travado(k,mot),bon=(+e.bon||0)+(+e.bex||0),ped=lk&&!isG()&&pedAberto(k);
+    const emp=[...new Set(rotasDe(e).map(r=>empNome(r.emp,r)))].join(', ');
+    return `<div class="card it dc" role="button" tabindex="0" data-k="${k}" data-m="${esc(mot)}" aria-label="${semanaCurta(k)}, ${dbr(k)}${nm?', '+esc(motNome(mot,(e.rotas||[])[0])):''}${lk?', bloqueado':''}${ped?', pedido de liberação enviado':''}, abrir o dia"><div class="dch"><div class="dcl"><div class="dct">${lk?ic('lock','sm')+' ':''}${semanaCurta(k)}, ${dbr(k)}</div>${nm?`<div class="dcm">${esc(motNome(mot,(e.rotas||[])[0]))}</div>`:''}${emp?`<div class="mut">${esc(emp)}</div>`:''}${ped?'<div class="dcp">Pedido de liberação enviado</div>':''}</div><div class="dcr"><div class="mut">${isG()?'Ganho':'Líquido'}</div><h3>${brl(l)}</h3>${!isG()&&+e.dep>0?`<div class="mut">bruto ${brl(+e.gan||0)}</div>`:''}</div></div><div class="t3">${cel('Entregues',num(e.ent,0))}${cel('Insucessos',num(e.fal,0))}${cel('Taxa',t?pct(e.ent/t):'—')}${cel('Horas',+e.hr?fmtH(e.hr):'—')}${+e.par?cel('Paradas',num(e.par,0)):''}${bon?cel('Bônus',brl(bon)):''}</div></div>`};
+  $('#dias-list').innerHTML=(bn?`<div class="card">${bn}</div>`:'')+diasTotalHtml(rows,false,dkDiasEscopo(month))+(rows.length?vis.map(card).join('')
+    +(rows.length>lim?`<button type="button" class="dmais" id="dm-mais">Mostrar mais (${rows.length-lim} restantes)</button>`:'')
+    +`<button type="button" class="dmais" id="dm-csv">Compartilhar CSV</button>`
+    :(todas.length?'<div class="card vazio"><b>Nenhum registro com esses filtros.</b><button type="button" class="dmais" data-dm-x>Limpar filtros</button></div>':'<div class="card"><div class="mut">Nenhum registro neste mês.</div></div>'));
+  { const mb=$('#dm-mais');if(mb)mb.onclick=()=>{diasLimM+=50;renderDias(true)};
+    const cb=$('#dm-csv');if(cb)cb.onclick=()=>{const q=v=>'"'+String(v).replace(/"/g,'""')+'"';
+      const cab=['Data',...(isG()?['Motorista']:[]),'Empresas','Entregues','Insucessos','Taxa de sucesso','Horas','Paradas','Bônus',isG()?'Ganho':'Líquido'];
+      const lin=rows.map(([k,mot,e])=>{const t=(+e.ent||0)+(+e.fal||0);return [k,...(isG()?[motNome(mot,(e.rotas||[])[0])]:[]),[...new Set(rotasDe(e).map(r=>empNome(r.emp,r)))].join(', '),e.ent||0,e.fal||0,t?((e.ent/t*100).toFixed(2)).replace('.',','):'',e.hr||0,e.par||0,((+e.bon||0)+(+e.bex||0)).toFixed(2).replace('.',','),(((+e.gan||0)-(isG()?0:(+e.dep||0))).toFixed(2)).replace('.',',')]});
+      const txt='\ufeff'+[cab,...lin].map(r=>r.map(q).join(';')).join('\r\n');
+      try{const b=new Blob([txt],{type:'text/csv;charset=utf-8'}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download='dias-'+month+'.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);aviso('Arquivo dias-'+month+'.csv gerado.')}catch(e){aviso('Não foi possível gerar o CSV.')}}}
   document.querySelectorAll('#dias-list [data-dm-x]').forEach(b=>b.onclick=diasLimpa);
   document.querySelectorAll('#dias-list .it').forEach(b=>{const abre=()=>{if(travado(b.dataset.k,b.dataset.m)){bloqueioAcao(b.dataset.k);return}openForm(b.dataset.k,b.dataset.m)};b.onclick=abre;b.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();abre()}}});
 }

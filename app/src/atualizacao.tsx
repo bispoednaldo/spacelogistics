@@ -88,7 +88,7 @@ export default function Atualizacao() {
     }
   };
   // com formulário alterado, o app pode ser fechado pelo instalador: pergunta antes
-  const atualizar = () => (sujo.v ? confirmar('Há um lançamento em andamento', 'Se atualizar agora, o que você digitou pode ser perdido. Atualizar mesmo assim?', instalar) : instalar());
+  const atualizar = () => (sujo.v ? confirmar('Há um lançamento em andamento', 'Se atualizar, o que você digitou pode ser perdido. Atualizar mesmo assim?', instalar) : instalar());
   const abrirAjustes = () => IntentLauncher.startActivityAsync('android.settings.MANAGE_UNKNOWN_APP_SOURCES', { data: `package:${Application.applicationId}` }).catch(() => setErro('Abra Ajustes › Apps › Space Logistics › Instalar apps desconhecidos.'));
 
   const formulario = ['registro', 'usuario', 'empresa'].includes(tela);
@@ -96,10 +96,10 @@ export default function Atualizacao() {
   const baixando = progresso !== null;
   return (
     <View accessibilityLiveRegion="polite" style={[s.card, { position: 'absolute', left: 16, right: 16, bottom: bottom + 80, gap: 4, elevation: 12, borderWidth: 2, borderColor: C.act, paddingVertical: 8 }]}>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-        <T v="b" style={{ flex: 1, minWidth: 120 }}>Atualização {nova.versionName}</T>
-        <Botao titulo={baixando ? `Baixando… ${progresso}%` : 'Atualizar agora'} off={baixando} onPress={atualizar} style={{ minHeight: 44, paddingVertical: 4 }} />
-        {baixando ? null : <Botao titulo="Depois" tipo="sec" onPress={() => setDepois(nova.versionCode)} style={{ minHeight: 44, paddingVertical: 4 }} />}
+      <T v="b">Atualização {nova.versionName}</T>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <View style={{ flex: 1 }}><Botao titulo={baixando ? `Baixando… ${progresso}%` : 'Atualizar'} rotulo={baixando ? `Baixando atualização, ${progresso}%` : 'Atualizar'} off={baixando} onPress={atualizar} style={{ minHeight: 44, paddingVertical: 4 }} /></View>
+        <View style={{ flex: 1 }}><Botao titulo="Depois" tipo="sec" off={baixando} onPress={() => setDepois(nova.versionCode)} style={{ minHeight: 44, paddingVertical: 4 }} /></View>
       </View>
       {erro ? <T v="mut">{erro}</T> : null}
       {semPermissao ? <Botao titulo="Abrir ajustes de instalação" tipo="sec" onPress={abrirAjustes} /> : null}

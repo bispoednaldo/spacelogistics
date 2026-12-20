@@ -159,7 +159,7 @@ function drawRotas(){
     const t=document.createElement('b');t.textContent=nomeRota(r,i);
     if(rotasDraft.length>1){const head=document.createElement('div');head.className='row sp';head.append(t);
       const rm=document.createElement('button');rm.type='button';rm.className='g neg';rm.textContent='Remover rota';rm.onclick=()=>{rotasDraft.splice(i,1);drawRotas();preview()};head.append(rm);c.append(head)}
-    const wrap=(lab,el,cls)=>{const w=document.createElement('div');if(cls)w.className=cls;const l=document.createElement('label');l.textContent=lab;w.append(l,el);return w};
+    const wrap=(lab,el,cls)=>{const w=document.createElement('div');if(cls)w.className=cls;const l=document.createElement('label');l.textContent=lab+(/^(Entregues|Insucessos|Início|Término)$/.test(lab)?' *':'');w.append(l,el);return w};
     const mk=(f,lab,type,cls)=>{
       const n=document.createElement('input');n.type=type;n.dataset.f=f;
       if(type==='number'){n.step=(f==='un'||f==='bex'||f==='fx')?'0.01':'1';n.inputMode=(f==='un'||f==='bex'||f==='fx')?'decimal':'numeric'}
@@ -174,9 +174,9 @@ function drawRotas(){
       return wrap(lab,n,cls);
     };
     // linha 1: data (só na primeira rota) + empresa
-    const tr=document.createElement('div');tr.className='trow';if(i===0)tr.append(DW);
+    const tr=document.createElement('div');tr.className='trow';const col=(l,el)=>{const w=document.createElement('div');w.className='tcol';const lb=document.createElement('span');lb.className='tl';lb.textContent=l;lb.setAttribute('aria-hidden','true');w.append(lb,el);return w};if(i===0)tr.append(col('Data',DW));
     const perm=empsDe(formMot),orfa=r.emp&&!E.some(x=>x.id===r.emp),naoAss=r.emp&&!orfa&&!perm.some(x=>x.id===r.emp);
-    const chip=document.createElement('div');chip.className='chipf em';
+    const chip=document.createElement('div');chip.className='chipf';
     const ct=document.createElement('span');chip.append(ct);
     if(perm.length>1||orfa||naoAss){
       const sel=document.createElement('select');sel.setAttribute('aria-label','Empresa');
@@ -188,14 +188,14 @@ function drawRotas(){
       sel.onchange=()=>{r.emp=sel.value;const em=E.find(x=>x.id===sel.value);if(em){r.en=em.nome;if(+em.un)r.un=em.un;r.fx=+em.fx||0}drawRotas();preview()};
       chip.append(sel);
     }else ct.textContent=(perm[0]&&perm[0].nome)||r.en||'Empresa';
-    tr.append(chip);c.append(tr);
+    tr.append(col('Empresa',chip));c.append(tr);
     const gd=(cl,...xs)=>{const d=document.createElement('div');d.className=cl;d.append(...xs);return d};
     c.append(gd('g2',mk('ent','Entregues','number','bn ent'),mk('fal','Insucessos','number','bn fal')));
     c.append(gd('g3',mk('ini','Início','time','sm3'),mk('fim','Término','time','sm3'),mk('par','Paradas','number','sm3')));
     const emR=E.find(x=>x.id===r.emp),fixo=!!emR&&(+emR.fx>0)&&!(+emR.un>0); // empresa paga valor fixo por rota: sem valor por pacote
     if(!isG()&&!fixo&&!(+r.un)){const w=mk$('div','O gestor ainda não definiu o valor por pacote desta empresa.','mut neg');c.append(w)}
     const dt=document.createElement('details');dt.className='more';
-    const sm=document.createElement('summary');sm.textContent=fixo?'Detalhes da rota':'Valor por pacote e detalhes da rota';dt.append(sm);
+    const sm=document.createElement('summary');sm.textContent=(fixo||!isG())?'Detalhes da rota':'Valor por pacote e detalhes da rota';dt.append(sm);
     const g=document.createElement('div');g.className='f2';
     const nm=mk('nome','Nome da rota (opcional)','text');nm.style.gridColumn='1/-1';
     g.append(nm,...(fixo?[]:[mk('un','Valor por pacote (R$)','number')]),...((+r.fx||E.some(x=>+x.fx))?[mk('fx','Valor fixo da rota (R$)','number')]:[]),...(isG()?[mk('bex','Bônus manual (R$)','number')]:[]));
