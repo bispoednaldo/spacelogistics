@@ -27,6 +27,20 @@ jobs:
       - name: O cálculo do app é o mesmo da web
         run: cmp web/public/lib/calc.js app/src/calc.js
 
+  # PDF do Fechamento (app): bundla as contas reais com esbuild. Não bloqueia o APK.
+  app-fechamento:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: PDF do fechamento sai do mês escolhido
+        run: |
+          mkdir -p /tmp/esb && cd /tmp/esb && npm init -y >/dev/null && npm install --no-audit --no-fund esbuild
+          cd "$GITHUB_WORKSPACE" && NODE_PATH=/tmp/esb/node_modules node app/tests/quinzena_pdf.test.mjs
+
   # Chromium de verdade com a CSP do _headers. Por enquanto NÃO bloqueia o APK (continue-on-error): vira obrigatório quando estiver estável.
   navegador:
     runs-on: ubuntu-latest

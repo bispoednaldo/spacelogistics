@@ -155,7 +155,7 @@ function dkResHtml(m,comp){
   const dst=dkDestaques(rows,metaSuc),evo=H=>dkEvo(rows,m,metaSuc,mob?340:680,H||(mob?240:330));
   const muitas=!comp&&pe.filter(o=>o.rotas>0).length>1;
   let h=mob?av+hero+kp+dst+evo():`<div class="hy1">${hero}${kp}</div><div class="hy2"><div class="col">${av}${dst}</div>${evo()}</div>`;
-  h+=seisMesesHtml(comp?{emp:comp}:null,'ger',mob?340:980,mob?230:270)+dkPares(dkSemDiaHtml(rows,metaSuc),dkQuinzHtml(rows,m,metaSuc))+(comp?'':dkRentabHtml(rows))+dkPares(insucessosHtml(rows,metaSuc),dkCompMesHtml(m,rows,comp?{emp:comp}:null,'ger','pn'));
+  h+=seisMesesHtml(comp?{emp:comp}:null,'ger',mob?340:980,mob?230:270,mob?metaSuc||0:undefined)+dkPares(dkSemDiaHtml(rows,metaSuc),dkQuinzHtml(rows,m,metaSuc))+(comp?'':dkRentabHtml(rows))+dkPares(insucessosHtml(rows,metaSuc),dkCompMesHtml(m,rows,comp?{emp:comp}:null,'ger','pn'));
   h+=`<div class="hy3 dkrk${muitas?'':' one'}">${rankingHtml(list,comp)}${muitas?rankingHtml(list,comp,'emp'):''}</div>`;
   if(!comp)h+=dkDiasNaoHtml(m,rows,true,'pn');
   h+=dkTendHtml(comp?{emp:comp}:{},null,null,m);
@@ -243,7 +243,7 @@ function dkFichaHtml(o){
   const mob=!isDesk(),dst=dkDestaques(o.rows,o.metaSuc),evo=H=>dkEvo(o.rows,o.m,o.metaSuc,mob?340:680,H||(mob?240:330));
   const top=mob?`${o.hero}${o.kb}${o.metaCard||''}${dst}${evo()}`:`<div class="hy1">${o.hero}${o.kb}</div><div class="hy2"><div class="col">${o.metaCard||''}${dst}</div>${evo()}</div>`;
   const cmp=o.cmp||o.split?`<section class="pn">${o.cmp?`<header class="ph"><h3>${o.cmpT}</h3></header>${o.cmp}`:''}${o.split?`<header class="ph${o.cmp?' sb2':''}"><h3>${o.splT}</h3></header>${o.split}`:''}</section>`:'';
-  const h=top+seisMesesHtml(o.flt,'ger',mob?340:980,mob?230:270)+dkPares(dkCompMesHtml(o.m,o.rows,o.flt,'ger','pn'),cmp,dkSemDiaHtml(o.rows,o.metaSuc),dkQuinzHtml(o.rows,o.m,o.metaSuc,o.pg),insucessosHtml(o.rows,o.metaSuc))
+  const h=top+seisMesesHtml(o.flt,'ger',mob?340:980,mob?230:270,mob?o.metaSuc||0:undefined)+dkPares(dkCompMesHtml(o.m,o.rows,o.flt,'ger','pn'),cmp,dkSemDiaHtml(o.rows,o.metaSuc),dkQuinzHtml(o.rows,o.m,o.metaSuc,o.pg),insucessosHtml(o.rows,o.metaSuc))
     +(o.rank?`<div class="hy3 dkrk one">${o.rank}</div>`:'')+(o.tend||'')+o.regs;
   return {h,evo};
 }

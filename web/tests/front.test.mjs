@@ -19,7 +19,7 @@ const html = montarHtml(), CSS = fs.readFileSync(new URL('../public/app.css', im
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const errs = [];
 
-async function abrir(email, { modo = 'ok', storage, session } = {}) {
+async function abrir(email, { modo = 'ok', storage, session, desk } = {}) {
   const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'https://app.exemplo.com/', pretendToBeVisual: true, beforeParse(w) {
     w.confirm = () => true; // as confirmações são aceitas no teste
     w.addEventListener('error', (e) => errs.push(email + ': ' + e.message));
@@ -31,6 +31,7 @@ async function abrir(email, { modo = 'ok', storage, session } = {}) {
       w.Date = class extends R { constructor(...a) { if (a.length) super(...a); else super(base + R.now() - t0); } static now() { return base + R.now() - t0; } };
     }
     w.__modo = modo;
+    if (desk) { w.matchMedia = (q) => ({ matches: /min-width:\s*1100px/.test(q), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }); try { w.localStorage.setItem('entregas_perfil', 'g'); } catch (e) {} } // gestor em tela larga
     { const st = w.setTimeout.bind(w); w.setTimeout = (f, ms, ...a) => st(f, w.__rapido && ms === 12000 ? 20 : ms, ...a); }
     if (session) for (const [k, v] of Object.entries(session)) w.sessionStorage.setItem(k, v);
     w.fetch = async (url, o = {}) => {
@@ -355,7 +356,7 @@ await T('despesas ficam só no aparelho do motorista: não vão ao servidor, ao 
   K.w.fetch = async (u, o = {}) => { if (o.body) bodies.push(o.body); return f0(u, o); };
   K.js('(SKEW=9*864e5)'); K.view('dias'); K.q('#add').click(); assert.equal(K.q('#dwrap').hidden, false); assert.match(K.q('#dwrap').textContent, /só neste aparelho/);
   K.type(K.lab('Entregues'), '50'); preenche(K); K.type(K.lab('Início'), '08:00'); K.type(K.lab('Término'), '12:00'); K.type(K.q('#f_date'), '2026-12-10');
-  K.q('#dadd').click(); const lin = K.q('#desps .row'), sel = lin.querySelector('select'); sel.value = 'Multa'; K.ev(sel, 'change'); K.type(lin.querySelector('input'), '35');
+  K.q('#dadd').click(); const lin = K.q('#desps .fxi'); assert.equal(lin.querySelectorAll('.fxc').length, 7, 'categorias em botões, como no app'); assert.equal(lin.querySelector('.fxc.on').textContent, 'Combustível'); lin.querySelector('.fxc[data-cat=Multa]').click(); assert.equal(lin.querySelector('.fxc.on').textContent, 'Multa'); assert.equal(lin.querySelector('.fxc[data-cat=Multa]').getAttribute('aria-pressed'), 'true'); assert.equal(lin.querySelector('label').textContent, 'Valor (R$)'); assert.equal(lin.querySelector('.fxr').textContent, 'Remover'); K.type(lin.querySelector('input'), '35');
   submit(K); await sleep(250);
   assert.deepEqual(JSON.parse(K.w.localStorage.getItem('entregas_desp_' + idJ))['2026-12-10'], [{ cat: 'Multa', val: 35 }]);
   assert.ok(bodies.length > 0); bodies.forEach((b) => { const o = JSON.parse(b); assert.deepEqual(o.desp, []); assert.equal(o.dep, 0); assert.equal(b.includes('Multa'), false); });
@@ -620,7 +621,7 @@ await T('registrar dia: Insucessos nasce em 0; campo principal em branco não sa
   assert.equal(V.q('#dlg').open, true, 'não salva nem fecha com campo em branco');
   const inv = (l) => V.lab(l).parentElement.classList.contains('inv');
   assert.equal(inv('Insucessos'), false, 'insucessos já vale 0'); assert.equal(inv('Início'), true); assert.equal(inv('Término'), true); assert.equal(inv('Paradas'), true); assert.equal(inv('Entregues'), false, 'preenchido não fica vermelho');
-  assert.match(V.q('#fmsg').textContent, /Preencha os campos destacados/);
+  assert.match(V.q('#ferr').textContent, /Preencha os campos destacados/);
   { const f = V.lab('Início'); f.value = '08:00'; f.dispatchEvent(new V.w.Event('input', { bubbles: true })); } assert.equal(inv('Início'), false, 'borda some ao preencher');
   assert.match(CSS, /\.rt \.bn\.ent input\{color:var\(--ok\)\}\.rt \.bn\.fal input\{color:var\(--bad\)\}/, 'entregues verde, insucessos vermelho');
 });
@@ -765,7 +766,7 @@ await T('B) pagamento: gestor marca/desmarca no Fechamento (valor opcional, tota
   assert.match(V.js(`relData('q1',hoje().slice(0,7),{t:'m',id:'${id}'}).status`), /Pago em 01\/12/);
 });
 await T('C) Últimos 6 meses: gestor (filtro de empresa) e motorista; carregamento, erro e acessibilidade', async () => {
-  const X = await abrir('chefe@x.com'); X.view('res'); await sleep(60);
+  let X = await abrir('chefe@x.com', { desk: true }); X.view('res'); await sleep(60); assert.equal(X.js('isDesk()'), true);
   const sec = () => X.q('#v-res .pn.s6'); X.js('(resMes=hoje().slice(0,7),render(),1)');
   await sleep(150); assert.ok(sec(), 'card'); assert.match(sec().textContent, /Últimos 6 meses/);
   assert.equal(sec().querySelectorAll('svg text').length > 0 && /parcial/.test(sec().textContent), true); assert.ok(sec().querySelector('table.sr caption')); assert.match(sec().querySelector('svg').getAttribute('aria-label'), /Últimos 6 meses/);
@@ -773,6 +774,10 @@ await T('C) Últimos 6 meses: gestor (filtro de empresa) e motorista; carregamen
   assert.equal(X.js('seisDados({emp:"zzz"},"ger").every(x=>x.vazio)'), true, 'respeita o filtro');
   const mesAnt = X.js('seisMeses()[0]'); X.js(`(mesErro['${mesAnt}']='Sem conexão.',render(),1)`); assert.match(sec().textContent, /Não foi possível carregar/); assert.ok(X.q('#v-res [data-retry6]'));
   X.js(`(delete mesErro['${mesAnt}'],mesCarregando.add('${mesAnt}'),render(),1)`); assert.ok(sec().querySelector('[aria-busy=true]'), 'carregando'); X.js(`(mesCarregando.delete('${mesAnt}'),render(),1)`);
+  // gestor no celular: mesmo desenho do app (cartão com colunas e legenda em texto), com "bruto"
+  const M0 = await abrir('chefe@x.com'); M0.view('res'); await sleep(150); assert.equal(M0.js('isDesk()'), false); const Xo = X; X = M0;
+  assert.equal(X.q('#v-res .pn.s6'), null); assert.match(X.q('#v-res .s6a').textContent, /Barras: ganho bruto do mês\. Abaixo de cada mês: taxa de sucesso\./); assert.equal(X.d.querySelectorAll('#v-res .s6a .s6c').length, 12);
+  assert.equal(X.q('#v-res table.qz'), null, 'Quinzenas: sem tabela no celular'); assert.match(X.q('#v-res .qza').textContent, /Ganho bruto/); assert.doesNotMatch(X.q('#v-res .qza').textContent, /Ganho líquido/);
   const V = await abrir('joao@x.com'); await sleep(60); V.view('res'); await sleep(100); assert.match(V.q('#v-res .s6a').textContent, /ganho líquido do mês/); assert.equal(V.d.querySelectorAll('#v-res .s6a .s6c').length, 12, '6 colunas de valor + 6 de taxa');
 });
 await T('D) Volume em queda: -25% ou mais, ≥3 dias em cada janela, por motorista e por empresa, tocável', async () => {
@@ -834,7 +839,7 @@ await T('formulário: inteiros 0 a 5000 e paradas ≤ entregues + insucessos, co
   V.type(V.lab('Entregues'), '10'); V.type(V.lab('Insucessos'), '2'); V.type(V.lab('Paradas'), '13'); await sub();
   assert.equal(V.q('#dlg').open, true); assert.match(msg('Paradas').textContent, /Paradas não podem superar entregues \+ insucessos \(12\)/); assert.equal(V.lab('Paradas').getAttribute('aria-invalid'), 'true');
   V.type(V.lab('Paradas'), '12'); await sub(); await sleep(60);
-  assert.equal(V.q('#dlg [aria-invalid]'), null, 'sem campos inválidos'); assert.doesNotMatch(V.q('#fmsg').textContent, /Preencha/)
+  assert.equal(V.q('#dlg [aria-invalid]'), null, 'sem campos inválidos'); assert.doesNotMatch(V.q('#ferr').textContent, /Preencha/)
 });
 await T('formulário: foco inicial no primeiro campo', async () => {
   const V = await abrir('joao@x.com'); await sleep(60); V.q('#add').click();
@@ -876,6 +881,53 @@ await T('p76: barra de meta fica verde em 100%; calendário igual ao do app; avi
   const iq = ordem.findIndex((t) => /Quinzenas do mês/.test(t)), i6 = ordem.findIndex((t) => /Últimos 6 meses/.test(t)), ic = ordem.findIndex((t) => /dia a dia/.test(t));
   assert.ok(ic > -1 && iq > ic && i6 > iq, 'ordem do app: calendário, quinzenas, últimos 6 meses');
   assert.equal(ordem.some((t) => /Dias de destaque/.test(t)), false, 'motorista não tem Dias de destaque (como no app)');
+});
+await T('gestor: PDF do motorista no Fechamento sai do mês e da quinzena ESCOLHIDOS (nunca do atual), inclusive mês fora dos 90 dias', async () => {
+  const X = await abrir('chefe@x.com'); X.view('res'); injeta(X); await sleep(20);
+  // dois meses com valores distintos: dezembro (atual, ganho 111) e novembro 2ª quinzena (ganho 222); maio (antigo) vem do servidor sob demanda (ganho 333)
+  X.js(`(()=>{const R=(ent)=>({emp:'a',mot:'m1',ent,fal:0,un:1,par:5,ini:'08:00',fim:'12:00',km:10});const D=(g,e)=>({ent:e,fal:0,gan:g,dep:0,hr:4,par:5,km:10,desp:[],bonL:[],rotas:[R(e)]});
+    docs['2026-12-01']={m1:D(111,111)};docs['2026-11-20']={m1:D(222,222)};docs['2026-11-05']={m1:D(7,7)};rebuild();
+    window.__pdfs=[];window.carregarLib=async()=>true;window.pdfRel=R=>R;window.salvar=async(n,d)=>{window.__pdfs.push({nome:n,R:d})};
+    window.__ant=window.api;window.api=async(m,u)=>{ if(m==='GET'&&u.startsWith('/dias?de=2026-05-01')){await new Promise(r=>setTimeout(r,60));return {dias:[{mot:'m1',data:'2026-05-20',v:1,dia:D(333,333)}]}} return window.__ant(m,u)};return 1})()`);
+  X.view('rel'); await sleep(30);
+  const troca = async (mes, qz) => { const m = X.q('#fq-mes'); if (![...m.options].some((o) => o.value === mes)) { const o = X.d.createElement('option'); o.value = mes; m.appendChild(o); } const bub = (el) => el.dispatchEvent(new X.w.Event('change', { bubbles: true })); m.value = mes; bub(m); const z = X.q('#fq-qz'); z.value = qz; bub(z); };
+  const pdf = async () => { X.js('window.__pdfs.length=0;1'); X.q('#fq [data-fq-pdf]').click(); await sleep(40); return X.js('window.__pdfs'); };
+  await troca('2026-11', 'q2'); await sleep(40);
+  let p = await pdf(); assert.equal(p.length, 1, 'gerou um PDF');
+  assert.match(p[0].nome, /quinzenal-2-2026-11-motorista/); assert.equal(p[0].R.periodo, '16/11/2026 a 30/11/2026'); assert.equal(p[0].R.s.ger, 222, 'só novembro 2ª quinzena (nem dezembro, nem 1ª quinzena)'); assert.equal(p[0].R.dias.length, 1);
+  await troca('2026-11', 'q1'); await sleep(40); p = await pdf(); assert.equal(p[0].R.periodo, '01/11/2026 a 15/11/2026'); assert.equal(p[0].R.s.ger, 7);
+  await troca('2026-12', 'q1'); await sleep(40); p = await pdf(); assert.equal(p[0].R.s.ger, 111); assert.match(p[0].nome, /2026-12/);
+  // mês fora dos 90 dias: enquanto carrega não há botão de PDF; depois sai com os dados do mês escolhido
+  await troca('2026-05', 'q2'); assert.equal(X.q('#fq [data-fq-pdf]'), null, 'sem PDF enquanto o mês carrega'); assert.match(X.q('#fq').innerHTML, /aria-busy/);
+  await sleep(150); p = await pdf(); assert.equal(p.length, 1); assert.equal(p[0].R.periodo, '16/05/2026 a 31/05/2026'); assert.equal(p[0].R.s.ger, 333);
+  // trocar de mês no meio de um PDF não muda o que já foi pedido
+  await troca('2026-11', 'q2'); await sleep(40); X.js('window.__pdfs.length=0;1');
+  X.js(`(()=>{window.salvar=async(n,d)=>{await new Promise(r=>setTimeout(r,50));window.__pdfs.push({nome:n,R:d})};return 1})()`);
+  X.q('#fq [data-fq-pdf]').click(); await troca('2026-12', 'q1'); await sleep(120); p = X.js('window.__pdfs'); assert.equal(p[0].R.s.ger, 222);
+});
+await T('p78: Registrar dia em tela cheia no celular (voltar, ordem do app, rota única sem cartão, descartar ao voltar)', async () => {
+  const V = await abrir('joao@x.com'); await sleep(60); V.q('#add').click();
+  const f = V.q('#frm'), ids = [...f.querySelectorAll('.fbody > *')].map((e) => e.id || e.className.split(' ')[0]);
+  assert.ok(V.q('#fback') && V.q('#fback').getAttribute('aria-label') === 'Voltar' && V.q('#fhd, .fhd'), 'cabeçalho com voltar');
+  assert.ok(V.q('#fnm').textContent.length > 0, 'nome no cabeçalho, como no app');
+  const ordem = ['row', 'topo', 'fstate', 'rotas', 'radd2', 'dwrap', 'prev_g', 'ferr', 'f_share', 'row'];
+  let pos = -1; for (const id of ordem) { const i = ids.findIndex((x, j) => j > pos && x === id); assert.ok(i > pos, 'ordem: ' + id + ' em ' + ids.join(',')); pos = i; }
+  assert.deepEqual([...V.q('#topo').querySelectorAll('.tl')].map((e) => e.textContent), ['Data', 'Empresa'], 'Data e Empresa logo abaixo do título');
+  assert.equal(V.q('#rotas').classList.contains('multi'), false, 'rota única: sem cartão');
+  assert.equal(V.q('#rotas .rtit'), null, 'rota única: sem "Rota 1"');
+  V.q('#radd2').click(); assert.equal(V.q('#rotas').classList.contains('multi'), true);
+  assert.deepEqual([...V.d.querySelectorAll('#rotas .rtit')].map((e) => e.textContent), ['Rota 1', 'Rota 2']);
+  assert.ok(V.q('#rotas .rt:nth-child(2) .fxcs'), 'segunda rota escolhe a empresa em botões, como no app');
+  assert.equal(V.d.querySelectorAll('#rotas .fxr.rrm').length, 2, 'Remover rota no fim do cartão');
+  V.d.querySelectorAll('#rotas .fxr.rrm')[1].click(); assert.equal(V.q('#rotas').classList.contains('multi'), false);
+  // voltar: sem alteração fecha direto; com alteração (celular) pergunta antes de descartar
+  V.w.matchMedia = () => ({ matches: true }); let perguntas = 0, resp = false; V.w.confirm = (t) => { perguntas++; assert.match(t, /Descartar o que você digitou/); return resp; };
+  V.q('#fback').click(); assert.equal(perguntas, 0); assert.equal(V.q('#dlg').open, false);
+  V.q('#add').click(); V.type(V.lab('Entregues'), '7'); V.q('#fback').click();
+  assert.equal(perguntas, 1); assert.equal(V.q('#dlg').open, true, 'cancelar mantém o formulário'); assert.equal(V.lab('Entregues').value, '7');
+  resp = true; V.q('#fback').click(); assert.equal(V.q('#dlg').open, false, 'confirmar descarta');
+  // fechar pelo X (desktop) continua direto
+  V.w.matchMedia = () => ({ matches: false }); V.q('#add').click(); V.type(V.lab('Entregues'), '9'); V.q('#x').click(); assert.equal(V.q('#dlg').open, false);
 });
 console.log(`\n${ok} testes de front-end OK`);
 process.exit(0);

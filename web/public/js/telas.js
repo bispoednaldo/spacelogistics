@@ -644,13 +644,14 @@ document.addEventListener('click',ev=>{const b=ev.target.closest&&ev.target.clos
 document.addEventListener('change',ev=>{
   const t=ev.target;if(!t||(t.id!=='fq-mes'&&t.id!=='fq-qz'))return;
   if(t.id==='fq-mes')fqMes=t.value;else fqQz=t.value;
-  fqRender();Promise.all([garantirMes(fqMes)]).then(r=>{if(r[0])fqRender()});
+  const m0=fqMes,pc=garantirMes(m0);fqRender();pc.then(ch=>{if(ch&&fqMes===m0)fqRender()});
 });
 document.addEventListener('click',async ev=>{
   const b=ev.target.closest&&ev.target.closest('[data-fq-pdf]');if(!b)return;
-  const id=b.dataset.fqPdf;b.disabled=true;
+  const id=b.dataset.fqPdf,mes=fqMes,qz=fqQz;b.disabled=true;   // mês e quinzena ficam fixos no toque, mesmo que o filtro mude depois
   try{
-    const R=relData(fqQz,fqMes,{t:'m',id});
+    if(mesCarregando.has(mes)){aviso('O mês ainda está carregando. Aguarde um instante.');return}await garantirMes(mes);if(mesErro[mes]){aviso('Não foi possível carregar o mês. Tente de novo.');return}
+    const R=relData(qz,mes,{t:'m',id});
     if(!R.dias.length){aviso('Sem registros deste motorista na quinzena.');return}
     if(!await carregarLib('pdf')){aviso('A biblioteca de PDF não carregou. Verifique a conexão e tente de novo.');return}
     await salvar(R.arquivo+'.pdf',pdfRel(R),aviso);

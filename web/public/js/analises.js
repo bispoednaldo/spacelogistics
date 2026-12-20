@@ -26,13 +26,14 @@ function seloPag(mot,mes,q,gestor){
   return `<span class="sel${p?' ok':''}">${pagTxt(p,gestor)}</span>`;
 }
 function dkQuinzHtml(rows,m,metaSuc,pg){
-  if(pg&&!pg.gestor&&pg.mot){ // motorista no celular: mesmo desenho do app (rótulo em cima e as duas quinzenas lado a lado)
+  if(!isDesk()){ // celular (motorista e gestor): mesmo desenho do app (rótulo em cima e as duas quinzenas lado a lado)
+    const liq=!!(pg&&!pg.gestor&&pg.mot),vg=c=>liq?c.liq:c.ger;
     const Q=[[],[]];rows.forEach(([k,e])=>Q[+k.slice(8)<=15?0:1].push([k,e]));
-    const R=Q.map(L=>{const c=calc(L.map(r=>r[1])),dias=new Set(L.map(r=>r[0])).size;return {c,dias,mg:dias?c.liq/dias:NaN}});
+    const R=Q.map(L=>{const c=calc(L.map(r=>r[1])),dias=new Set(L.map(r=>r[0])).size;return {c,dias,mg:dias?vg(c)/dias:NaN}});
     const dl=(a,b)=>(isNaN(a)||isNaN(b)||!b)?'—':(a>=b?'↑ ':'↓ ')+num(Math.abs((a-b)/b*100),2)+'%';
     const cl=R[1].dias&&R[0].dias?(R[1].mg>=R[0].mg?'pos':'neg'):'';
     const lin=(t,f,forte)=>`<div class="qzl"><div class="mut">${t}</div><div class="qzv">${R.map(r=>`<div>${forte?`<h3>${f(r)}</h3>`:`<b>${f(r)}</b>`}</div>`).join('')}</div></div>`;
-    return `<div class="card qza"><b>Quinzenas do mês</b><div class="qzv"><div class="mut">1ª (dia 1 a 15)</div><div class="mut">2ª (dia 16 em diante)</div></div>${pagMesCoberto(m)?`<div class="qzv">${R.map((r,i)=>`<div>${r.dias?seloPag(pg.mot,m,i+1,false):''}</div>`).join('')}</div>`:''}<div>${lin('Ganho líquido',r=>brl(r.c.liq),true)}${lin('Pacotes entregues',r=>num(r.c.ent,0))}${lin('Taxa de sucesso',r=>r.c.ent+r.c.fal?pct(r.c.suc)+(metaSuc>0?(r.c.suc*100>=metaSuc?' · na meta':' · abaixo da meta'):''):'—')}${lin('Dias com registro',r=>String(r.dias))}${lin('Ganho por dia',r=>r.dias?brl(r.mg):'—')}<div class="qzf"><span>2ª sobre a 1ª (ganho por dia)</span><b class="${cl}">${dl(R[1].mg,R[0].mg)}</b></div></div></div>`;
+    return `<div class="card qza"><b>Quinzenas do mês</b><div class="qzv"><div class="mut">1ª (dia 1 a 15)</div><div class="mut">2ª (dia 16 em diante)</div></div>${pg&&pg.mot&&pagMesCoberto(m)?`<div class="qzv">${R.map((r,i)=>`<div>${r.dias?seloPag(pg.mot,m,i+1,!!pg.gestor):''}</div>`).join('')}</div>`:''}<div>${lin(liq?'Ganho líquido':'Ganho bruto',r=>brl(vg(r.c)),true)}${lin('Pacotes entregues',r=>num(r.c.ent,0))}${lin('Taxa de sucesso',r=>r.c.ent+r.c.fal?pct(r.c.suc)+(metaSuc>0?(r.c.suc*100>=metaSuc?' · na meta':' · abaixo da meta'):''):'—')}${lin('Dias com registro',r=>String(r.dias))}${lin('Ganho por dia',r=>r.dias?brl(r.mg):'—')}<div class="qzf"><span>2ª sobre a 1ª (ganho por dia)</span><b class="${cl}">${dl(R[1].mg,R[0].mg)}</b></div></div></div>`;
   }
   const Q=[[],[]];rows.forEach(([k,e])=>Q[+k.slice(8)<=15?0:1].push([k,e]));
   const R=Q.map(L=>{const c=calc(L.map(r=>r[1])),dias=new Set(L.map(r=>r[0])).size;return {c,dias,mg:dias?c.ger/dias:NaN}});
@@ -156,11 +157,11 @@ function seisMesesHtml(flt,campo,W=340,H=230,appMeta){
   if(err.length)return env(`<div role="alert"><div class="mut" style="margin:4px 0 10px">Não foi possível carregar ${err.map(m=>esc(mname(m))).join(', ')}.</div><button type="button" class="p" data-retry6="1">Tentar de novo</button></div>`);
   if(ms.some(m=>mesCarregando.has(m)||precisaCarga(m)))return env(`<div class="sk" role="status" aria-busy="true" aria-label="Carregando os meses anteriores"><i></i><i></i><i></i><i></i></div>`);
   const D=seisDados(flt,campo),cp=W<500,fs=cp?10.5:12;
-  if(appMeta!==undefined){ // motorista no celular: mesmo desenho do app (colunas com o valor em cima e a taxa embaixo de cada mês)
-    const meta=+appMeta||0,mx=Math.max(1,...D.map(x=>x.v)),AL=100,kk=n=>Math.abs(n)>=1000?num(n/1000,1)+' mil':num(n,0),at=hoje().slice(0,7);
-    const resumo=D.map(x=>x.vazio?`${cap(mname(x.m))}${x.parcial?' (parcial)':''}: sem registros`:`${cap(mname(x.m))}${x.parcial?' (parcial)':''}: ganho líquido ${brl(x.v)}, taxa de sucesso ${isFinite(x.tx)?pct(x.tx):'sem pacotes'}`).join('. ');
+  if(appMeta!==undefined||!isDesk()){ // celular (motorista e gestor): mesmo desenho do app (colunas com o valor em cima e a taxa embaixo de cada mês)
+    const rot=campo==='ger'?'bruto':'líquido',meta=+appMeta||0,mx=Math.max(1,...D.map(x=>x.v)),AL=100,kk=n=>Math.abs(n)>=1000?num(n/1000,1)+' mil':num(n,0),at=hoje().slice(0,7);
+    const resumo=D.map(x=>x.vazio?`${cap(mname(x.m))}${x.parcial?' (parcial)':''}: sem registros`:`${cap(mname(x.m))}${x.parcial?' (parcial)':''}: ganho ${rot} ${brl(x.v)}, taxa de sucesso ${isFinite(x.tx)?pct(x.tx):'sem pacotes'}${meta>0&&isFinite(x.tx)?(x.tx*100>=meta?', na meta':', abaixo da meta'):''}`).join('. ');
     const cor=x=>!x.vazio&&isFinite(x.tx)&&meta>0?(x.tx*100>=meta?'pos':'neg'):'';
-    return `<div class="card s6a"><b>Últimos 6 meses</b><div class="mut">Barras: ganho líquido do mês. Abaixo de cada mês: taxa de sucesso.</div><div role="img" aria-label="Últimos 6 meses. ${esc(resumo)}." class="s6g"><div class="s6b">${D.map(x=>`<div class="s6c"><span class="s6v">${x.vazio?'—':kk(x.v)}</span><i style="height:${x.vazio?0:Math.max(3,Math.max(0,x.v)/mx*AL)}px${x.parcial?';opacity:.55':''}"></i></div>`).join('')}</div><hr><div class="s6l">${D.map(x=>`<div class="s6c"><span class="${x.parcial?'cur':''}">${mesCurto(x.m)}/${x.m.slice(2,4)}</span>${x.parcial?'<small>parcial</small>':''}<b class="${cor(x)}">${!x.vazio&&isFinite(x.tx)?num(x.tx*100,1)+'%':'—'}</b></div>`).join('')}</div></div><div class="mut">${cap(mname(at))} é parcial: ainda está em andamento.${meta>0?` Taxa em verde = na meta (${num(meta,2)}%), em vermelho = abaixo.`:''}</div></div>`;
+    return `<div class="card s6a"><b>Últimos 6 meses</b><div class="mut">Barras: ganho ${rot} do mês. Abaixo de cada mês: taxa de sucesso.</div><div role="img" aria-label="Últimos 6 meses. ${esc(resumo)}." class="s6g"><div class="s6b">${D.map(x=>`<div class="s6c"><span class="s6v">${x.vazio?'—':kk(x.v)}</span><i style="height:${x.vazio?0:Math.max(3,Math.max(0,x.v)/mx*AL)}px${x.parcial?';opacity:.55':''}"></i></div>`).join('')}</div><hr><div class="s6l">${D.map(x=>`<div class="s6c"><span class="${x.parcial?'cur':''}">${mesCurto(x.m)}/${x.m.slice(2,4)}</span>${x.parcial?'<small>parcial</small>':''}<b class="${cor(x)}">${!x.vazio&&isFinite(x.tx)?num(x.tx*100,1)+'%':'—'}</b></div>`).join('')}</div></div><div class="mut">${cap(mname(at))} é parcial: ainda está em andamento.${meta>0?` Taxa em verde = na meta (${num(meta,2)}%), em vermelho = abaixo.`:''}</div></div>`;
   }
   const mx0=Math.max(1,...D.map(x=>x.v)),pas=[50,100,200,250,500,1000,2000,2500,5000,10000,20000,50000].find(p=>mx0/p<=4)||100000,mx=Math.ceil(mx0/pas)*pas;
   const tv=D.map(x=>x.tx*100).filter(x=>!isNaN(x)),need=100-(tv.length?Math.min(...tv):80),R0=[20,40,60,80,100].find(r=>r>=need+2)||100,lo=100-R0;

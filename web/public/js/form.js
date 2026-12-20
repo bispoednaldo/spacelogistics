@@ -1,7 +1,6 @@
 /* ---------- formulário ---------- */
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const letra=i=>String.fromCharCode(65+i%26)+(i>=26?Math.floor(i/26):'');
-const nomeRota=(r,i)=>((r&&r.nome)||'').trim()||('Rota '+letra(i));
+const nomeRota=(r,i)=>((r&&r.nome)||'').trim()||('Rota '+(i+1));
 const nRotas=e=>Array.isArray(e.rotas)&&e.rotas.length?e.rotas.length:1;
 // dia sem rotas (registro antigo) = uma única rota
 const rotasDe=e=>{
@@ -17,16 +16,24 @@ const despDe=e=>Array.isArray(e.desp)?e.desp:((+e.dep)?[{cat:'Outros',val:+e.dep
 function drawDesp(){
   const box=$('#desps');box.innerHTML='';
   ddraft.forEach((d,i)=>{
-    const r=document.createElement('div');r.className='row';r.style.marginBottom='6px';
-    const s=document.createElement('select');s.style.flex='1.4';
-    CATS.forEach(c=>{const o=document.createElement('option');o.value=o.textContent=c;s.append(o)});
-    s.value=CATS.includes(d.cat)?d.cat:'Outros';s.onchange=()=>d.cat=s.value;
-    const n=document.createElement('input');n.placeholder='R$ 0,00';n.style.flex='1';moeda(n,d.val,v=>{d.val=v;totDesp();preview()});
-    const x=document.createElement('button');x.type='button';x.className='g neg';x.innerHTML=ic('x');x.setAttribute('aria-label','Remover despesa');x.onclick=()=>{ddraft.splice(i,1);drawDesp();preview()};
-    r.append(s,n,x);
-    box.append(r);
+    // mesmo desenho do app: categorias em botões, "Valor (R$)" e "Remover" na linha de baixo
+    const it=document.createElement('div');it.className='fxi';
+    const ch=document.createElement('div');ch.className='fxcs';ch.setAttribute('role','group');ch.setAttribute('aria-label','Categoria da despesa '+(i+1));
+    const cur=CATS.includes(d.cat)?d.cat:'Outros';
+    CATS.forEach(c=>{
+      const b=document.createElement('button');b.type='button';b.className='fxc'+(c===cur?' on':'');b.textContent=c;b.dataset.cat=c;b.setAttribute('aria-pressed',String(c===cur));
+      b.onclick=()=>{d.cat=c;ch.querySelectorAll('.fxc').forEach(x=>{const o=x===b;x.classList.toggle('on',o);x.setAttribute('aria-pressed',String(o))})};
+      ch.append(b);
+    });
+    const r=document.createElement('div');r.className='row fxv';
+    const w=document.createElement('div');w.className='fxw';
+    const l=document.createElement('label');l.textContent='Valor (R$)';l.htmlFor='dv'+i;
+    const n=document.createElement('input');n.id='dv'+i;n.placeholder='R$ 0,00';moeda(n,d.val,v=>{d.val=v;totDesp();preview()});
+    w.append(l,n);
+    const x=document.createElement('button');x.type='button';x.className='fxr';x.textContent='Remover';x.setAttribute('aria-label','Remover despesa '+(i+1));x.onclick=()=>{ddraft.splice(i,1);drawDesp();preview()};
+    r.append(w,x);it.append(ch,r);
+    box.append(it);
   });
-  if(!ddraft.length){const m=document.createElement('div');m.className='mut';m.textContent='Sem despesas.';box.append(m)}
   totDesp();
 }
 $('#dadd').onclick=()=>{const ul=rotasDraft[rotasDraft.length-1];ddraft.push({cat:'Combustível',val:0,mot:formMot});drawDesp();$('#dbody').hidden=false;$('#dtog').setAttribute('aria-expanded','true')};
@@ -152,13 +159,11 @@ function dataChip(){
 }
 function totDesp(){const t=ddraft.reduce((a,d)=>a+(+d.val||0),0);$('#dtot').textContent=t>0?'+ '+brl(t):'+ Adicionar'}
 function drawRotas(){
-  const box=$('#rotas');box.innerHTML='';
+  const box=$('#rotas');box.innerHTML='';box.classList.toggle('multi',rotasDraft.length>1);
   const E=empresas();
   rotasDraft.forEach((r,i)=>{
     const c=document.createElement('div');c.className='rt';
-    const t=document.createElement('b');t.textContent=nomeRota(r,i);
-    if(rotasDraft.length>1){const head=document.createElement('div');head.className='row sp';head.append(t);
-      const rm=document.createElement('button');rm.type='button';rm.className='g neg';rm.textContent='Remover rota';rm.onclick=()=>{rotasDraft.splice(i,1);drawRotas();preview()};head.append(rm);c.append(head)}
+    if(rotasDraft.length>1){const t=document.createElement('b');t.className='rtit';t.setAttribute('role','heading');t.setAttribute('aria-level','2');t.textContent='Rota '+(i+1);c.append(t)}
     const wrap=(lab,el,cls)=>{const w=document.createElement('div');if(cls)w.className=cls;const l=document.createElement('label');l.textContent=lab+(/^(Entregues|Insucessos|Início|Término)$/.test(lab)?' *':'');w.append(l,el);return w};
     const mk=(f,lab,type,cls)=>{
       const n=document.createElement('input');n.type=type;n.dataset.f=f;
@@ -170,25 +175,33 @@ function drawRotas(){
       const din=f==='un'||f==='fx'||f==='bex';
       if(din)moeda(n,r[f],v=>{r[f]=v;preview()});else n.value=r[f]==null?'':r[f];
       if(!isG()&&(f==='un'||f==='fx')){n.readOnly=true;n.title='Definido pelo gestor na empresa';n.style.opacity='.75'}
-      if(!din)n.oninput=()=>{r[f]=n.value;if(f==='nome')t.textContent=nomeRota(r,i);preview()};
+      if(!din)n.oninput=()=>{r[f]=n.value;preview()};
       return wrap(lab,n,cls);
     };
-    // linha 1: data (só na primeira rota) + empresa
-    const tr=document.createElement('div');tr.className='trow';const col=(l,el)=>{const w=document.createElement('div');w.className='tcol';const lb=document.createElement('span');lb.className='tl';lb.textContent=l;lb.setAttribute('aria-hidden','true');w.append(lb,el);return w};if(i===0)tr.append(col('Data',DW));
+    // data e empresa (como no app: logo abaixo do título, fora do cartão da rota; as demais rotas só escolhem a empresa)
+    const tr=document.createElement('div');tr.className='trow';const col=(l,el)=>{const w=document.createElement('div');w.className='tcol';const lb=document.createElement('span');lb.className='tl';lb.textContent=l;lb.setAttribute('aria-hidden','true');w.append(lb,el);return w};
     const perm=empsDe(formMot),orfa=r.emp&&!E.some(x=>x.id===r.emp),naoAss=r.emp&&!orfa&&!perm.some(x=>x.id===r.emp);
-    const chip=document.createElement('div');chip.className='chipf';
-    const ct=document.createElement('span');chip.append(ct);
-    if(perm.length>1||orfa||naoAss){
-      const sel=document.createElement('select');sel.setAttribute('aria-label','Empresa');
-      perm.forEach(x=>{const o=document.createElement('option');o.value=x.id;o.textContent=x.nome;sel.append(o)});
-      if(naoAss){const o=document.createElement('option');o.value=r.emp;o.textContent=empNome(r.emp,r)+' (não associada)';sel.append(o)}
-      if(orfa){const o=document.createElement('option');o.value=r.emp;o.textContent=(r.en||'Empresa removida')+' (removida)';sel.append(o)}
-      sel.value=r.emp||perm[0].id;
-      ct.textContent=sel.options[sel.selectedIndex]?sel.options[sel.selectedIndex].textContent:'';
-      sel.onchange=()=>{r.emp=sel.value;const em=E.find(x=>x.id===sel.value);if(em){r.en=em.nome;if(+em.un)r.un=em.un;r.fx=+em.fx||0}drawRotas();preview()};
-      chip.append(sel);
-    }else ct.textContent=(perm[0]&&perm[0].nome)||r.en||'Empresa';
-    tr.append(col('Empresa',chip));c.append(tr);
+    const opcs=perm.map(x=>[x.id,x.nome]);
+    if(naoAss)opcs.push([r.emp,empNome(r.emp,r)+' (não associada)']);
+    if(orfa)opcs.push([r.emp,(r.en||'Empresa removida')+' (removida)']);
+    if(i===0){
+      const chip=document.createElement('div');chip.className='chipf';
+      const ct=document.createElement('span');chip.append(ct);
+      if(perm.length>1||orfa||naoAss){
+        const sel=document.createElement('select');sel.setAttribute('aria-label','Empresa');
+        opcs.forEach(([id,nm])=>{const o=document.createElement('option');o.value=id;o.textContent=nm;sel.append(o)});
+        sel.value=r.emp||perm[0].id;
+        ct.textContent=sel.options[sel.selectedIndex]?sel.options[sel.selectedIndex].textContent:'';
+        sel.onchange=()=>{r.emp=sel.value;const em=E.find(x=>x.id===sel.value);if(em){r.en=em.nome;if(+em.un)r.un=em.un;r.fx=+em.fx||0}drawRotas();preview()};
+        chip.classList.add('chsel');chip.append(sel);chip.insertAdjacentHTML('beforeend',ic('chev','sm'));
+      }else ct.textContent=(perm[0]&&perm[0].nome)||r.en||'Empresa';
+      tr.append(col('Data',DW),col('Empresa',chip));$('#topo').replaceChildren(tr);
+    }else{
+      const cs=document.createElement('div');cs.className='fxcs';cs.setAttribute('role','group');cs.setAttribute('aria-label','Empresa da rota '+(i+1));
+      opcs.forEach(([id,nm])=>{const b=document.createElement('button');b.type='button';b.className='fxc'+(id===r.emp?' on':'');b.textContent=nm;b.setAttribute('aria-pressed',String(id===r.emp));
+        b.onclick=()=>{r.emp=id;const em=E.find(x=>x.id===id);if(em){r.en=em.nome;if(+em.un)r.un=em.un;r.fx=+em.fx||0}drawRotas();preview()};cs.append(b)});
+      c.append(cs);
+    }
     const gd=(cl,...xs)=>{const d=document.createElement('div');d.className=cl;d.append(...xs);return d};
     c.append(gd('g2',mk('ent','Entregues','number','bn ent'),mk('fal','Insucessos','number','bn fal')));
     c.append(gd('g3',mk('ini','Início','time','sm3'),mk('fim','Término','time','sm3'),mk('par','Paradas','number','sm3')));
@@ -200,6 +213,7 @@ function drawRotas(){
     const nm=mk('nome','Nome da rota (opcional)','text');nm.style.gridColumn='1/-1';
     g.append(nm,...(fixo?[]:[mk('un','Valor por pacote (R$)','number')]),...((+r.fx||E.some(x=>+x.fx))?[mk('fx','Valor fixo da rota (R$)','number')]:[]),...(isG()?[mk('bex','Bônus manual (R$)','number')]:[]));
     dt.append(g);c.append(dt);
+    if(rotasDraft.length>1){const rm=document.createElement('button');rm.type='button';rm.className='fxr rrm';rm.textContent='Remover rota';rm.setAttribute('aria-label','Remover rota '+(i+1));rm.onclick=()=>{rotasDraft.splice(i,1);drawRotas();preview()};c.append(rm)}
     box.append(c);
   });
   dataChip();
@@ -240,7 +254,15 @@ function rasGrava(){
     try{localStorage.setItem(RASK(),JSON.stringify({t:Date.now(),k:$('#f_date').value,mot:formMot,rotas:rotasDraft}))}catch(e){}
   },400);
 }
-let formVer=null;
+let formVer=null,formSnap=null;
+// celular: o formulário ocupa a tela toda e voltar pergunta antes de descartar o que foi digitado (como no app)
+const celular=()=>{try{return !!(window.matchMedia&&matchMedia('(max-width:600px)').matches)}catch(e){return false}};
+const snapForm=()=>JSON.stringify([$('#f_date').value,formMot,rotasDraft,ddraft]);
+const formSujo=()=>formSnap!==null&&snapForm()!==formSnap;
+function fechaForm(pergunta){
+  if(pergunta&&celular()&&formSujo()&&!confirm('Descartar o que você digitou?\nAs alterações desta tela não foram salvas.'))return false;
+  $('#dlg').close();return true;
+}
 function openForm(k,mot){
   if(!(meta.empresas||[]).length){aviso(isG()?'Cadastre uma empresa em Configurações › Cadastro de empresas.':'Nenhuma empresa liberada para você. Fale com o gestor.');return}
   const M=meta.motoristas||[];
@@ -250,7 +272,7 @@ function openForm(k,mot){
   $('#dt').textContent=k?'Editar dia':'Registrar dia';
   $('#f_date').value=k||hoje();$('#f_date').max=hoje();
   $('#f_share').hidden=!e;
-  $('#fmsg').textContent='';$('#fmsg').className='neg';
+  $('#fmsg').textContent='';$('#fmsg').className='neg';$('#ferr').textContent='';$('#ferr').className='neg';
   const fm=$('#f_mot');
   $('#f_motw').hidden=!(isG()&&M.length>0);
   fm.innerHTML=M.map(x=>`<option value="${esc(x.id)}">${esc(motNome(x.id))}</option>`).join('');fm.value=formMot;fm.disabled=!!k;
@@ -261,8 +283,11 @@ function openForm(k,mot){
   drawRotas();$('#dbody').hidden=true;$('#dtog').setAttribute('aria-expanded','false');
   $('#del').style.display=k?'':'none';
   $('#frm').dataset.k=k||'';
+  $('#fhi').textContent=($('#hi')||{}).textContent||'';$('#fnm').textContent=($('#nm')||{}).textContent||'';
+  $('#dlg .fbody').scrollTop=0;
   // versão do dia no momento em que foi aberto (e não na hora de salvar)
   formVer=e?{chave:formMot+'|'+k,v:VER[formMot+'|'+k]}:null;
+  formSnap=snapForm();
   const ras=!k?rasLer():null;
   if(ras&&(meta.motoristas||[]).some(x=>x.id===ras.mot)){
     formMot=ras.mot;fm.value=formMot;$('#f_date').value=ras.k||hoje();
@@ -318,13 +343,13 @@ function validarForm(){
     const e=vl(g('ent'),5000),f=vl(g('fal'),5000),p=vl(g('par'),5000);
     if(p!=null&&e!=null&&p>e+(f||0)){marca(g('par'),g('par').parentElement,'Paradas não podem superar entregues + insucessos ('+(e+(f||0))+')');bad.push(g('par'))}
   });
-  const m=$('#fmsg');
+  const m=$('#ferr');
   if(bad.length){m.textContent='Preencha os campos destacados em vermelho para salvar.';m.className='neg';try{bad[0].focus({preventScroll:true});bad[0].scrollIntoView({block:'center',behavior:'smooth'})}catch(e){}return false}
   return true;
 }
-$('#dlg').addEventListener('input',ev=>{const w=ev.target.closest&&ev.target.closest('.inv');if(w&&String(ev.target.value).trim()!==''){limpaObrig(ev.target);w.classList.remove('inv');if(!document.querySelector('#dlg .inv')&&$('#fmsg').textContent.startsWith('Preencha os campos'))$('#fmsg').textContent=''}});
+$('#dlg').addEventListener('input',ev=>{const w=ev.target.closest&&ev.target.closest('.inv');if(w&&String(ev.target.value).trim()!==''){limpaObrig(ev.target);w.classList.remove('inv');if(!document.querySelector('#dlg .inv')&&$('#ferr').textContent.startsWith('Preencha os campos'))$('#ferr').textContent=''}});
 $('#frm').onsubmit=ev=>{
-  ev.preventDefault();
+  ev.preventDefault();$('#ferr').textContent='';
   const old=$('#frm').dataset.k, mot=formMot;
   if($('#f_date').value&&chkTrava())return;
   if(!validarForm())return;
@@ -334,7 +359,7 @@ $('#frm').onsubmit=ev=>{
   const prev=docs[old||k]&&docs[old||k][mot];
   const v=montarDia(k,rotasDraft,ddraft,'',prev);
   delete v.base;
-  const falha=t=>{$('#fmsg').textContent=t;$('#fmsg').className='neg'};
+  const falha=t=>{$('#ferr').textContent=t;$('#ferr').className='neg'};
   if(k>hoje()){falha(MSG.data_futura);return}
   if(v.hr>24){falha(MSG.jornada_impossivel);return}
   const longa=v.rotas.find(r=>r.hr>16);
@@ -351,10 +376,13 @@ $('#del').onclick=()=>{
 $('#f_share').onclick=async()=>{
   const k=$('#frm').dataset.k,d=k&&docs[k]&&docs[k][formMot];if(!d)return;
   const t=CALC.resumoTexto(k,d,motNome(formMot));
-  try{if(navigator.share){await navigator.share({text:t});return}await navigator.clipboard.writeText(t);$('#fmsg').textContent='Resumo copiado. Cole na conversa.';$('#fmsg').className='mut'}
-  catch(e){if(e.name!=='AbortError'){$('#fmsg').textContent='Não foi possível compartilhar neste aparelho.';$('#fmsg').className='neg'}}
+  try{if(navigator.share){await navigator.share({text:t});return}await navigator.clipboard.writeText(t);$('#ferr').textContent='Resumo copiado. Cole na conversa.';$('#ferr').className='mut'}
+  catch(e){if(e.name!=='AbortError'){$('#ferr').textContent='Não foi possível compartilhar neste aparelho.';$('#ferr').className='neg'}}
 };
 $('#x').onclick=()=>$('#dlg').close();
+$('#fback').onclick=()=>fechaForm(true);
+$('#dlg').addEventListener('cancel',ev=>{if(celular()&&formSujo()){ev.preventDefault();fechaForm(true)}});
+$('#dlg').addEventListener('close',()=>{formSnap=null});
 $('#add').onclick=()=>openForm();
 $('#add2').onclick=()=>openForm();
 

@@ -141,7 +141,8 @@ with sync_playwright() as p:
             assert pg5.evaluate("(()=>{const r=document.querySelector('#add').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.width>=44&&r.height>=44})()"),'botão + dentro da tela e com 44 px'
             pg5.evaluate("setView('res')");pg5.wait_for_timeout(150);pg5.click('#add');pg5.wait_for_selector('#dlg[open]')
             assert pg5.evaluate("document.activeElement.id")=='f_mot' or pg5.evaluate("document.activeElement.matches('#rotas input')"),'foco inicial no primeiro campo'
-            pg5.click('#x')
+            pg5.click('#fback')  # celular: tela cheia com seta de voltar (sem alterações: fecha direto)
+            assert not pg5.evaluate("document.getElementById('dlg').open")
         assert e5==[],e5
     for w in (768,1100,1280):
         pg5,e5=abrir(b,True,w,900);pg5.evaluate("setView('rel')");pg5.wait_for_timeout(350)

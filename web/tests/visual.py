@@ -13,7 +13,7 @@ CASOS = [  # nome, gestor?, largura, altura, ações
     ('m_gestor_res', True, 390, 844, "setView('res')"), ('m_gestor_dias', True, 390, 844, "setView('dias')"),
     ('m_gestor_mot', True, 390, 844, "setView('mot')"), ('m_gestor_rel', True, 390, 844, "setView('rel')"),
     ('m_motorista_res', False, 390, 844, "setView('res')"), ('m_motorista_dias', False, 390, 844, "setView('dias')"),
-    ('d_gestor_res', True, 1440, 900, "setView('res')"), ('d_gestor_mot', True, 1440, 900, "setView('mot')"),
+    ('m_motorista_form', False, 390, 844, "openForm()"), ('d_gestor_res', True, 1440, 900, "setView('res')"), ('d_gestor_mot', True, 1440, 900, "setView('mot')"),
     ('d_gestor_dias', True, 1440, 900, "setView('dias')"), ('d_form', True, 1440, 900, "openForm()"),
 ]
 falhas = []
