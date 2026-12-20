@@ -59,15 +59,21 @@ const comDesp=(k,mot,d)=>(d&&eu&&mot===eu.id&&!isG())?{...d,...despDoDia(k)}:d;
 
 /* ---------- API (Cloudflare Pages Functions + D1; login pelo Zero Trust Access) ---------- */
 class ApiErr extends Error{constructor(tipo,codigo,dados){super(codigo||tipo);this.tipo=tipo;this.codigo=codigo;this.dados=dados||{}}}
+// prazo de espera: sem resposta em 12 s vale como falha de rede (backup/restauração/recálculo têm prazo maior)
+const PRAZO_API=12000,PRAZO_LONGO=90000;
 async function api(method,path,body){
-  let r;
-  try{r=await fetch('/api'+path,{method,headers:{'x-app':'1','content-type':'application/json'},body:body==null?undefined:JSON.stringify(body),credentials:'same-origin',redirect:'manual',cache:'no-store'})}
-  catch(e){throw new ApiErr('rede')}
-  if(r.type==='opaqueredirect'||r.status===401)throw new ApiErr('sessao');
+  let r;const ac=typeof AbortController==='function'?new AbortController():null;
+  const t=ac?setTimeout(()=>ac.abort(),/^\/(backup|recalcular)/.test(path)?PRAZO_LONGO:PRAZO_API):0;
+  try{r=await fetch('/api'+path,{method,headers:{'x-app':'1','content-type':'application/json'},body:body==null?undefined:JSON.stringify(body),credentials:'same-origin',redirect:'manual',cache:'no-store',signal:ac?ac.signal:undefined})}
+  catch(e){clearTimeout(t);throw new ApiErr('rede',e&&e.name==='AbortError'?'tempo_esgotado':'')}
+  clearTimeout(t);
+  // redirecionamento opaco = o Access mandou para a tela de login; 401 em JSON = a API não reconheceu o login (códigos diferentes)
+  if(r.type==='opaqueredirect')throw new ApiErr('sessao','redirecionado');
+  if(r.status===401){let c='nao_autenticado';try{c=(await r.json()).erro||c}catch(e){}throw new ApiErr('sessao',c)}
   // limite de envios ou falha do servidor: o item fica na fila e sai no próximo envio
-  if(r.status===429||r.status>=500){let c='';try{c=(await r.json()).erro}catch(e){}throw new ApiErr('rede',c)}
+  if(r.status===429||r.status>=500){let c='';try{c=(await r.json()).erro}catch(e){}throw new ApiErr('rede',c||('http_'+r.status))}
   const ct=(r.headers&&r.headers.get('content-type'))||'';
-  if(!ct.includes('json'))throw new ApiErr(r.ok?'sessao':'rede'); // página de login do Access no lugar do JSON
+  if(!ct.includes('json'))throw new ApiErr(r.ok?'sessao':'rede',r.ok?'resposta_html':'http_'+r.status); // página de login do Access no lugar do JSON
   let j={};try{j=await r.json()}catch(e){}
   if(!r.ok)throw new ApiErr('http',j.erro||('http_'+r.status),j);
   return j;
@@ -163,7 +169,7 @@ async function enviar(method,path,body,v){
   if(obMeus().length){guardar();if(await flush())await carregar(true);return}
   try{const r=await api(method,comV(item),body),l=obAll();aceito(l,item,r);obSave(l);return r}
   catch(e){
-    if(e.tipo==='rede'||e.tipo==='sessao'){guardar();setSt();if(e.tipo==='sessao')showGate('sessao');else aviso(errMsg(e));return}
+    if(e.tipo==='rede'||e.tipo==='sessao'){guardar();setSt();if(e.tipo==='sessao')showGate('sessao',null,e.codigo);else aviso(errMsg(e));return}
     recusar(item,e);setSt();aviso(errMsg(e)+' O lançamento ficou guardado em “não aceitos”.');await carregar(true);
   }
 }
@@ -198,7 +204,7 @@ document.addEventListener('click',async ev=>{
   await flush();await carregar(true);
 });
 // versão do aplicativo web (a mesma do cache em sw.js; um teste confere que as duas andam juntas)
-const WEB_VERSAO='p74';
+const WEB_VERSAO='p75';
 // nova versão do app: o service worker novo assumiu o controle; avisa e deixa recarregar quando não há formulário aberto
 let novaVersaoAvisada=false;
 function avisarNovaVersao(){

@@ -222,6 +222,7 @@ html:not([data-layout=desk]) section>h2{font-size:24px}
 
 /* acessibilidade: texto só para leitores de tela, movimento reduzido e esqueleto de carregamento */
 .sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+table.sr{display:block;width:1px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 .sk i{display:block;height:14px;border-radius:7px;background:var(--trk);margin:12px 0}
 .sk i:nth-child(1){width:38%}.sk i:nth-child(2){width:92%;height:44px}.sk i:nth-child(3){width:66%}.sk i:nth-child(4){width:80%}
@@ -522,3 +523,22 @@ details.nr summary{min-height:44px;display:flex;align-items:center;cursor:pointe
 .fqr{display:flex;gap:12px;flex-wrap:wrap;margin:0 0 12px}.fqr>div{flex:1 1 160px;display:flex;flex-direction:column;gap:2px;background:var(--seg);border-radius:12px;padding:10px 12px}.fqr b{font-size:18px}
 .fqst{white-space:normal}.fqw{display:inline-flex;flex-direction:column;align-items:flex-end;gap:4px}.fqp.on{background:var(--okbg);color:var(--okt)}
 .pn.s6 .ph{flex-wrap:wrap}
+
+/* p75: cartão "Comece por aqui" (primeiro uso do gestor) */
+.comece ol{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:10px}
+.comece li{display:flex;align-items:center;gap:12px;justify-content:space-between}
+.comece li>div{min-width:0}
+.comece li button{flex:none;min-height:44px}
+/* p75: fechamento da quinzena em cartões também entre 601 e 1099 px (a tabela de 8 colunas não cabe ao lado do menu/barra) */
+@media(min-width:601px) and (max-width:1099px){
+  .dt.rs thead{display:none}
+  .dt.rs,.dt.rs tbody,.dt.rs tr,.dt.rs td{display:block;width:100%}
+  .dt.rs tr{padding:10px 0;border-bottom:1px solid var(--bd)}
+  .dt.rs tbody tr:last-child{border-bottom:0}
+  .dt.rs td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 12px;white-space:normal;text-align:right}
+  .dt.rs td::before{content:attr(data-l);color:var(--mut);text-align:left}
+  .dt.rs td:not([data-l]){justify-content:flex-start;font-size:15px;padding-bottom:5px}
+  .dt.rs td:not([data-l])::before{content:none}
+}
+@media(max-width:1099px){.ph .ghost,.ph .ghost.sm{min-height:44px}}
+@media(max-width:1099px){.seg button{min-height:44px}}

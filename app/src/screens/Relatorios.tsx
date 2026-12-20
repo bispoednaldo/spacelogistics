@@ -161,7 +161,7 @@ export default function Relatorios() {
         </>}
       </Card> : null}
       <T v="mut">4. Exportar</T>
-      <Botao titulo="Salvar em PDF" off={vazio} onPress={() => compartilharPdf(htmlRelatorio(dadosPdf()))} />
+      <Botao titulo="Salvar em PDF" off={vazio} onPress={() => compartilharPdf(htmlRelatorio(dadosPdf()), arquivo)} />
       <Botao tipo="sec" titulo="Exportar para Excel (.xlsx)" off={vazio} onPress={() =>
         compartilharBinario(`${arquivo}.xlsx`, gerarXlsx(), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')} />
       <Botao tipo="sec" titulo="Copiar dados para planilha" off={vazio} onPress={async () => {

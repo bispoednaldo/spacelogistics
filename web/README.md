@@ -22,32 +22,39 @@ Um mesmo usuário pode ser **gestor e motorista** ao mesmo tempo.
 
 ## Passo a passo
 
-Você precisa de uma conta Cloudflare e do Node.js 18+ no computador (para o `wrangler`). Rode os comandos dentro desta pasta.
+Você precisa de uma conta Cloudflare e do Node.js 18+ no computador (para o `wrangler`). Rode os comandos na **raiz do repositório** (onde está o `wrangler.toml`), não dentro de `web/`.
 
 ### 1. Banco de dados D1
 ```bash
 npx wrangler login
 npx wrangler d1 create spacelogistics
 ```
-Se o banco `spacelogistics` já foi criado com as tabelas e o `database_id` já está no `wrangler.toml` (na raiz do repositório), pule para o passo 2. Caso contrário, copie o `database_id` mostrado e cole em `wrangler.toml`, e crie as tabelas:
+Se o banco `spacelogistics` já foi criado com as tabelas e o `database_id` já está no `wrangler.toml`, pule para o passo 2. Caso contrário, copie o `database_id` mostrado e cole em `wrangler.toml`, e crie as tabelas:
 ```bash
-npx wrangler d1 execute spacelogistics --remote --file=schema.sql
+npx wrangler d1 execute spacelogistics --remote --file=web/schema.sql
 ```
 
 ### 2. Publicar no Cloudflare Pages
-Na primeira instalação (banco sem gestor), cadastre `GESTOR_INICIAL` com **o seu e-mail** como segredo no painel do Pages: o primeiro acesso com ele vira gestor. Não grave o e-mail no repositório. Deixe `TEAM_DOMAIN` e `POLICY_AUD` como estão por enquanto.
+- **Pelo Git (recomendado):** *Workers & Pages › Create › Pages › Connect to Git*. Use estas configurações:
+  - **Diretório raiz (Root directory): vazio** (a raiz do repositório, onde está o `wrangler.toml`);
+  - **Comando de build: vazio**;
+  - **Pasta de saída (Build output directory): `web/public`**.
+  O Pages lê o `wrangler.toml` e a pasta `functions/` (a API). Cada push publica sozinho. Se aparecer "Wrangler configuration ... not valid", confira se o `wrangler.toml` tem `pages_build_output_dir = "web/public"`.
+- **Pelo computador:** `npx wrangler login`, `npx wrangler pages project create spacelogistics --production-branch main` e `npx wrangler pages deploy` (na raiz do repositório).
 
-- **Pelo Git (recomendado):** *Workers & Pages › Create › Pages › Connect to Git*. Diretório raiz `web`, comando de build vazio e pasta de saída `public`. O Pages lê o `wrangler.toml` (banco D1 e variáveis) e a pasta `functions/` (a API). Cada push publica sozinho.
-  Se aparecer "Wrangler configuration ... not valid", confira se o `wrangler.toml` tem a linha `pages_build_output_dir = "public"`.
-- **Pelo computador:** `npx wrangler login`, `npx wrangler pages project create spacelogistics --production-branch main` e `npx wrangler pages deploy`.
+Depois de criar o projeto, em *Settings › Variables and Secrets* (ambientes Production e Preview):
+- **Segredos (tipo Secret):** `TEAM_DOMAIN` (ex.: `SUA-EQUIPE.cloudflareaccess.com`, sem `https://`), `POLICY_AUD` (a *Application Audience Tag*, vista no passo 3) e `GESTOR_INICIAL` (**o seu e-mail**; só vale na primeira instalação, com o banco sem gestor: o primeiro acesso com ele vira gestor). Não grave e-mails nem chaves no repositório. Se o `wrangler.toml` também definir `TEAM_DOMAIN` ou `POLICY_AUD` em `[vars]`, retire essas linhas de lá, senão o valor do arquivo é o que vale.
+- **Binding do banco (*Settings › Bindings*):** `DB` apontando para o banco D1 `spacelogistics` (o `wrangler.toml` já declara; confira que aparece no painel).
+- Faça um novo deploy depois de mudar variáveis. Sem `TEAM_DOMAIN`/`POLICY_AUD` a API responde 500 `access_nao_configurado` e o app mostra esse código na tela.
 
 ### 3. Zero Trust (Access) — só para autenticar
 1. Painel Cloudflare › **Zero Trust › Settings › Authentication**: deixe ativo o método **One-time PIN**.
 2. **Access › Applications › Add an application › Self-hosted**. Domínio: o endereço do Pages (`NOME.pages.dev`). Para proteger também as versões de teste, adicione `*.NOME.pages.dev`. Se usar domínio próprio, adicione-o também.
 3. Política: **Action = Allow**, regra **Include = Everyone**: qualquer pessoa consegue *entrar com o e-mail dela*, e o app decide quem tem acesso pela lista de usuários. Não cadastre ninguém na equipe do Zero Trust.
+   **Se você restringir a política a e-mails específicos** (Include = Emails ou domínio), ela precisa permitir **os e-mails de todos os motoristas e gestores**. Quem não passa pela política nem chega ao app: o login não é reconhecido e o app mostra "Seu login não foi reconhecido por este endereço". Ao cadastrar um motorista novo, inclua o e-mail dele na política também.
 4. Em **Session duration** escolha algo longo (1 mês) para o motorista não entrar toda hora no celular.
 5. Copie a **Application Audience (AUD) Tag** da aplicação. O **Team domain** é `SUA-EQUIPE.cloudflareaccess.com`.
-6. Preencha `TEAM_DOMAIN` e `POLICY_AUD` no `wrangler.toml` (na raiz do repositório) e publique de novo (novo commit ou `npx wrangler pages deploy`).
+6. Cadastre `TEAM_DOMAIN` e `POLICY_AUD` como segredos do Pages (passo 2) e publique de novo (novo commit ou `npx wrangler pages deploy`).
 
 ### 4. Primeiro uso
 1. Abra o endereço, digite o e-mail de `GESTOR_INICIAL` e o código que chegar por e-mail.
@@ -60,9 +67,9 @@ Para tirar o acesso de alguém, **desative** o usuário (mantém os registros). 
 
 ## Teste local (opcional)
 ```bash
-cp .dev.vars.exemplo .dev.vars        # DEV_EMAIL = e-mail com o qual você quer "entrar"
-npx wrangler d1 execute spacelogistics --local --file=schema.sql
-npx wrangler dev
+cp web/.dev.vars.exemplo .dev.vars        # DEV_EMAIL = e-mail com o qual você quer "entrar"
+npx wrangler d1 execute spacelogistics --local --file=web/schema.sql
+npx wrangler pages dev
 ```
 `DEV_EMAIL` só vale quando o endereço é `localhost`; em produção é ignorado. Não envie `.dev.vars` para lugar nenhum.
 
@@ -71,7 +78,7 @@ npx wrangler dev
 - **Sem internet:** o app abre com a última cópia dos dados, e o que o motorista lançar fica pendente neste aparelho e é enviado quando a conexão volta (aparece em *Conta*). Se a sessão do Access vencer, uma tela pede para entrar de novo, sem perder o que está pendente.
 - **Backup:** faça um backup de vez em quando em *Configurações › Backup* (restaura por e-mail). O D1 também tem *Time Travel* para voltar o banco no tempo.
 - **Plano gratuito:** a API usa grupos de até 40 comandos em importações, por causa do limite de consultas por requisição.
-- Nada aqui foi testado na Cloudflare de verdade: o código passou em testes locais com D1 simulado, tokens de teste do Access e navegador simulado.
+- **Testes:** o código passa em testes locais (D1 simulado, tokens de teste do Access e navegador automatizado); o teste de uso real no Cloudflare com motoristas é o passo seguinte.
 
 ## Arquivos
 ```
@@ -80,7 +87,7 @@ public/            app: index.html (só a estrutura), app.css, js/ (base, dados,
 functions/api/     entrada da API (Pages Functions)
 server/api.js      regras da API: validação do token, perfis, usuários, dias, backup
 schema.sql         tabelas do D1
-wrangler.toml      bindings e variáveis
+../wrangler.toml   (na raiz do repositório) bindings e pasta de saída
 ```
 
 ## Testes (opcional, rodam no seu computador)

@@ -1,6 +1,6 @@
-const V='spacelogistics-p74';
-const FILES=['./manifest.json','./icon-192.png','./icon-512.png','./icon-maskable-512.png','./icon-monochrome-512.png','./apple-touch-icon.png','./favicon-48.png','./fonts/inter-latin-wght-normal.woff2','./fonts/inter-latin-ext-wght-normal.woff2','./fonts/space-grotesk-latin-700-normal.woff2','./fonts/space-grotesk-latin-ext-700-normal.woff2','./fonts/space-grotesk-latin-500-normal.woff2','./fonts/space-grotesk-latin-ext-500-normal.woff2','./fonts/ibm-plex-mono-latin-500-normal.woff2','./app.css','./desk.css','./js/tema.js','./js/base.js','./js/dados.js','./js/telas.js','./js/form.js','./js/config.js','./js/desktop.js','./js/analises.js','./js/relatorios.js','./js/sw-registro.js','./lib/calc.js','./lib/jspdf.umd.min.js','./lib/xlsx.full.min.js'];
-const critico=f=>/\.(css|js)$/.test(f)&&!/\/lib\/(jspdf|xlsx)/.test(f)||f==='./manifest.json';
+const V='spacelogistics-p75';
+const FILES=['./','./index.html','./manifest.json','./icon-192.png','./icon-512.png','./icon-maskable-512.png','./icon-monochrome-512.png','./apple-touch-icon.png','./favicon-48.png','./fonts/inter-latin-wght-normal.woff2','./fonts/inter-latin-ext-wght-normal.woff2','./fonts/space-grotesk-latin-700-normal.woff2','./fonts/space-grotesk-latin-ext-700-normal.woff2','./fonts/space-grotesk-latin-500-normal.woff2','./fonts/space-grotesk-latin-ext-500-normal.woff2','./fonts/ibm-plex-mono-latin-500-normal.woff2','./app.css','./desk.css','./js/tema.js','./js/base.js','./js/dados.js','./js/telas.js','./js/form.js','./js/config.js','./js/desktop.js','./js/analises.js','./js/relatorios.js','./js/sw-registro.js','./lib/calc.js','./lib/jspdf.umd.min.js','./lib/xlsx.full.min.js'];
+const critico=f=>/\.(css|js)$/.test(f)&&!/\/lib\/(jspdf|xlsx)/.test(f)||f==='./manifest.json'||f==='./'||f==='./index.html'; // a própria página também é crítica: sem ela o app não abre offline logo após instalar
 // só guarda respostas que realmente vieram deste site (nunca a tela de login do Access)
 const boa=r=>r&&r.ok&&new URL(r.url).origin===location.origin&&!/cloudflareaccess\.com/.test(r.url);
 const clean=r=>r.redirected?new Response(r.body,{status:r.status,statusText:r.statusText,headers:r.headers}):r;
@@ -16,11 +16,17 @@ self.addEventListener('fetch',e=>{
   if(req.method!=='GET'||u.origin!==location.origin)return;
   if(u.pathname.startsWith('/api/')||u.pathname.startsWith('/cdn-cgi/'))return; // dados e login: sempre direto da rede
   if(req.mode==='navigate'){
-    // rede primeiro (o Access precisa poder pedir login); sem rede, usa a cópia guardada
-    e.respondWith(fetch(req).then(res=>{
-      if(boa(res)&&!res.redirected){const c=res.clone();caches.open(V).then(x=>x.put('./',c))}
+    // rede primeiro (o Access precisa poder pedir login); se a rede demorar mais de 4 s ou falhar, usa a cópia guardada (e a rede segue atualizando a cópia)
+    const net=fetch(req).then(res=>{
+      if(boa(res)&&!res.redirected){const c=res.clone(),c2=res.clone();caches.open(V).then(x=>{x.put('./',c);x.put('./index.html',c2)})}
       return res;
-    }).catch(()=>caches.match('./').then(r=>r||new Response('Sem conexão e sem cópia guardada. Abra o app uma vez com internet.',{status:503,headers:{'content-type':'text/plain; charset=utf-8'}}))));
+    });
+    net.catch(()=>{});e.waitUntil(net.catch(()=>{}));
+    const copia=()=>caches.match('./').then(r=>r||caches.match('./index.html'));
+    e.respondWith(Promise.race([net,new Promise((_,rej)=>setTimeout(()=>rej(new Error('lento')),4000))]).catch(async()=>{
+      const c=await copia();if(c)return c;
+      try{return await net}catch(err){return new Response('Sem conexão e sem cópia guardada. Abra o app uma vez com internet.',{status:503,headers:{'content-type':'text/plain; charset=utf-8'}})}
+    }));
     return;
   }
   if(u.pathname.endsWith('/lib/calc.js')||/\/(app|desk)\.css$/.test(u.pathname)||/\/js\/[^/]+\.js$/.test(u.pathname)){ // código do app e cálculo: rede primeiro (nunca fica diferente do servidor); sem rede, usa a cópia guardada

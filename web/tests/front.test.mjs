@@ -19,7 +19,7 @@ const html = montarHtml(), CSS = fs.readFileSync(new URL('../public/app.css', im
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const errs = [];
 
-async function abrir(email, { modo = 'ok', storage } = {}) {
+async function abrir(email, { modo = 'ok', storage, session } = {}) {
   const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'https://app.exemplo.com/', pretendToBeVisual: true, beforeParse(w) {
     w.confirm = () => true; // as confirmações são aceitas no teste
     w.addEventListener('error', (e) => errs.push(email + ': ' + e.message));
@@ -31,8 +31,14 @@ async function abrir(email, { modo = 'ok', storage } = {}) {
       w.Date = class extends R { constructor(...a) { if (a.length) super(...a); else super(base + R.now() - t0); } static now() { return base + R.now() - t0; } };
     }
     w.__modo = modo;
+    { const st = w.setTimeout.bind(w); w.setTimeout = (f, ms, ...a) => st(f, w.__rapido && ms === 12000 ? 20 : ms, ...a); }
+    if (session) for (const [k, v] of Object.entries(session)) w.sessionStorage.setItem(k, v);
     w.fetch = async (url, o = {}) => {
       if (w.__modo === 'offline') throw new TypeError('Failed to fetch');
+      const resp = (st, o2) => ({ type: 'basic', status: st, ok: st < 400, headers: new Headers({ 'content-type': 'application/json' }), json: async () => o2 });
+      if (w.__modo === 'u401') return resp(401, { erro: 'nao_autenticado' });
+      if (w.__modo === 'u500') return resp(500, { erro: 'access_nao_configurado' });
+      if (w.__modo === 'pendura') return new Promise((_, rej) => o.signal.addEventListener('abort', () => rej(Object.assign(new Error('abort'), { name: 'AbortError' }))));
       if (w.__modo === 'expirada') return { type: 'opaqueredirect', status: 0, ok: false, headers: new Headers() };
       const r = await handle(new Request('https://app.exemplo.com' + url, { method: o.method || 'GET', headers: { ...(o.headers || {}), 'cf-access-jwt-assertion': em.emitir(email) }, body: o.body }), env);
       return { type: 'basic', status: r.status, ok: r.ok, headers: r.headers, json: () => r.json() };
@@ -137,7 +143,7 @@ await T('sessão expirada mostra a tela de entrar de novo e não perde o envio',
   assert.equal(JSON.parse(J.w.localStorage.getItem('entregas_pendentes')).length, 1);
 });
 await T('reabrir o app (sem rede) usa a última cópia dos dados', async () => {
-  const off = await abrir('joao@x.com', { modo: 'offline', storage: { entregas_ultimo_boot: J.w.localStorage.getItem('entregas_ultimo_boot') } });
+  const off = await abrir('joao@x.com', { modo: 'offline', storage: Object.fromEntries(Object.entries(J.w.localStorage).filter(([k]) => k.startsWith('entregas_ultimo_'))) });
   assert.equal(off.q('#gate').hidden, true); assert.match(off.q('#st').textContent, /offline/); assert.equal(off.js('Object.keys(docs).length'), 2);
   const sem = await abrir('joao@x.com', { modo: 'offline' }); assert.match(sem.q('#gate').textContent, /Sem conexão/);
 });
@@ -447,15 +453,15 @@ await T('gestor: Dias e Relatórios em Mais; seções Motorista e Empresas', asy
   G4.view('mot'); await sleep(40);
   const t = G4.q('#v-mot').textContent;
   for (const x of ['Motorista', 'Ganho no mês', 'Pacotes entregues', 'Taxa de sucesso', 'Ganho por hora', 'Ganho por pacote', 'Paradas', 'Horas trabalhadas', 'Dias de destaque', 'Maior ganho', 'Maior taxa de sucesso']) assert.ok(t.includes(x), 'Motorista: falta ' + x);
-  assert.ok(G4.q('#v-mot #pf-sel').options.length >= 2); assert.equal(G4.q('#mpill').hidden, false, 'seletor de mês no cabeçalho (mesma posição do Início)'); assert.ok(G4.q('#v-mot svg.dkc'), 'ficha com o gráfico unificado'); assert.ok(!G4.q('#v-mot .cal') && !G4.q('#v-mot svg.evo'), 'gestor: sem calendário nem Evolução (redundantes)'); assert.ok(!/Melhor (dia|semana)/.test(t) && !t.includes('Pior dia'), 'melhor/pior dia só em Dias de destaque (sem rodapé do gráfico nem Pior dia em Insucessos)'); for (const x of ['Ganho por dia e taxa de sucesso', 'Por dia da semana', 'Quinzenas do mês', 'Registros do mês']) assert.ok(t.includes(x), 'Motorista: falta ' + x); assert.equal(t.includes('Evolução'), false);
+  assert.ok(G4.q('#pf-sel-mot').options.length >= 2); assert.equal(G4.q('#mpill').hidden, false, 'seletor de mês no cabeçalho (mesma posição do Início)'); assert.ok(G4.q('#v-mot svg.dkc'), 'ficha com o gráfico unificado'); assert.ok(!G4.q('#v-mot .cal') && !G4.q('#v-mot svg.evo'), 'gestor: sem calendário nem Evolução (redundantes)'); assert.ok(!/Melhor (dia|semana)/.test(t) && !t.includes('Pior dia'), 'melhor/pior dia só em Dias de destaque (sem rodapé do gráfico nem Pior dia em Insucessos)'); for (const x of ['Ganho por dia e taxa de sucesso', 'Por dia da semana', 'Quinzenas do mês', 'Registros do mês']) assert.ok(t.includes(x), 'Motorista: falta ' + x); assert.equal(t.includes('Evolução'), false);
   assert.match(G4.q('#v-mot .hero').textContent, /vs mesmo período de|para comparar|Carregando comparativo/);
   assert.equal(/Observações|\bkm\b/i.test(t), false);
-  const ids = [...G4.q('#v-mot #pf-sel').options].map((o) => o.value);
-  for (const id of ids) { const sel = G4.q('#v-mot #pf-sel'); await sleep(1); sel.value = id; sel.dispatchEvent(new G4.w.Event('change', { bubbles: true })); assert.equal(G4.q('#v-mot #pf-sel').value, id); }
+  const ids = [...G4.q('#pf-sel-mot').options].map((o) => o.value);
+  for (const id of ids) { const sel = G4.q('#pf-sel-mot'); await sleep(1); sel.value = id; sel.dispatchEvent(new G4.w.Event('change', { bubbles: true })); assert.equal(G4.q('#pf-sel-mot').value, id); }
   assert.ok(G4.q('#v-mot svg.dkc'), 'ficha do motorista com o gráfico unificado');
   { const c = G4.q('#v-mot .cal [data-cal]'); if (c) { c.click(); const tp = G4.q('#v-mot .caltip'); assert.ok(!tp.hidden && /Ganho no dia/.test(tp.textContent) && /R\$/.test(tp.textContent), 'tooltip com o ganho do dia'); assert.equal(G4.d.querySelector('#dlg').open, false, 'não abre o lançamento'); c.click(); assert.ok(tp.hidden, 'segundo toque fecha'); } }
   // valores do motorista escolhido batem com o total dele nos registros
-  const joao = G4.js('meta.motoristas.find(m=>m.nome==="João").id'); { const sel = G4.q('#v-mot #pf-sel'); sel.value = joao; sel.dispatchEvent(new G4.w.Event('change', { bubbles: true })); }
+  const joao = G4.js('meta.motoristas.find(m=>m.nome==="João").id'); { const sel = G4.q('#pf-sel-mot'); sel.value = joao; sel.dispatchEvent(new G4.w.Event('change', { bubbles: true })); }
   const esperado = G4.js(`(()=>{const L=inMonth(hoje().slice(0,7)).map(([k,e])=>visao(e,{mot:${JSON.stringify(joao)}})).filter(Boolean);return calc(L).ger})()`);
   assert.ok(G4.q('#v-mot .hero .hv').textContent.replace(/\s/g, ' ').includes(esperado.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })), 'ganho do motorista: ' + G4.q('#v-mot .hero .hv').textContent + ' vs ' + esperado);
   { const ps = G4.q('#mp-sel'); ps.value = ps.options[1].value; ps.dispatchEvent(new G4.w.Event('change', { bubbles: true })); await sleep(30); assert.equal(G4.q('#mp-sel').value, ps.options[1].value, 'mês anterior pelo cabeçalho'); }
@@ -463,7 +469,7 @@ await T('gestor: Dias e Relatórios em Mais; seções Motorista e Empresas', asy
   G4.view('emp'); await sleep(40);
   const te = G4.q('#v-emp').textContent;
   for (const x of ['Empresas', 'Ganho no mês', 'Pacotes entregues', 'Taxa de sucesso', 'Ganho por pacote', 'Paradas', 'Ranking de motoristas', 'Dias de destaque', 'Maior ganho', 'Maior taxa de sucesso']) assert.ok(te.includes(x), 'Empresas: falta ' + x);
-  assert.ok(G4.q('#v-emp #pf-sel').options.length >= 1); assert.ok(G4.q('#v-emp .rk'));
+  assert.ok(G4.q('#pf-sel-emp').options.length >= 1); assert.ok(G4.q('#v-emp .rk'));
   G4.q('#v-emp [data-rk=pac]').click(); assert.ok(G4.q('#v-emp [data-rk=pac]').classList.contains('on'));
   // top 5 com cores diferentes (sem vermelho); sub-blocos por motorista; destaques coloridos; clique no nome abre o Motorista
   { const barras = [...G4.d.querySelectorAll('#v-emp .rk2 .tr i')]; assert.ok(barras.length >= 1 && barras.length <= 5);
@@ -480,7 +486,7 @@ await T('gestor: Dias e Relatórios em Mais; seções Motorista e Empresas', asy
     await sleep(30); assert.equal(G4.q('#v-emp #pf-dm'), null, 'tocar de novo no mesmo nome oculta');
     G4.d.querySelector('#v-emp [data-rkm]').click(); await sleep(30); G4.q('#v-emp [data-dmx]').click(); await sleep(30); assert.equal(G4.q('#v-emp #pf-dm'), null, 'Fechar oculta');
     const idm = nomes[0].dataset.rkm; G4.js("abrirMot('" + idm + "')"); await sleep(40);
-    assert.equal(G4.q('#v-mot').hidden, false); assert.equal(G4.q('#v-mot #pf-sel').value, idm); assert.ok(G4.q('#v-mot .dst.g')); assert.ok(!G4.q('#v-mot .ebar'), 'empresa única: sem barra de 100% repetida'); }
+    assert.equal(G4.q('#v-mot').hidden, false); assert.equal(G4.q('#pf-sel-mot').value, idm); assert.ok(G4.q('#v-mot .dst.g')); assert.ok(!G4.q('#v-mot .ebar'), 'empresa única: sem barra de 100% repetida'); }
   G4.view('res'); await sleep(20); assert.equal(G4.q('#v-mot').hidden, true);
   // motorista não tem as seções do gestor
   const J3 = await abrir('joao@x.com'); assert.equal(J3.q('#nav [data-v=mot]').hidden, true); assert.equal(J3.q('#nav [data-v=emp]').hidden, true);
@@ -605,17 +611,17 @@ await T('Meta de pacotes: semana de domingo a sábado e soma dos pacotes dos dia
   G.js("(()=>{metaD={mes:0,pt:'mes',pv:100};drawMeta();return 1})()");
   assert.match(G.q('#v-meta').textContent, /Este mês: \d+ de 100 pacotes/);
 });
-await T('registrar dia: Insucessos nasce vazio; campo principal em branco não salva e ganha borda vermelha', async () => {
+await T('registrar dia: Insucessos nasce em 0; campo principal em branco não salva e ganha borda vermelha', async () => {
   const V = await abrir('joao@x.com'); await sleep(60);
   V.q('#add').click(); assert.equal(V.q('#dlg').open, true);
-  assert.equal(V.lab('Insucessos').value, '', 'insucessos não vem preenchido com 0');
+  assert.equal(V.lab('Insucessos').value, '0', 'insucessos começa em 0');
   V.type(V.lab('Entregues'), '10');
   V.q('#frm').dispatchEvent(new V.w.Event('submit', { cancelable: true })); await sleep(60);
   assert.equal(V.q('#dlg').open, true, 'não salva nem fecha com campo em branco');
   const inv = (l) => V.lab(l).parentElement.classList.contains('inv');
-  assert.equal(inv('Insucessos'), true); assert.equal(inv('Início'), true); assert.equal(inv('Término'), true); assert.equal(inv('Paradas'), true); assert.equal(inv('Entregues'), false, 'preenchido não fica vermelho');
+  assert.equal(inv('Insucessos'), false, 'insucessos já vale 0'); assert.equal(inv('Início'), true); assert.equal(inv('Término'), true); assert.equal(inv('Paradas'), true); assert.equal(inv('Entregues'), false, 'preenchido não fica vermelho');
   assert.match(V.q('#fmsg').textContent, /Preencha os campos destacados/);
-  { const f = V.lab('Insucessos'); f.value = '0'; f.dispatchEvent(new V.w.Event('input', { bubbles: true })); } assert.equal(inv('Insucessos'), false, 'borda some ao preencher');
+  { const f = V.lab('Início'); f.value = '08:00'; f.dispatchEvent(new V.w.Event('input', { bubbles: true })); } assert.equal(inv('Início'), false, 'borda some ao preencher');
   assert.match(CSS, /\.rt \.bn\.ent input\{color:var\(--ok\)\}\.rt \.bn\.fal input\{color:var\(--bad\)\}/, 'entregues verde, insucessos vermelho');
 });
 await T('valores em reais e percentuais sempre com duas casas nos campos', async () => {
@@ -779,6 +785,72 @@ await T('D) Volume em queda: -25% ou mais, ≥3 dias em cada janela, por motoris
   const L = X.js('volumeQueda()'); assert.equal(JSON.stringify(L.filter((v) => v.t === 'mot').map((v) => v.id)), '["m1"]'); assert.ok(L.some((v) => v.t === 'emp' && v.id === 'a'), 'empresa também');
   const it = X.js('avisosItens([]).filter(x=>/Volume em queda/.test(x.t))'); assert.ok(it.some((x) => x.t === 'Volume em queda: Mot 1 −40% nos últimos 7 dias' && /data-dx-mot="m1"/.test(x.ak) && /25%/.test(x.tip)));
   assert.match(X.q('#v-res').textContent, /Volume em queda: Mot 1 −40% nos últimos 7 dias/); assert.ok(X.q('#v-res .warn [title*="25%"]'));
+});
+
+// ---------- p75 ----------
+await T('login: 401 JSON e redirecionamento opaco têm códigos diferentes; na 2ª vez não repete o laço', async () => {
+  const a = await abrir('joao@x.com', { modo: 'u401' });
+  assert.equal(a.q('#gate').hidden, false); assert.match(a.q('#gate').textContent, /Sessão expirada/); assert.doesNotMatch(a.q('#gate').textContent, /não foi reconhecido/);
+  const b = await abrir('joao@x.com', { modo: 'u401', session: { entregas_recargas: '1' } });
+  assert.match(b.q('#gate').textContent, /Seu login não foi reconhecido por este endereço/); assert.match(b.q('#gate').textContent, /nao_autenticado/);
+  assert.ok(b.btn(b.q('#gate'), 'Sair e entrar de novo'), 'botão que leva ao logout do Access');
+  assert.match(String(b.js('sair')), /cdn-cgi\/access\/logout/);
+  const c = await abrir('joao@x.com', { modo: 'expirada', session: { entregas_recargas: '1' } });
+  assert.match(c.q('#gate').textContent, /não foi reconhecido/); assert.match(c.q('#gate').textContent, /redirecionado/);
+  const ok = await abrir('joao@x.com', { session: { entregas_recargas: '1' } }); assert.equal(ok.q('#gate').hidden, true); assert.equal(ok.w.sessionStorage.getItem('entregas_recargas'), null, 'login reconhecido zera o contador');
+});
+await T('erro 5xx no boot sem cópia local mostra o código, não "Sem conexão"', async () => {
+  const a = await abrir('joao@x.com', { modo: 'u500' });
+  assert.equal(a.q('#gate').hidden, false); assert.match(a.q('#gate').textContent, /access_nao_configurado/); assert.doesNotMatch(a.q('#gate').textContent, /Sem conexão/);
+});
+await T('api(): sem resposta em 12 s vale como falha de rede (tempo_esgotado)', async () => {
+  const a = await abrir('joao@x.com'); a.w.__rapido = true; a.w.__modo = 'pendura';
+  assert.equal(await a.js('api("GET","/boot").catch(e=>e.tipo+":"+e.codigo)'), 'rede:tempo_esgotado');
+});
+await T('cópia do boot é por usuário e some ao sair', async () => {
+  const a = await abrir('joao@x.com'); const id = a.js('eu.id');
+  assert.ok(a.w.localStorage.getItem('entregas_ultimo_boot_' + id)); assert.equal(a.w.localStorage.getItem('entregas_ultimo_usuario'), id); assert.equal(a.w.localStorage.getItem('entregas_ultimo_boot'), null);
+  a.js('limparCache()'); assert.equal(a.w.localStorage.getItem('entregas_ultimo_boot_' + id), null); assert.equal(a.w.localStorage.getItem('entregas_ultimo_usuario'), null);
+});
+await T('primeiro uso: gestor vê "Comece por aqui"; aba Motorista sem fantasma; motorista sem empresa não vê Registrar', async () => {
+  const g = await abrir('chefe@x.com'); g.view('res'); await sleep(30); assert.equal(g.q('#v-res .comece'), null, 'com empresas e motoristas o cartão some');
+  g.js('(meta.empresas=[],meta.motoristas=[],render(),1)');
+  const nova = g.q('#v-res .comece'); assert.ok(nova, 'cartão Comece por aqui'); assert.match(nova.textContent, /Comece por aqui/); assert.equal(nova.querySelectorAll('button[data-cm]').length, 3);
+  g.view('mot'); await sleep(30); assert.doesNotMatch(g.q('#v-mot').textContent, /Motorista 1/); assert.match(g.q('#v-mot').textContent, /Nenhum motorista cadastrado/);
+  const V = await abrir('joao@x.com'); await sleep(60); V.view('res'); assert.equal(V.q('#v-res .comece'), null, 'motorista não vê o cartão');
+  V.js('(meta.empresas=[],render(),1)'); assert.match(V.q('#v-res').textContent, /Nenhuma empresa liberada\. Fale com o gestor\./); assert.equal(V.q('#add').hidden, true);
+  const sem = await abrir('intruso@x.com'); assert.match(sem.q('#gate').textContent, /Cadastro de usuários/); assert.match(sem.q('#gate').textContent, /Procure o gestor/);
+});
+await T('formulário: inteiros 0 a 5000 e paradas ≤ entregues + insucessos, com mensagem no campo', async () => {
+  const V = await abrir('joao@x.com'); await sleep(60); V.q('#add').click();
+  const sub = async () => { V.q('#frm').dispatchEvent(new V.w.Event('submit', { cancelable: true })); await sleep(40) };
+  const msg = (l) => V.lab(l).parentElement.querySelector('.obrig');
+  V.type(V.lab('Início'), '08:00'); V.type(V.lab('Término'), '12:00');
+  V.type(V.lab('Entregues'), '5001'); V.type(V.lab('Insucessos'), '-1'); V.type(V.lab('Paradas'), '2.5'); await sub();
+  assert.equal(V.q('#dlg').open, true);
+  for (const l of ['Entregues', 'Insucessos', 'Paradas']) { assert.equal(V.lab(l).getAttribute('aria-invalid'), 'true', l); assert.match(msg(l).textContent, /inteiro de 0 a 5000/, l); }
+  V.type(V.lab('Entregues'), '10'); V.type(V.lab('Insucessos'), '2'); V.type(V.lab('Paradas'), '13'); await sub();
+  assert.equal(V.q('#dlg').open, true); assert.match(msg('Paradas').textContent, /Paradas não podem superar entregues \+ insucessos \(12\)/); assert.equal(V.lab('Paradas').getAttribute('aria-invalid'), 'true');
+  V.type(V.lab('Paradas'), '12'); await sub(); await sleep(60);
+  assert.equal(V.q('#dlg [aria-invalid]'), null, 'sem campos inválidos'); assert.doesNotMatch(V.q('#fmsg').textContent, /Preencha/)
+});
+await T('formulário: foco inicial no primeiro campo', async () => {
+  const V = await abrir('joao@x.com'); await sleep(60); V.q('#add').click();
+  assert.equal(V.d.activeElement, V.lab('Entregues'));
+});
+await T('copiar dados: se a área de transferência falhar, mostra texto selecionável e baixar arquivo', async () => {
+  const V = await abrir('joao@x.com'); await sleep(60);
+  V.w.navigator.clipboard = { writeText: async () => { throw new Error('negado') } };
+  V.js('(document.body.insertAdjacentHTML("beforeend","<div id=rmsg></div>"),1)').valueOf;
+  const r = await V.js('copiarTexto("a\\tb","x.csv",rmsg,"ok")'); assert.equal(r, false);
+  const ta = V.q('.cpfb textarea'); assert.ok(ta); assert.equal(ta.value, 'a\tb'); assert.ok(V.btn(V.q('.cpfb'), 'Baixar arquivo .csv'));
+  V.w.navigator.clipboard = { writeText: async () => {} }; assert.equal(await V.js('copiarTexto("a","x.csv",rmsg,"copiado")'), true); assert.equal(V.q('.cpfb'), null);
+});
+await T('ids únicos nas telas Motorista e Empresas; sw.js guarda a página e corre rede x cache', async () => {
+  const g = await abrir('chefe@x.com'); const ids = [...g.d.querySelectorAll('[id]')].map((e) => e.id); assert.equal(ids.length, new Set(ids).size, 'ids duplicados: ' + ids.filter((x, i) => ids.indexOf(x) !== i));
+  const sw = fs.readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
+  assert.match(sw, /const FILES=\['\.\/','\.\/index\.html'/); assert.match(sw, /f==='\.\/'\|\|f==='\.\/index\.html'/); assert.match(sw, /setTimeout\(\(\)=>rej\(new Error\('lento'\)\),4000\)/);
+  assert.doesNotMatch(fs.readFileSync(new URL('../public/manifest.json', import.meta.url), 'utf8'), /orientation/);
 });
 
 console.log(`\n${ok} testes de front-end OK`);

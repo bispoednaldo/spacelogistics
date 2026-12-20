@@ -49,6 +49,7 @@ const buscar = (url: string, init: RequestInit | undefined, etapa: string) => {
 };
 // Abre o navegador de login e devolve o endereço de retorno. Além do retorno normal do navegador, escuta o link do
 // aplicativo: em alguns aparelhos o Android reabre o app com o link e o navegador nunca "termina", deixando o login preso.
+let inicialUsado = '';
 async function abrirLogin(url: string, retorno: string): Promise<string | null> {
   let sub: { remove(): void } | undefined;
   const link = new Promise<string>((res) => {
@@ -58,9 +59,11 @@ async function abrirLogin(url: string, retorno: string): Promise<string | null> 
   // Dar o login por cancelado nesse momento era o que deixava o acesso travado no redirecionamento: espera-se o link um pouco mais.
   const aguardarLink = async () => {
     const inicial = await Linking.getInitialURL().catch(() => null);
-    if (inicial && inicial.startsWith(retorno)) return inicial;
+    if (inicial && inicial.startsWith(retorno) && inicial !== inicialUsado) { inicialUsado = inicial; return inicial; }
     return Promise.race([link, new Promise<null>((res) => setTimeout(() => res(null), 4000))]);
   };
+  // link de um login anterior não vale para este
+  try { const antigo = await Linking.getInitialURL(); if (antigo && antigo.startsWith(retorno) && !inicialUsado) inicialUsado = antigo; } catch { /* sem link inicial */ }
   try {
     const r = await Promise.race([
       WebBrowser.openAuthSessionAsync(url, retorno).then((x) => (x.type === 'success' ? x.url : aguardarLink()),

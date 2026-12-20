@@ -95,6 +95,14 @@ export default function Inicio({ mes: m, onMes }: { mes?: string; onMes?: (m: st
             onPress={() => confirmar('Descartar o seu envio?', 'O que você digitou será apagado deste aparelho.', () => app.resolver(r.id, false))} />
         </Card>
       ))}
+      {G && !E.length ? (
+        <Card>
+          <T v="h2">Comece por aqui</T>
+          <T v="mut">Nenhuma empresa cadastrada ainda. Cadastre as empresas e depois os usuários (motoristas) para começar a lançar registros.</T>
+          <Botao titulo="Cadastro de empresas" onPress={() => nav.ir({ tela: 'empresa' })} />
+          <Botao tipo="sec" titulo="Cadastro de usuários" onPress={() => nav.ir({ tela: 'usuario' })} />
+        </Card>
+      ) : null}
       {G && E.length > 1 ? (
         // todas as empresas, com rolagem para o lado quando não cabem
         <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel="Filtrar por empresa" contentContainerStyle={{ gap: E_.s2, paddingRight: E_.s4 }}>
@@ -134,7 +142,8 @@ export default function Inicio({ mes: m, onMes }: { mes?: string; onMes?: (m: st
                 <T v="b">{doHoje.length ? `Hoje: ${plural(hj.ent, 'pacote', 'pacotes')} · ${brl(hj.liq)} líquidos` : 'Hoje ainda sem registro'}</T>
                 <T v="mut">{doHoje.length ? 'Toque para conferir ou ajustar.' : 'Lance os pacotes ao fim da rota.'}</T>
               </View>
-              <Botao tipo="acao" titulo={doHoje.length ? 'Abrir' : 'Registrar'} onPress={() => nav.ir({ tela: 'registro', data: doHoje[0]?.data, mot: doHoje[0]?.mot })} />
+              {!E.length && !doHoje.length ? <T v="mut" style={{ flex: 1 }}>Nenhuma empresa liberada. Fale com o gestor.</T>
+                : <Botao tipo="acao" titulo={doHoje.length ? 'Abrir' : 'Registrar'} onPress={() => nav.ir({ tela: 'registro', data: doHoje[0]?.data, mot: doHoje[0]?.mot })} />}
             </Card>
           ) : null}
         </>

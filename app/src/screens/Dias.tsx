@@ -21,7 +21,9 @@ export default function Dias({ mes: mG, onMes }: { mes?: string; onMes?: (m: str
   const [per, setPer] = useLembrado('dias.per', '');
   const [mot, setMot] = useLembrado('dias.mot', '');
   const [q, setQ] = useLembrado('dias.q', '');
+  const [limite, setLimite] = useState(40);
   useEffect(() => { app.garantirMes(mes); }, [mes, app.boot]);
+  useEffect(() => { setLimite(40); }, [mes, emp, per, mot, q]);
   const todas = app.registros.filter((r) => r.data.startsWith(mes));
   const L = todas.filter((r) => (!mot || r.mot === mot) && (!emp || r.dia.rotas.some((x) => (x.emp || app.empresas[0]?.id) === emp))
     && (per !== '1' || +r.data.slice(8) <= 15) && (per !== '2' || +r.data.slice(8) > 15) && (!q.trim() || semAcento(`${semana(r.data)} ${dbr(r.data)} ${app.nome(r.mot)} ${empresasDoDia(r, (id) => app.empresas.find((e) => e.id === id)?.nome || '')}`).includes(semAcento(q.trim()))));
@@ -52,10 +54,11 @@ export default function Dias({ mes: mG, onMes }: { mes?: string; onMes?: (m: str
           </View>
         </Card>
       ) : null}
-      {L.map((r) => (
+      {L.slice(0, limite).map((r) => (
         <CartaoDia key={r.data + r.mot} r={r} liquido={!G} motorista={G ? app.nome(r.mot) : undefined} empresas={empresasDoDia(r, (id) => app.empresas.find((e) => e.id === id)?.nome || '')}
           bloqueado={app.travado(r.data, r.mot)} pedido={!G && pedidos.includes(r.data)} onPress={() => nav.ir({ tela: 'registro', data: r.data, mot: r.mot })} />
       ))}
+      {L.length > limite ? <Botao tipo="sec" titulo={`Mostrar mais (${L.length - limite} restantes)`} onPress={() => setLimite((n) => n + 50)} /> : null}
       {!L.length ? <Card><T v="mut">{todas.length ? 'Nenhum registro com esses filtros.' : 'Nenhum registro neste mês.'}</T>
         {todas.length ? <Botao tipo="sec" titulo="Limpar filtros" onPress={() => { setMot(''); setQ(''); setEmp(''); setPer(''); }} /> : null}</Card> : null}
       {L.length ? <Botao tipo="sec" titulo="Compartilhar CSV" onPress={() => compartilharTexto(`dias-${mes}.csv`, csvDias(L, app, !G, G), 'text/csv')} /> : null}

@@ -30,7 +30,7 @@ export const Icone = ({ n, size = 22, cor = C.tx }: { n: keyof typeof ICONES; si
 export const Card = ({ children, escuro, style, accessibilityRole }: { children: React.ReactNode; escuro?: boolean; style?: StyleProp<ViewStyle>; accessibilityRole?: 'alert' }) =>
   <View accessibilityRole={accessibilityRole} style={[s.card, escuro && { backgroundColor: C.hero, borderColor: C.hero }, style]}>{children}</View>;
 export const T = ({ children, v = 't', cor, style }: { children: React.ReactNode; v?: 'h1' | 'h2' | 't' | 'b' | 'm' | 'mut' | 'big'; cor?: string; style?: any }) =>
-  <Text accessibilityRole={v === 'h1' || v === 'h2' ? 'header' : undefined} style={[s[v], cor ? { color: cor } : null, style]}>{children}</Text>;
+  <Text maxFontSizeMultiplier={1.5} accessibilityRole={v === 'h1' || v === 'h2' ? 'header' : undefined} style={[s[v], cor ? { color: cor } : null, style]}>{children}</Text>;
 
 export function Botao({ titulo, onPress, tipo = 'primario', off, style, rotulo }: { titulo: string; rotulo?: string; onPress: () => unknown; tipo?: 'primario' | 'acao' | 'sec' | 'perigo'; off?: boolean; style?: StyleProp<ViewStyle> }) {
   const bg = { primario: C.btn, acao: C.acao, sec: C.card, perigo: C.card }[tipo];
@@ -53,10 +53,10 @@ export function Campo({ rotulo, erro, style, ...p }: TextInputProps & { rotulo: 
   const msg = erro ? (typeof erro === 'string' ? erro : 'Obrigatório') : '';
   return (
     <View style={[{ flexShrink: 0 }, style as any]}>
-      <Text style={s.rot}>{rotulo}</Text>
-      <TextInput placeholderTextColor={C.mut} accessibilityLabel={msg ? `${rotulo}, ${msg}` : rotulo} accessibilityState={{ disabled: p.editable === false }} {...p}
+      <Text maxFontSizeMultiplier={1.5} style={s.rot}>{rotulo}</Text>
+      <TextInput maxFontSizeMultiplier={1.5} placeholderTextColor={C.mut} accessibilityLabel={msg ? `${rotulo}, ${msg}` : rotulo} accessibilityState={{ disabled: p.editable === false }} {...p}
         style={[s.input, !!msg && { borderColor: C.err, borderWidth: 2 }, p.editable === false && { backgroundColor: C.bg, color: C.mut }]} />
-      {msg ? <Text accessibilityLiveRegion="polite" style={{ fontFamily: F.tm, fontSize: 13, color: C.errText, marginTop: E.s1 }}>{msg}</Text> : null}
+      {msg ? <Text maxFontSizeMultiplier={1.5} accessibilityLiveRegion="polite" style={{ fontFamily: F.tm, fontSize: 13, color: C.errText, marginTop: E.s1 }}>{msg}</Text> : null}
     </View>
   );
 }

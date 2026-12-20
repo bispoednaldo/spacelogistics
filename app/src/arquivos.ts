@@ -19,10 +19,13 @@ async function texto(nome: string, conteudo: string, mimeType: string) {
   await f.write(conteudo);
   await Sharing.shareAsync(f.uri, { mimeType, dialogTitle: nome });
 }
-async function pdf(html: string) {
+async function pdf(html: string, nome?: string) {
   if (Platform.OS === 'web') return void (await Print.printAsync({ html }));
   const { uri } = await Print.printToFileAsync({ html, width: 595, height: 842 });
-  await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf' });
+  let alvo = uri;
+  const limpo = (nome || '').replace(/\.pdf$/i, '').replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
+  if (limpo) { try { const f = new File(Paths.cache, `${limpo}.pdf`); new File(uri).copy(f); alvo = f.uri; } catch { /* usa o nome gerado */ } }
+  await Sharing.shareAsync(alvo, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf' });
 }
 async function binario(nome: string, dados: Uint8Array, mimeType: string) {
   if (Platform.OS === 'web') {

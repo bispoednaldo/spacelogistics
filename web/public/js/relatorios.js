@@ -276,13 +276,29 @@ async function salvar(nome,data,msgf=rmsg){
     msgf('Arquivo gerado: '+nome+'. Procure na pasta Downloads do aparelho.');
   }catch(e){msgf('Download indisponível aqui. Abra o painel pelo app do Claude, ou use "Copiar dados para planilha".')}
 }
+// copiar para a área de transferência com plano B: se o navegador recusar, mostra o texto selecionado (e oferece baixar o arquivo)
+async function copiarTexto(txt,nomeArq,msgf,ok){
+  let feito=false;
+  try{await navigator.clipboard.writeText(txt);feito=true}catch(e){
+    try{const t=document.createElement('textarea');t.value=txt;t.setAttribute('readonly','');t.style.cssText='position:fixed;top:0;left:0;opacity:0';document.body.append(t);t.select();feito=!!document.execCommand('copy');t.remove()}catch(e2){}
+  }
+  document.querySelectorAll('.cpfb').forEach(x=>x.remove());
+  if(feito){msgf(ok);return true}
+  msgf('Não foi possível copiar automaticamente. Copie o texto abaixo (já está selecionado) ou baixe o arquivo.');
+  const alvo=msgf===rmsg?$('#rmsg'):[...document.querySelectorAll('.cmsg')].find(x=>x.offsetParent);
+  const box=document.createElement('div');box.className='cpfb';
+  const ta=document.createElement('textarea');ta.readOnly=true;ta.value=txt;ta.rows=6;ta.setAttribute('aria-label','Texto para copiar');ta.style.cssText='width:100%;font:12px/1.4 var(--mono,monospace);margin-top:8px';
+  const bt=document.createElement('button');bt.type='button';bt.className='g';bt.textContent='Baixar arquivo '+nomeArq.slice(nomeArq.lastIndexOf('.'));bt.onclick=()=>salvar(nomeArq,nomeArq.endsWith('.csv')?'\ufeff'+txt.replace(/\t/g,';'):txt,msgf);
+  box.append(ta,bt);(alvo||$('#rmsg')||document.body).after(box);
+  try{ta.focus();ta.select()}catch(e){}
+  return false;
+}
 async function copiarDados(R){
   const f=n=>(Math.round(n*100)/100).toFixed(2).replace('.',',');
   const sd=R.semDesp,cut=a=>sd?a.filter((_,i)=>i!==11&&i!==12):a;
   const L=[cut(['Data','Dia','Início','Término','Horas','Entregues','Insucessos','Taxa de sucesso','Valor por pacote','Ganho bruto','Bônus','Despesas','Líquido','Paradas','Rotas']).join('\t')];
   R.dias.forEach(d=>L.push(cut([d.k.slice(8)+'/'+d.k.slice(5,7)+'/'+d.k.slice(0,4),DIAS[new Date(d.k+'T12:00:00').getDay()],d.ini,d.fim,f(d.hr),d.ent,d.fal,(d.ent+d.fal)?f(d.ent/(d.ent+d.fal)*100)+'%':'',d.un==null?'':f(+d.un),f(d.gan),f(d.bon),f(d.dep),f(d.liq),f(d.par),d.nRot]).join('\t')));
-  try{await navigator.clipboard.writeText(L.join('\n'));rmsg('Dados copiados. Cole numa planilha (Google Planilhas ou Excel).')}
-  catch(e){rmsg('Não foi possível copiar neste navegador.')}
+  await copiarTexto(L.join('\n'),R.arquivo+'.csv',rmsg,'Dados copiados. Cole numa planilha (Google Planilhas ou Excel).');
 }
 // PDF e Excel são pesados (≈1,3 MB): só são baixados na primeira exportação (e ficam em cache para uso offline)
 const LIBS={pdf:['lib/jspdf.umd.min.js',()=>window.jspdf],xls:['lib/xlsx.full.min.js',()=>window.XLSX]},libP={};
@@ -303,7 +319,7 @@ async function exportar(kind){
 
 /* ---------- backup (gestor) ---------- */
 const bmsg=cmsg;
-$('#bk_copy').onclick=async()=>{try{const b=await api('GET','/backup');await navigator.clipboard.writeText(JSON.stringify(b));bmsg('Backup copiado. Cole em um lugar seguro.')}catch(e){bmsg(e instanceof ApiErr?errMsg(e):'Não foi possível copiar neste navegador. Use "Baixar backup".')}};
+$('#bk_copy').onclick=async()=>{let b;try{b=await api('GET','/backup')}catch(e){bmsg(errMsg(e));return}await copiarTexto(JSON.stringify(b),'backup-spacelogistics-'+hoje()+'.json',bmsg,'Backup copiado. Cole em um lugar seguro.')};
 $('#bk_dl').onclick=async()=>{try{const b=await api('GET','/backup');salvar('backup-spacelogistics-'+hoje()+'.json',JSON.stringify(b),bmsg)}catch(e){bmsg(errMsg(e))}};
 async function importar(txt){
   let o,nota='';try{o=JSON.parse(txt)}catch(e){bmsg('Backup inválido.');return}

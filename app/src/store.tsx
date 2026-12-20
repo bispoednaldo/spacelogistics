@@ -95,6 +95,7 @@ function useStore() {
     setBoot(b); carregados.current = new Set(); setFase('pronto');
   }, []);
 
+  const ultimaCarga = useRef(0);
   const carregar = useCallback(async (): Promise<'sessao' | undefined> => {
     const e0 = epoca.current, saiu = () => e0 !== epoca.current;
     carregando.current++;
@@ -112,15 +113,16 @@ function useStore() {
       const m = await sincMeta(b, true);
       if (saiu()) return;
       if (m.srv !== undefined && m.srv !== null && !m.pend) b = { ...b, metaPessoal: m.srv };
-      await AsyncStorage.setItem('boot', JSON.stringify(b));
-      setOffline(false); await aplicar(b, m);
+      try { const j = JSON.stringify(b); if (j.length <= 1500000) await AsyncStorage.setItem('boot', j); else await AsyncStorage.removeItem('boot'); } catch { /* cache cheio: segue sem guardar */ }
+      setOffline(false); ultimaCarga.current = Date.now(); await aplicar(b, m);
       if (m.aviso) avisar('A meta não foi aceita', m.aviso);
     } catch (e) {
       if (saiu()) return;
       if (e instanceof ApiErr && e.tipo === 'sessao') { setFase('login'); return 'sessao'; }
       if (e instanceof ApiErr && e.tipo === 'rede') {
-        const c = await AsyncStorage.getItem('boot');
-        if (c) { setOffline(true); await aplicar(JSON.parse(c)); return; }
+        let cb: Boot | null = null;
+        try { const c = await AsyncStorage.getItem('boot'); cb = c ? JSON.parse(c) : null; } catch { cb = null; }
+        if (cb) { setOffline(true); await aplicar(cb); return; }
       }
       const c = e instanceof ApiErr ? e.codigo : '';
       if (c === 'sem_acesso' || c === 'inativo') await AsyncStorage.removeItem('boot');
@@ -140,7 +142,7 @@ function useStore() {
     })();
   }, [carregar]);
   useEffect(() => {
-    const s = AppState.addEventListener('change', (st) => { if (st === 'active' && fase === 'pronto' && !sujo.v && !carregando.current) carregar(); });
+    const s = AppState.addEventListener('change', (st) => { if (st === 'active' && fase === 'pronto' && !sujo.v && !carregando.current && Date.now() - ultimaCarga.current >= 60000) carregar(); });
     return () => s.remove();
   }, [fase, carregar]);
 

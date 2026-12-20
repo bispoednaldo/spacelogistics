@@ -116,7 +116,7 @@ let rotasDraft=[];
 const novaRota=()=>{const p=rotasDraft[rotasDraft.length-1],M=motoristas();
   const mid=formMot,perm=empsDe(mid);
   const em=perm.find(x=>x.id===(p&&p.emp))||perm[0];
-  return {nome:'',mot:mid,mn:motNome(mid,p),emp:em.id,en:em.nome,un:(p&&p.emp===em.id)?p.un:(em.un||meta.unit||''),fx:(p&&p.emp===em.id)?(p.fx||0):(+em.fx||0),ent:'',fal:'',par:'',km:'',bex:0,ini:p?p.fim:'',fim:''}};
+  return {nome:'',mot:mid,mn:motNome(mid,p),emp:em.id,en:em.nome,un:(p&&p.emp===em.id)?p.un:(em.un||meta.unit||''),fx:(p&&p.emp===em.id)?(p.fx||0):(+em.fx||0),ent:'',fal:0,par:'',km:'',bex:0,ini:p?p.fim:'',fim:''}};
 function preview(){
   const k=$('#f_date').value, E=empresas();
   const v=montarDia(k,rotasDraft,ddraft,'',null);
@@ -161,7 +161,7 @@ function drawRotas(){
       const rm=document.createElement('button');rm.type='button';rm.className='g neg';rm.textContent='Remover rota';rm.onclick=()=>{rotasDraft.splice(i,1);drawRotas();preview()};head.append(rm);c.append(head)}
     const wrap=(lab,el,cls)=>{const w=document.createElement('div');if(cls)w.className=cls;const l=document.createElement('label');l.textContent=lab;w.append(l,el);return w};
     const mk=(f,lab,type,cls)=>{
-      const n=document.createElement('input');n.type=type;
+      const n=document.createElement('input');n.type=type;n.dataset.f=f;
       if(type==='number'){n.step=(f==='un'||f==='bex'||f==='fx')?'0.01':'1';n.inputMode=(f==='un'||f==='bex'||f==='fx')?'decimal':'numeric'}
       if(f==='nome'){n.placeholder=nomeRota({},i);n.maxLength=40}
       if(f==='un'||f==='ent'||f==='fal'||f==='ini'||f==='fim'||f==='par')n.required=true;
@@ -272,6 +272,8 @@ function openForm(k,mot){
   $('#f_novo').hidden=!ras;
   preview();chkTrava();chkExiste();
   $('#dlg').showModal();
+  // foco no primeiro campo a preencher (motorista, para o gestor; senão, entregues)
+  try{const fm0=$('#f_mot'),f1=(!fm0.disabled&&!$('#f_motw').hidden)?fm0:document.querySelector('#rotas input[data-f=ent]');if(f1)f1.focus({preventScroll:true})}catch(e){}
 }
 // abre o formulário de um dia novo já na data indicada (datas sem registro)
 function abrirNovoEm(k){
@@ -297,8 +299,8 @@ function limpaObrig(el){
 }
 function validarForm(){
   let nOb=0;
-  const marca=(el,w)=>{w.classList.add('inv');el.setAttribute('aria-invalid','true');
-    const t=document.createElement('span');t.className='obrig';t.id='ob'+(++nOb);t.textContent='Obrigatório';if(w.classList.contains('chipf'))w.after(t);else w.append(t);
+  const marca=(el,w,msg)=>{w.classList.add('inv');el.setAttribute('aria-invalid','true');
+    const t=document.createElement('span');t.className='obrig';t.id='ob'+(++nOb);t.textContent=msg||'Obrigatório';if(w.classList.contains('chipf'))w.after(t);else w.append(t);
     el.setAttribute('aria-describedby',[(el.getAttribute('aria-describedby')||'').trim(),t.id].filter(Boolean).join(' '))};
   limpaObrig();
   const bad=[];
@@ -307,6 +309,14 @@ function validarForm(){
     if(i.readOnly||String(i.value).trim()!=='')return;
     const w=i.parentElement;marca(i,w);bad.push(i);
     const dt=i.closest('details');if(dt)dt.open=true;
+  });
+  // limites do dia (os mesmos do servidor): inteiros de 0 a 5000; paradas não superam entregues + insucessos
+  document.querySelectorAll('#rotas .rt').forEach(rt=>{
+    const g=f=>rt.querySelector('input[data-f='+f+']');
+    const vl=(i,max)=>{if(!i||i.readOnly||bad.includes(i))return null;const t=String(i.value).trim();if(t==='')return null;const x=Number(t);
+      if(!Number.isInteger(x)||x<0||x>max){marca(i,i.parentElement,'Use um número inteiro de 0 a '+max);bad.push(i);return null}return x};
+    const e=vl(g('ent'),5000),f=vl(g('fal'),5000),p=vl(g('par'),5000);
+    if(p!=null&&e!=null&&p>e+(f||0)){marca(g('par'),g('par').parentElement,'Paradas não podem superar entregues + insucessos ('+(e+(f||0))+')');bad.push(g('par'))}
   });
   const m=$('#fmsg');
   if(bad.length){m.textContent='Preencha os campos destacados em vermelho para salvar.';m.className='neg';try{bad[0].focus({preventScroll:true});bad[0].scrollIntoView({block:'center',behavior:'smooth'})}catch(e){}return false}

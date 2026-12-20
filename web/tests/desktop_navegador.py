@@ -129,5 +129,30 @@ with sync_playwright() as p:
     assert pg4.is_visible('#dm-p') and pg4.is_visible('#dm-q') and pg4.is_visible('#dm-e') and not pg4.is_visible('#dm-m'),'Dias (motorista): período, busca e empresa (3 empresas); sem filtro de motorista'
     pg4.select_option('#dm-p','2');pg4.wait_for_timeout(100);assert pg4.locator('#dias-list .it').count()==0 and pg4.is_visible('#dias-list [data-dm-x]'),'motorista: 2ª quinzena sem dias'
     assert e4==[],e4
+    # p75: tabela .sr (só leitor de tela) não pode alargar a página; "+" clicável; fechamento da quinzena alcançável; alvos de toque
+    TELAS=['res','mot','emp','dias','rel','cfg','conta','mais']
+    for w in (360,1100):
+        pg5,e5=abrir(b,True,w,800)
+        for v in TELAS:
+            pg5.evaluate("setView(%r)"%v);pg5.wait_for_timeout(250)
+            iw,sw=pg5.evaluate("[innerWidth,document.documentElement.scrollWidth]")
+            assert iw==w and sw<=iw,'%dpx: %s alarga a página (scrollWidth %d)'%(w,v,sw)
+        if w==360:
+            assert pg5.evaluate("(()=>{const r=document.querySelector('#add').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.width>=44&&r.height>=44})()"),'botão + dentro da tela e com 44 px'
+            pg5.evaluate("setView('res')");pg5.wait_for_timeout(150);pg5.click('#add');pg5.wait_for_selector('#dlg[open]')
+            assert pg5.evaluate("document.activeElement.id")=='f_mot' or pg5.evaluate("document.activeElement.matches('#rotas input')"),'foco inicial no primeiro campo'
+            pg5.click('#x')
+        assert e5==[],e5
+    for w in (768,1100,1280):
+        pg5,e5=abrir(b,True,w,900);pg5.evaluate("setView('rel')");pg5.wait_for_timeout(350)
+        r=pg5.evaluate("""()=>{const iw=innerWidth,bs=[...document.querySelectorAll('#fq [data-fq-pago],#fq [data-fq-pdf]')].map(x=>x.getBoundingClientRect());const tw=document.querySelector('#fq .tw');
+          return {n:bs.length,fora:bs.filter(r=>r.left<0||r.right>iw||r.width<1).length,corte:tw.scrollWidth>tw.clientWidth+1,pag:document.documentElement.scrollWidth>iw}}""")
+        assert r['n']>=6 and r['fora']==0 and not r['corte'] and not r['pag'],'fechamento da quinzena a %dpx: %s'%(w,r)
+        assert e5==[],e5
+    pg5,e5=abrir(b,True,390,844)
+    for v in ('res','rel','dias'):
+        pg5.evaluate("setView(%r)"%v);pg5.wait_for_timeout(250)
+        peq=pg5.evaluate("[...document.querySelectorAll('#nav .tb:not([hidden]),.tabs button,#fq-csv,.seg button')].filter(x=>x.offsetParent&&x.getBoundingClientRect().height<43.5).map(x=>x.textContent.trim()+':'+Math.round(x.getBoundingClientRect().height))")
+        assert not peq,'alvos de toque menores que 44 px em %s: %s'%(v,peq)
     b.close()
 print('layout desktop/móvel OK')

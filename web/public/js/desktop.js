@@ -126,6 +126,17 @@ function gsKpis(K,n){
   return `<div class="card kg">${K.map(k=>kc(k[1],k[2],k[3],k[0])).join('')}</div>`;
 }
 // Início do gestor (celular e desktop): mesmos blocos, na mesma ordem
+// primeiro uso: sem empresas ou sem motoristas, o gestor vê os 3 passos para começar
+function comeceHtml(){
+  const ne=(meta.empresas||[]).length,nm=(meta.motoristas||[]).length;
+  if(!isG()||(ne&&nm))return '';
+  const P=(ok,t,sub,bt,a,off)=>`<li class="${ok?'ok':''}"><div><b>${t}</b>${ok?' <span class="pos">feito</span>':''}<div class="mut">${sub}</div></div><button type="button" class="${ok?'g':'p'}" data-cm="${a}"${off?' disabled':''}>${bt}</button></li>`;
+  return `<section class="card comece" aria-labelledby="cm-t"><h3 id="cm-t">Comece por aqui</h3><ol>`
+    +P(ne,'1. Cadastre as empresas','Nome, valor por pacote e metas.','Cadastrar empresas','emp')
+    +P(nm,'2. Cadastre os motoristas','E-mail, nome e ao menos uma empresa liberada.','Cadastrar motoristas','mot')
+    +P(0,'3. Registre o primeiro dia','Lance as entregas de um motorista.','Registrar dia','dia',!(ne&&nm))
+    +`</ol></section>`;
+}
 function dkResHtml(m,comp){
   const mob=!isDesk(),E=empresas(),em=comp?E.find(x=>x.id===comp):null;
   let rows=inMonth(m);if(comp)rows=rows.map(([k,e])=>[k,visao(e,{emp:comp})]).filter(r=>r[1]);
@@ -148,7 +159,7 @@ function dkResHtml(m,comp){
   h+=`<div class="hy3 dkrk${muitas?'':' one'}">${rankingHtml(list,comp)}${muitas?rankingHtml(list,comp,'emp'):''}</div>`;
   if(!comp)h+=dkDiasNaoHtml(m,rows,true,'pn');
   h+=dkTendHtml(comp?{emp:comp}:{},null,null,m);
-  return {h,evo};
+  return {h:comeceHtml()+h,evo};
 }
 // barra de meta de ganhos dentro do destaque (Geral: soma das metas das empresas); parcial = há empresa sem meta
 function metaHeroHtml(ganho,mg,parcial){

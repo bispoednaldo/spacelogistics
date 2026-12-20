@@ -87,6 +87,7 @@ function Entrada() {
             </> : <>
               <Botao titulo={indo ? 'Abrindo…' : 'Entrar com e-mail'} off={indo} onPress={() => tentar(login)} />
               <T v="mut">Você receberá um código no e-mail cadastrado pelo gestor.</T>
+              <Botao titulo="Entrar com outro e-mail" tipo="sec" off={indo} onPress={() => tentar(trocarConta)} />
             </>}
           </>}
         </View>

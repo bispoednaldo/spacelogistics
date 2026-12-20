@@ -34,20 +34,26 @@ function mesclar(L){
 }
 // um registro por (data, motorista) no banco; para os cálculos o dia é a soma de todos os motoristas
 function rebuild(){entries={};Object.keys(docs).forEach(k=>{const L=Object.values(docs[k]);if(L.length)entries[k]=L.length===1?L[0]:mesclar(L)})}
-const BOOTK='entregas_ultimo_boot';
-function lerCache(){try{return JSON.parse(localStorage.getItem(BOOTK)||'null')}catch(e){return null}}
+// cópia do último boot, uma por usuário (chave com o id); UKEY aponta para quem usou o aparelho por último
+const BOOTK='entregas_ultimo_boot',UKEY='entregas_ultimo_usuario',RECK='entregas_recargas';
+const bootKey=id=>BOOTK+'_'+id;
+function lerCache(){try{const id=localStorage.getItem(UKEY);if(!id)return null;return JSON.parse(localStorage.getItem(bootKey(id))||'null')}catch(e){return null}}
+function gravarCache(b){localStorage.setItem(bootKey(b.eu.id),JSON.stringify(b));localStorage.setItem(UKEY,b.eu.id);localStorage.removeItem(BOOTK)}
+function limparCache(){try{const id=localStorage.getItem(UKEY);if(id)localStorage.removeItem(bootKey(id));localStorage.removeItem(UKEY);localStorage.removeItem(BOOTK)}catch(e){}}
+const recargas=()=>{try{return +sessionStorage.getItem(RECK)||0}catch(e){return 0}};
 async function carregar(quieto){
   try{
     let b=await api('GET','/boot');
     if(b.agora)SKEW=b.agora-Date.now();ultAtu=Date.now();
     aplicarBoot(b);
     if(await flush()){b=await api('GET','/boot');aplicarBoot(b)}
-    try{localStorage.setItem(BOOTK,JSON.stringify(b))}catch(e){avisoArmazenamento('Sem espaço neste aparelho: os dados não ficarão guardados para abrir sem internet.')}
+    try{gravarCache(b)}catch(e){avisoArmazenamento('Sem espaço neste aparelho: os dados não ficarão guardados para abrir sem internet.')}
+    try{sessionStorage.removeItem(RECK)}catch(x){}
     hideGate();setSt();render();return true;
   }catch(e){
     if(e.tipo==='http'&&(e.codigo==='sem_acesso'||e.codigo==='inativo')){showGate(e.codigo,e.dados.email);return false}
-    if(e.tipo==='sessao'){showGate('sessao');return false}
-    if(e.tipo==='rede'){const c=lerCache();if(c){aplicarBoot(c);hideGate();setSt(true);render();aviso('Sem conexão: mostrando os últimos dados salvos neste aparelho.');return true}showGate('rede');return false}
+    if(e.tipo==='sessao'){showGate('sessao',null,e.codigo);return false}
+    if(e.tipo==='rede'){const c=lerCache();if(c){aplicarBoot(c);hideGate();setSt(true);render();aviso('Sem conexão: mostrando os últimos dados salvos neste aparelho.');return true}if(e.codigo&&e.codigo!=='tempo_esgotado')showGate('erro',null,'O servidor respondeu com erro ('+e.codigo+') e não há uma cópia dos dados neste aparelho. Avise o gestor e tente de novo em instantes.');else showGate('rede');return false}
     showGate('erro',null,errMsg(e));return false;
   }
 }
@@ -61,22 +67,25 @@ function setSt(off){
   if(n&&!off){st.setAttribute('role','button');st.tabIndex=0}else{st.removeAttribute('role');st.removeAttribute('tabindex')}
 }
 function showGate(tipo,email,txt){
-  const T={sem_acesso:['Acesso não liberado','O e-mail '+(email||'')+' ainda não está cadastrado. Peça ao gestor para incluí-lo em Configurações › Usuários e abra o app de novo.'],
-    inativo:['Acesso desativado','O usuário '+(email||'')+' está desativado. Fale com o gestor.'],
-    sessao:['Sessão expirada','Entre novamente para continuar. O que ainda não foi enviado fica guardado neste aparelho.'],
+  const rep=tipo==='sessao'&&recargas()>=1; // já tentou entrar de novo e continua sem ser reconhecido: não repete o laço
+  const T={sem_acesso:['Acesso não liberado','O e-mail '+(email||'')+' entrou, mas ainda não está no Cadastro de usuários. Procure o gestor para ele incluir esse e-mail em Configurações › Usuários e abra o app de novo.'],
+    inativo:['Acesso desativado','O usuário '+(email||'')+' está desativado. Procure o gestor.'],
+    sessao:rep?['Seu login não foi reconhecido por este endereço','O login foi feito, mas o servidor não o reconheceu'+(txt?' (código: '+txt+')':'')+'. Saia e entre de novo com o e-mail cadastrado; se continuar, avise o gestor com este código. O que ainda não foi enviado fica guardado neste aparelho.']:['Sessão expirada','Entre novamente para continuar. O que ainda não foi enviado fica guardado neste aparelho.'],
     rede:['Sem conexão','Não foi possível carregar os dados e não há uma cópia neste aparelho.'],
     erro:['Algo deu errado',txt||'Tente novamente.']}[tipo];
   const g=$('#gate');g.innerHTML='';
   const c=mk$('div',null,'card');c.style.cssText='max-width:420px;width:100%;text-align:center';
   const h=mk$('b',T[0]);h.style.fontSize='18px';
   const p=mk$('p',T[1],'mut');
-  const b1=mk$('button',tipo==='sessao'?'Entrar novamente':'Tentar de novo','p');b1.onclick=()=>location.reload();
+  const b1=mk$('button',rep?'Sair e entrar de novo':tipo==='sessao'?'Entrar novamente':'Tentar de novo','p');
+  b1.onclick=rep?sair:()=>{if(tipo==='sessao'){try{sessionStorage.setItem(RECK,String(recargas()+1))}catch(e){}}location.reload()};
   c.append(h,p,b1);
+  if(rep){const b3=mk$('button','Tentar mais uma vez');b3.style.marginLeft='8px';b3.onclick=()=>location.reload();c.append(b3)}
   if(tipo==='sem_acesso'||tipo==='inativo'){const b2=mk$('button','Sair e entrar com outro e-mail');b2.style.marginLeft='8px';b2.onclick=sair;c.append(b2)}
   g.append(c);g.hidden=false;
 }
 const hideGate=()=>{$('#gate').hidden=true};
-function sair(){try{localStorage.removeItem(BOOTK)}catch(e){}location.href='/cdn-cgi/access/logout'}
+function sair(){limparCache();try{sessionStorage.removeItem(RECK)}catch(e){}location.href='/cdn-cgi/access/logout'}
 async function init(){setSt();await carregar();if(eu)urlRestaura()}
 // o servidor refaz as contas; a versão dele (retornada) é a que vale
 async function putDia(k,mot,v,de,ver){

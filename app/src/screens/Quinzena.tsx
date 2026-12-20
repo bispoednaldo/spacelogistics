@@ -49,7 +49,7 @@ export default function FechamentoQuinzena() {
     [`Total · ${nomeQz}`, num(tot.dias), num(tot.ent), num(tot.fal), tot.ent + tot.fal ? pct(tot.suc) : '', num(tot.bon, 2), num(tot.ger, 2), `${nPagos} de ${nComGanho} pagos · a pagar ${num(totAPagar, 2)}`, num(totPago, 2)],
   ]), 'text/csv');
   // o PDF é o mesmo relatório nominal da tela Relatórios (quinzena, por motorista)
-  const pdf = (id: string, ger: number) => compartilharPdf(htmlRelatorio({ ...calcRelatorio(app, { mes, per: 'q', qz, esc: 'm', quem: id }).dadosPdf(), status: `Status do pagamento: ${statusTxt(id, 1)}${pago(id) ? ' · ' + brl(valorPago(id, ger)) : ''}` }));
+  const pdf = (id: string, ger: number) => { const rel = calcRelatorio(app, { mes, per: 'q', qz, esc: 'm', quem: id }); return compartilharPdf(htmlRelatorio({ ...rel.dadosPdf(), status: `Status do pagamento: ${statusTxt(id, 1)}${pago(id) ? ' · ' + brl(valorPago(id, ger)) : ''}` }), rel.arquivo); };
 
   return (
     <>

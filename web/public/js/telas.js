@@ -37,6 +37,7 @@ function render(){
   if(view==='meta'&&(isG()||!eu.motorista))view='res';
   { const pf0=isG()?'g':(eu.motorista?'m':'x');document.documentElement.setAttribute('data-perfil',pf0);try{localStorage.setItem('entregas_perfil',pf0)}catch(e){} if(window.__layout)window.__layout() }
   { const T={res:'Início',mot:'Motorista',emp:'Empresas',dias:'Dias',rel:'Relatórios',cfg:'Configurações',conta:'Conta',meta:'Meta',mais:'Mais'},pt=$('#ptit');if(pt)pt.textContent=T[view]||'' }
+  { const ab=$('#add');if(ab)ab.hidden=!isG()&&!(meta.empresas||[]).length }
   document.querySelectorAll('#nav [data-v]').forEach(b=>{const v=b.dataset.v;b.hidden=isG()?(v==='dias'||v==='rel'||v==='meta'):(v==='mot'||v==='emp'||v==='mais')});
   const dk=typeof isDesk==='function'&&isDesk()&&DKV.includes(view);
   $('#cbtn').hidden=isG()&&dk;$('#mpill').hidden=dk||!(isG()&&(view==='res'||view==='mot'||view==='emp'||view==='dias'));{const dm=$('#dmes');if(dm)dm.hidden=!dk}{const dp=$('#dpills');if(dp&&!dk){dp.hidden=true;dp.innerHTML=''}}
@@ -299,7 +300,8 @@ function renderRes(){
     const M=lerMeta(),pm=M.mes>0?Math.min(100,Math.max(0,s.liq/M.mes*100)):0,C=2*Math.PI*40;
     h+=`<div class="hero rg">${M.mes>0?`<svg aria-hidden="true" width="92" height="92" viewBox="0 0 100 100" style="flex:none"><circle cx="50" cy="50" r="40" fill="none" stroke="var(--hero-trk)" stroke-width="12"/><circle cx="50" cy="50" r="40" fill="none" stroke="var(--ring)" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(pm/100*C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 50 50)"/><text x="50" y="55" text-anchor="middle" font-weight="800" font-size="15" fill="#fff">${pf(pm)}%</text></svg>`:''}
       <div style="min-width:0"><div class="hl2">Líquido no mês</div><div class="hv m">${brl(s.liq)}</div>${compHero(cur,s,'','liq')}</div></div>`;
-    if(isCur){
+    if(!(meta.empresas||[]).length)h+=`<div class="card hoje" role="status"><div><b>Nenhuma empresa liberada. Fale com o gestor.</b><div class="mut">Assim que ele liberar uma empresa para você, o registro do dia aparece aqui.</div></div></div>`;
+    else if(isCur){
       const hk=hoje(),mj=entries[hk];
       h+=`<div class="card hoje"><div><b>${mj?'Hoje: '+plu(mj.ent,'pacote','pacotes')+' · '+brl((+mj.gan||0)-(+mj.dep||0))+' líquidos':'Hoje ainda sem registro'}</b><div class="mut">${mj?'Toque para conferir ou ajustar.':'Lance os pacotes ao fim da rota.'}</div></div><button type="button" class="p" data-hoje="1">${mj?'Abrir':'Registrar'}</button></div>`;
     }
@@ -360,12 +362,12 @@ function diasParados(datas,mes,h=hoje()){
 // abre a seção Motorista (desempenho) já com o motorista e o mês escolhidos
 function abrirMot(id,mes){setView('mot');PF.mot.id=id;PF.mot.mes=mes||PF.mot.mes;render()}
 function renderPf(kind){
-  const box=$('#v-'+kind),S=PF[kind],isM=kind==='mot',L=isM?motoristas():(meta.empresas||[]);
+  const box=$('#v-'+kind),S=PF[kind],isM=kind==='mot',L=isM?(meta.motoristas||[]):(meta.empresas||[]);
   const titulo=`<h2>${isM?'Motorista':'Empresas'}</h2>`;
   if(!L.length){box.innerHTML=titulo+`<div class="card mut">${isM?'Nenhum motorista cadastrado. Cadastre em Mais › Configurações › Cadastro de usuários.':'Nenhuma empresa cadastrada. Cadastre em Mais › Configurações › Cadastro de empresas.'}</div>`;return}
   if(!L.some(x=>x.id===S.id))S.id=L[0].id;
   const mes=S.mes;carregaAnt(mes);pillMes(mes);
-  let h=titulo+`<div class="card" style="padding:10px 14px"><label for="pf-sel" style="margin:0 0 4px">${isM?'Motorista':'Empresa'}</label><select id="pf-sel">${L.map(x=>`<option value="${esc(x.id)}"${x.id===S.id?' selected':''}>${esc(isM?motNome(x.id):(x.nome||'Empresa'))}</option>`).join('')}</select></div>`;
+  let h=titulo+`<div class="card" style="padding:10px 14px"><label for="pf-sel-${kind}" style="margin:0 0 4px">${isM?'Motorista':'Empresa'}</label><select id="pf-sel-${kind}">${L.map(x=>`<option value="${esc(x.id)}"${x.id===S.id?' selected':''}>${esc(isM?motNome(x.id):(x.nome||'Empresa'))}</option>`).join('')}</select></div>`;
   { const est=estadoMes(mes);if(est){box.innerHTML=h+est;return} }
   box.innerHTML=h+(isM?dkMotHtml(mes):dkEmpHtml(mes)).h;
 }
@@ -381,7 +383,7 @@ function renderPf(kind){
     else if(re){rankVE=re.dataset.rke;try{localStorage.setItem(RANKE,rankVE)}catch(e){}render();reFoco('data-rke',rankVE)}
     else if(r){rankV=r.dataset.rk;try{localStorage.setItem(RANKK,rankV)}catch(e){}render();reFoco('data-rk',rankV)}
   });
-  box.addEventListener('change',ev=>{if(ev.target.id==='pf-sel'){PF[kind].id=ev.target.value;render()}});
+  box.addEventListener('change',ev=>{if(ev.target.id==='pf-sel-'+kind){PF[kind].id=ev.target.value;render()}});
 });
 // semana atual (domingo a sábado, como no calendário) e tela Meta do motorista (valores só neste aparelho)
 function semAtual(){const d=new Date(hoje()+'T12:00:00'),w=d.getDay(),a=new Date(d);a.setDate(d.getDate()-w);const b=new Date(a);b.setDate(a.getDate()+6);
@@ -587,7 +589,7 @@ const pagValor=(p,ganho)=>p&&p.valor!=null?+p.valor:ganho;
 let pgCtx=null;
 function pgAtualiza(L,mot,mes){
   PAGTOS=PAGTOS.filter(p=>!(p.mot===mot&&p.mes===mes)).concat(L);
-  try{const c=lerCache();if(c){c.pagamentos=PAGTOS;localStorage.setItem(BOOTK,JSON.stringify(c))}}catch(e){}
+  try{const c=lerCache();if(c){c.pagamentos=PAGTOS;gravarCache(c)}}catch(e){}
 }
 function abrirPagto(id){
   const q=qNum(fqQz),R=relData(fqQz,fqMes,{t:'m',id,noAnt:1});if(!R.dias.length)return;
@@ -668,3 +670,11 @@ document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>exportar(b.datase
 function fd(k){const d=new Date(k+'T12:00:00');return d.toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit'})}
 
 
+
+// cartão "Comece por aqui" (Início do gestor sem empresas ou motoristas): cada passo leva à tela certa
+document.addEventListener('click',ev=>{
+  const b=ev.target.closest('[data-cm]');if(!b)return;
+  const a=b.dataset.cm;
+  if(a==='dia'){openForm();return}
+  setView('cfg');cfgS.ct=a==='mot'?'mot':'emp';showCfg();
+});

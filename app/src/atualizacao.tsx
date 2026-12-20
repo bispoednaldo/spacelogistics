@@ -19,9 +19,13 @@ const ativo = Platform.OS === 'android' && !__DEV__;
 export const versaoInstalada = () => Platform.OS === 'web' ? '' : `${Application.nativeApplicationVersion} (${Application.nativeBuildVersion})`;
 
 async function buscar(): Promise<Versao | null> {
-  const r = await fetch(`${RELEASES}/latest/download/version.json?t=${Date.now()}`);
-  if (!r.ok) return null;
-  const v: Versao = await r.json();
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15000);
+  let v: Versao;
+  try {
+    const r = await fetch(`${RELEASES}/latest/download/version.json?t=${Date.now()}`, { signal: ctl.signal });
+    if (!r.ok) return null;
+    v = await r.json();
+  } finally { clearTimeout(t); }
   const nova = v.versionCode > Number(Application.nativeBuildVersion) && String(v.url).startsWith(`${RELEASES}/download/`);
   return nova ? v : null;
 }
