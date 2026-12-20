@@ -1,5 +1,5 @@
 // Análises do gestor, com os mesmos títulos e contas da versão web (web/public/js/analises.js e desktop.js)
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Svg, { Line, Circle, Rect, Text as SText } from 'react-native-svg';
 import { useApp } from './store';
@@ -8,7 +8,7 @@ import { Abas, Barra, Botao, Card, Icone, T } from './ui';
 import { csv } from './csv';
 import { compartilharTexto } from './arquivos';
 import { C, E, F, escuro } from './theme';
-import { brl, dataBR, dbr, num, pct, semana, ultimoDia } from './format';
+import { brl, dataBR, dbr, diaDoInstante, nomeMes, num, pct, semana, somaMes, ultimoDia } from './format';
 import { fmtH, plural, porEmpresa, porMotorista, recorte, somar, type Soma } from './stats';
 import type { Registro } from './types';
 
@@ -131,10 +131,17 @@ export function PorDiaSemana({ L, meta }: { L: Registro[]; meta: number }) {
 }
 
 /* ---------- Quinzenas do mês ---------- */
-export function Quinzenas({ L, meta = 0 }: { L: Registro[]; meta?: number }) {
+// situação do pagamento de uma quinzena de um motorista: null quando não há o que mostrar
+export function statusQuinzena(app: ReturnType<typeof useApp>, mot: string, mes: string, q: 1 | 2, temDias: boolean): { txt: string; ok: boolean } | null {
+  const p = app.pagamentos.find((x) => x.mot === mot && x.mes === mes && x.q === q);
+  if (p) { const d = diaDoInstante(p.em); return { txt: d ? `Quinzena paga em ${d}` : 'Quinzena paga', ok: true }; }
+  return temDias ? { txt: app.gestor ? 'A pagar' : 'A receber', ok: false } : null;
+}
+export function Quinzenas({ L, meta = 0, mes, mot, liquido }: { L: Registro[]; meta?: number; mes?: string; mot?: string; liquido?: boolean }) {
+  const app = useApp();
   const Q: Registro[][] = [[], []];
   L.forEach((r) => Q[+r.data.slice(8) <= 15 ? 0 : 1].push(r));
-  const R = Q.map((l) => { const c = somar(l), dias = new Set(l.map((r) => r.data)).size; return { c, dias, mg: dias ? c.ger / dias : NaN }; });
+  const R = Q.map((l) => { const c = somar(l), dias = new Set(l.map((r) => r.data)).size; return { c, dias, mg: dias ? (liquido ? c.liq : c.ger) / dias : NaN }; });
   const dl = (a: number, b: number) => (isNaN(a) || isNaN(b) || !b ? '—' : (a >= b ? '↑ ' : '↓ ') + num(Math.abs((a - b) / b) * 100, 2) + '%');
   const cl = R[1].dias && R[0].dias ? (R[1].mg >= R[0].mg ? C.okText : C.errText) : undefined;
   const lin = (t: string, f: (r: typeof R[number]) => string, forte?: boolean) => (
@@ -152,8 +159,22 @@ export function Quinzenas({ L, meta = 0 }: { L: Registro[]; meta?: number }) {
         <T v="mut" style={{ flex: 1 }}>1ª (dia 1 a 15)</T>
         <T v="mut" style={{ flex: 1 }}>2ª (dia 16 em diante)</T>
       </View>
+      {mot && mes ? (
+        <View style={{ flexDirection: 'row', gap: E.s2 }}>
+          {R.map((r, i) => {
+            const st = statusQuinzena(app, mot, mes, (i + 1) as 1 | 2, r.dias > 0);
+            return (
+              <View key={i} style={{ flex: 1, alignItems: 'flex-start' }}>
+                {st ? <View accessible accessibilityLabel={`${i + 1}ª quinzena: ${st.txt}`} style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: st.ok ? C.okBg : C.warnBg }}>
+                  <T v="b" cor={st.ok ? C.okText : C.warnText} style={{ fontSize: 12 }}>{st.ok ? '✓ ' : ''}{st.txt}</T>
+                </View> : null}
+              </View>
+            );
+          })}
+        </View>
+      ) : null}
       <View>
-        {lin('Ganho bruto', (r) => brl(r.c.ger), true)}
+        {lin(liquido ? 'Ganho líquido' : 'Ganho bruto', (r) => brl(liquido ? r.c.liq : r.c.ger), true)}
         {lin('Pacotes entregues', (r) => num(r.c.ent))}
         {lin('Taxa de sucesso', (r) => (r.c.ent + r.c.fal ? pct(r.c.suc) + (meta > 0 ? (r.c.suc * 100 >= meta ? ' · na meta' : ' · abaixo da meta') : '') : '—'))}
         {lin('Dias com registro', (r) => String(r.dias))}
@@ -163,6 +184,87 @@ export function Quinzenas({ L, meta = 0 }: { L: Registro[]; meta?: number }) {
           <T v="b" cor={cl}>{dl(R[1].mg, R[0].mg)}</T>
         </View>
       </View>
+    </Card>
+  );
+}
+
+/* ---------- Início do motorista: situação da última quinzena que já terminou ---------- */
+export function QuinzenaPaga() {
+  const app = useApp(), hoje = app.hoje(), mot = app.eu.id, atual = hoje.slice(0, 7);
+  const lista: { mes: string; q: 1 | 2 }[] = [{ mes: atual, q: 2 }, { mes: atual, q: 1 }, { mes: somaMes(atual, -1), q: 2 }, { mes: somaMes(atual, -1), q: 1 }];
+  const ini = (m: string, q: 1 | 2) => `${m}-${q === 1 ? '01' : '16'}`, fim = (m: string, q: 1 | 2) => `${m}-${q === 1 ? '15' : String(ultimoDia(m))}`;
+  const alvo = lista.find(({ mes, q }) => fim(mes, q) < hoje && app.registros.some((r) => r.mot === mot && r.data >= ini(mes, q) && r.data <= fim(mes, q)));
+  if (!alvo) return null;
+  const st = statusQuinzena(app, mot, alvo.mes, alvo.q, true)!;
+  return (
+    <Card style={{ flexDirection: 'row', alignItems: 'center', gap: E.s3 }}>
+      <View accessible accessibilityLabel={`${alvo.q}ª quinzena de ${nomeMes(alvo.mes)}: ${st.txt}`} style={{ flex: 1 }}>
+        <T v="mut">{alvo.q}ª quinzena de {nomeMes(alvo.mes)}</T>
+        <T v="b" cor={st.ok ? C.okText : C.warnText}>{st.ok ? '✓ ' : ''}{st.txt}</T>
+      </View>
+    </Card>
+  );
+}
+
+/* ---------- Últimos 6 meses: ganho (barras) e taxa de sucesso por mês, lado a lado ---------- */
+export function UltimosMeses({ emp, mot, liquido, meta = 0 }: { emp?: string; mot?: string; liquido?: boolean; meta?: number }) {
+  const app = useApp(), atual = app.hoje().slice(0, 7);
+  const meses = [5, 4, 3, 2, 1, 0].map((i) => somaMes(atual, -i));
+  useEffect(() => { meses.forEach((m) => app.garantirMes(m)); }, [atual, app.boot]);
+  const est = meses.map((m) => ({ m, ...app.mesEstado(m) }));
+  const erros = est.filter((e) => e.estado === 'erro'), carregando = est.some((e) => e.estado === 'carregando');
+  const rot = liquido ? 'líquido' : 'bruto';
+  const titulo = <T v="b">Últimos 6 meses</T>;
+  if (erros.length) return (
+    <Card accessibilityRole="alert" style={{ borderColor: C.err }}>
+      {titulo}
+      <T v="b">Não foi possível carregar {erros.length === 1 ? nomeMes(erros[0].m) : plural(erros.length, 'mês', 'meses')}</T>
+      <T v="mut">{erros[0].erro}</T>
+      <Botao titulo="Tentar de novo" onPress={() => { erros.forEach((e) => app.garantirMes(e.m, true)); }} />
+    </Card>
+  );
+  if (carregando) return (
+    <Card>
+      {titulo}
+      <View accessibilityLabel="Carregando os últimos 6 meses" accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'flex-end', gap: E.s2, height: 110 }}>
+        {[40, 70, 55, 90, 65, 80].map((h, i) => <View key={i} style={{ flex: 1, height: h, borderRadius: 6, backgroundColor: C.track, opacity: 0.7 }} />)}
+      </View>
+    </Card>
+  );
+  const base = recorte(mot ? app.registros.filter((r) => r.mot === mot) : app.registros, emp);
+  const D = meses.map((m) => {
+    const x = somar(base.filter((r) => r.data.startsWith(m)));
+    return { m, v: liquido ? x.liq : x.ger, suc: x.suc, tem: x.dias > 0, parcial: m === atual, abr: nomeMes(m).slice(0, 3), ano: m.slice(2, 4) };
+  });
+  const mx = Math.max(1, ...D.map((d) => d.v)), AL = 100;
+  const k = (n: number) => (Math.abs(n) >= 1000 ? num(n / 1000, 1) + ' mil' : num(n, 0));
+  const na = (d: typeof D[number]) => (meta > 0 && isFinite(d.suc) ? (d.suc * 100 >= meta ? ', na meta' : ', abaixo da meta') : '');
+  const resumo = D.map((d) => (d.tem ? `${nomeMes(d.m)}${d.parcial ? ' (parcial)' : ''}: ganho ${rot} ${brl(d.v)}, taxa de sucesso ${isFinite(d.suc) ? pct(d.suc) : 'sem pacotes'}${na(d)}` : `${nomeMes(d.m)}${d.parcial ? ' (parcial)' : ''}: sem registros`)).join('. ');
+  return (
+    <Card>
+      {titulo}
+      <T v="mut">Barras: ganho {rot} do mês. Abaixo de cada mês: taxa de sucesso.</T>
+      <View accessible accessibilityRole="image" accessibilityLabel={`Últimos 6 meses. ${resumo}.`} style={{ gap: E.s1 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: E.s2, height: AL + 18 }}>
+          {D.map((d) => (
+            <View key={d.m} style={{ flex: 1, alignItems: 'center', justifyContent: 'flex-end' }}>
+              <Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ fontFamily: F.t, fontSize: 11, color: C.mut }}>{d.tem ? k(d.v) : '—'}</Text>
+              <View style={{ width: '72%', height: d.tem ? Math.max(3, (Math.max(0, d.v) / mx) * AL) : 0, borderTopLeftRadius: 5, borderTopRightRadius: 5, backgroundColor: C.act, opacity: d.parcial ? 0.55 : 1 }} />
+            </View>
+          ))}
+        </View>
+        <View style={{ height: 1, backgroundColor: C.line }} />
+        <View style={{ flexDirection: 'row', gap: E.s2 }}>
+          {D.map((d) => (
+            <View key={d.m} style={{ flex: 1, alignItems: 'center' }}>
+              <Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ fontFamily: d.parcial ? F.tb : F.t, fontSize: 11, color: d.parcial ? C.tx : C.mut }}>{d.abr}/{d.ano}</Text>
+              {d.parcial ? <Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ fontFamily: F.tm, fontSize: 10, color: C.mut }}>parcial</Text> : null}
+              <Text maxFontSizeMultiplier={1.2} numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.tb, fontSize: 12, color: d.tem && isFinite(d.suc) && meta > 0 ? (d.suc * 100 >= meta ? C.okText : C.errText) : C.tx }}>{d.tem && isFinite(d.suc) ? num(d.suc * 100, 1) + '%' : '—'}</Text>
+            </View>
+          ))}
+        </View>
+      </View>
+      <T v="mut">{nomeMes(atual)} é parcial: ainda está em andamento.{meta > 0 ? ` Taxa em verde = na meta (${num(meta, 2)}%), em vermelho = abaixo.` : ''}</T>
     </Card>
   );
 }

@@ -1,4 +1,5 @@
 import type { Dia, Registro, Empresa } from './types';
+import { somaDia } from './format';
 
 // Mesmas contas da versão web (web/public/js/dados.js e form.js)
 export type Soma = {
@@ -47,3 +48,24 @@ export function metaSucesso(L: Registro[], E: Empresa[]) {
 }
 export const fmtH = (h: number) => { const m = Math.round((h || 0) * 60); return `${Math.floor(m / 60)}h ${m % 60}min`; };
 export const plural = (n: number, um: string, varios: string) => `${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')} ${n === 1 ? um : varios}`;
+
+// Queda de volume: média de pacotes entregues por dia trabalhado nos últimos 7 dias contra os 28 dias anteriores.
+// Só vale com pelo menos 3 dias trabalhados em cada período; devolve a queda (0 a 1) ou null.
+export function quedaVolume(L: Registro[], hoje: string): { queda: number; m7: number; m28: number } | null {
+  const a7 = somaDia(hoje, -6), a28 = somaDia(hoje, -34), b28 = somaDia(hoje, -7);
+  const dias = new Map<string, { ent: number; tot: number }>();
+  L.forEach((r) => {
+    if (r.data < a28 || r.data > hoje) return;
+    const x = dias.get(r.data) || { ent: 0, tot: 0 };
+    x.ent += +r.dia.ent || 0; x.tot += (+r.dia.ent || 0) + (+r.dia.fal || 0);
+    dias.set(r.data, x);
+  });
+  const med = (de: string, ate: string) => {
+    const l = [...dias].filter(([k, x]) => k >= de && k <= ate && x.tot > 0).map(([, x]) => x.ent);
+    return { n: l.length, m: l.length ? l.reduce((a, b) => a + b, 0) / l.length : NaN };
+  };
+  const r7 = med(a7, hoje), r28 = med(a28, b28);
+  if (r7.n < 3 || r28.n < 3 || !(r28.m > 0)) return null;
+  const queda = 1 - r7.m / r28.m;
+  return queda >= 0.25 ? { queda, m7: r7.m, m28: r28.m } : null;
+}

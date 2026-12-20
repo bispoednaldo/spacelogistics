@@ -80,8 +80,9 @@ const MSG={email_invalido:'E-mail inválido.',sem_perfil:'Marque pelo menos um p
   horario_invalido:'Horário inválido. Use de 00:00 a 23:59.',jornada_impossivel:'As rotas somam mais de 24 horas. Confira início e término.',data_futura:'Essa data ainda não chegou.',
   erro_interno:'O servidor não conseguiu gravar este envio.',config_invalida:'Configuração inválida. Recarregue a página.',
   motivo_obrigatorio:'Informe o motivo do pedido.',mes_fechado:'Este mês está fechado. Peça ao gestor para liberar a edição.',retroativo:'Lançamento retroativo: peça ao gestor para liberar este dia.',periodo_invalido:'Período inválido.',mes_invalido:'Mês inválido.',escopo_invalido:'Escolha dia, semana ou mês.',data_invalida:'Data inválida.',conflito:'Este dia foi alterado em outro lugar.',data_ocupada:'Já existe um registro na nova data. Abra-o para editar.',
-  csrf:'Requisição recusada. Atualize a página.',grande:'Arquivo grande demais.'};
-const errMsg=e=>e.tipo==='rede'?'Sem conexão. A alteração fica pendente e é enviada quando a conexão voltar.':e.tipo==='sessao'?'Sua sessão expirou. Recarregue a página para entrar de novo.':(MSG[e.codigo]||'Não foi possível concluir ('+(e.codigo||'erro')+').');
+  csrf:'Requisição recusada. Atualize a página.',grande:'Arquivo grande demais.',
+  meta_invalida:'Meta inválida. Confira os valores.',quinzena_invalida:'Quinzena inválida.',pago_invalido:'Pedido de pagamento inválido.',mes_futuro:'Esse mês ainda não chegou.',valor_invalido:'Valor pago inválido.',valor_implausivel:'Valor fora do permitido.'};
+const errMsg=e=>e.tipo==='rede'?'Sem conexão. A alteração fica pendente e é enviada quando a conexão voltar.':e.tipo==='sessao'?'Sua sessão expirou. Recarregue a página para entrar de novo.':(MSG[e.codigo]||(e.dados&&typeof e.dados.msg==='string'&&e.dados.msg)||'Não foi possível concluir ('+(e.codigo||'erro')+').');
 let toastT;
 // anuncia mudanças de tela/mês para leitores de tela
 function anunciar(t){const l=document.getElementById('live');if(!l)return;l.textContent='';setTimeout(()=>{l.textContent=t},30)}
@@ -167,7 +168,7 @@ async function enviar(method,path,body,v){
   }
 }
 /* ---- tela dos envios não aceitos ---- */
-const recResumo=(m,d)=>m==='DELETE'?'excluir o dia':d?`${num(d.ent,0)} entregues · ${plu(+d.fal||0,'insucesso','insucessos')} · ${brl(+d.gan||0)}`:'sem registro';
+const recResumo=(m,d,p)=>p==='/meta-pessoal'?'metas pessoais':m==='DELETE'?'excluir o dia':d?`${num(d.ent,0)} entregues · ${plu(+d.fal||0,'insucesso','insucessos')} · ${brl(+d.gan||0)}`:'sem registro';
 function pintaRec(){
   const b=$('#rec');if(!b)return;const n=recMeus().length;
   b.hidden=!n;b.textContent=n?plu(n,'envio não aceito','envios não aceitos')+' · toque para resolver':'';
@@ -179,7 +180,7 @@ function listaRec(){
   box.innerHTML=L.map(x=>{const c=x.erro==='conflito',lib=(x.erro==='mes_fechado'||x.erro==='retroativo')&&!isG();
     return `<div class="card" data-rec="${esc(x.id)}"><b>${x.data?fd(x.data):'Envio'}${isG()&&x.mot?' · '+esc(motNome(x.mot)):''}</b>
       <div class="mut" style="margin:4px 0">${esc(c?'Este dia foi alterado em outro lugar depois que você o abriu.':x.msg)}</div>
-      <div>Seu: ${recResumo(x.method,x.body)}</div>${c?`<div>No servidor: ${recResumo('PUT',x.servidor)}</div>`:''}
+      <div>Seu: ${recResumo(x.method,x.body,x.path)}</div>${c?`<div>No servidor: ${recResumo('PUT',x.servidor,x.path)}</div>`:''}
       <div class="row" style="margin-top:8px">${lib?'<button type="button" data-ra="lib">Pedir liberação</button>':''}<button type="button" class="p" data-ra="env">${c?'Usar o meu':'Tentar de novo'}</button><button type="button" data-ra="del">${c?'Manter o do servidor':'Descartar'}</button></div></div>`}).join('');
 }
 document.addEventListener('click',async ev=>{
@@ -197,7 +198,7 @@ document.addEventListener('click',async ev=>{
   await flush();await carregar(true);
 });
 // versão do aplicativo web (a mesma do cache em sw.js; um teste confere que as duas andam juntas)
-const WEB_VERSAO='p73';
+const WEB_VERSAO='p74';
 // nova versão do app: o service worker novo assumiu o controle; avisa e deixa recarregar quando não há formulário aberto
 let novaVersaoAvisada=false;
 function avisarNovaVersao(){

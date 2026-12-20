@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { alvo, api, ApiErr, descartar, enfileirar, errMsg, esvaziar, fila, recusados, reenviar, setBase, type Recusado } from './api';
 import * as auth from './auth';
 import { API_PADRAO, SEM_LOGIN } from './config';
-import type { Boot, Desp, Dia, Registro } from './types';
+import type { Boot, Desp, Dia, MetaPessoal, Pagamento, Registro } from './types';
 import { somaDia, ultimoDia } from './format';
 import { esquecer, sujo } from './lembrar';
 
@@ -22,6 +22,12 @@ const aplicarEnvios = (dias: Registro[], feitos: Feito[]) => feitos.reduce((L, f
   return f.method === 'DELETE' ? resto : [...resto, { mot: a.mot, data: a.data, dia: f.body as Dia, v: f.v } as Registro];
 }, dias);
 
+const MSG_SESSAO = 'O login terminou, mas o servidor não reconheceu o acesso. Tente entrar de novo; se repetir, avise o gestor.';
+const normMeta = (o: any): MetaPessoal => ({ mes: Math.max(0, +o?.mes || 0), pt: o?.pt === 'mes' ? 'mes' : 'sem', pv: Math.max(0, Math.round(+o?.pv || 0)) });
+const lerJson = async (k: string) => { try { return JSON.parse((await AsyncStorage.getItem(k)) || 'null'); } catch { return null; } };
+// mensagem do servidor (400 {erro, campo, msg}) quando houver
+const msgErro = (e: any) => (e instanceof ApiErr && e.dados?.msg ? String(e.dados.msg) : errMsg(e));
+
 type Fase = 'abrindo' | 'login' | 'pronto' | 'erro';
 function useStore() {
   const [fase, setFase] = useState<Fase>('abrindo');
@@ -37,6 +43,9 @@ function useStore() {
   const [ultimo, setUltimo] = useState(''); // e-mail do último acesso neste aparelho
   const [mesesOk, setMesesOk] = useState<string[]>([]); // meses fora dos 90 dias já lidos do servidor
   const [mesesErro, setMesesErro] = useState<Record<string, string>>({});
+  const [meta, setMeta] = useState<MetaPessoal | null>(null); // meta pessoal (servidor, ou local se ainda não enviada)
+  const [metaPend, setMetaPend] = useState(false); // meta guardada só neste aparelho, aguardando envio
+  const [pagamentos, setPagamentos] = useState<Pagamento[]>([]);
   const [pausa, setPausa] = useState<'' | 'sessao' | 'sem_acesso' | 'inativo'>(''); // por que os envios guardados não saem
   const uid = useRef('');
   const skew = useRef(0);
@@ -48,7 +57,29 @@ function useStore() {
     setPend((await fila()).filter((x) => x.u === u));
     setRecus((await recusados()).filter((x) => x.u === u));
   };
-  const aplicar = useCallback(async (b: Boot) => {
+  // Meta pessoal: o servidor é a fonte. Uma meta guardada offline é reenviada na próxima carga; a meta antiga
+  // do aparelho (AsyncStorage 'meta_<id>') é migrada uma única vez, se o servidor não tiver nenhuma.
+  const sincMeta = async (b: Boot, online: boolean) => {
+    const id = b.eu.id, kp = 'metapend_' + id, km = 'metamig_' + id;
+    let pend: MetaPessoal | null = (await lerJson(kp)) ? normMeta(await lerJson(kp)) : null;
+    let srv: MetaPessoal | null | undefined = b.metaPessoal === undefined ? undefined : b.metaPessoal ? normMeta(b.metaPessoal) : null;
+    let aviso = '';
+    if (online && pend) {
+      try { srv = normMeta(await api('PUT', '/meta-pessoal', pend)); await AsyncStorage.removeItem(kp); pend = null; }
+      catch (e) { if (e instanceof ApiErr && e.tipo === 'http') { await AsyncStorage.removeItem(kp); pend = null; aviso = msgErro(e); } }
+    }
+    const migrada = !!(await AsyncStorage.getItem(km));
+    const antiga = !migrada ? await lerJson('meta_' + id) : null;
+    if (online && !pend && srv === null && !migrada) {
+      const m = antiga ? normMeta(antiga) : null;
+      if (!m || (m.mes <= 0 && m.pv <= 0)) await AsyncStorage.setItem(km, '1');
+      else try { srv = normMeta(await api('PUT', '/meta-pessoal', m)); await AsyncStorage.setItem(km, '1'); } catch (e) { if (e instanceof ApiErr && e.tipo === 'http') await AsyncStorage.setItem(km, '1'); }
+    }
+    if (online && srv && !migrada) await AsyncStorage.setItem(km, '1');
+    const efetiva = pend || srv || (!migrada && antiga ? normMeta(antiga) : null);
+    return { efetiva, pend: !!pend, aviso, srv };
+  };
+  const aplicar = useCallback(async (b: Boot, m?: { efetiva: MetaPessoal | null; pend: boolean }) => {
     setDesp(JSON.parse((await AsyncStorage.getItem('desp_' + b.eu.id)) || '{}'));
     setModoMot(b.eu.gestor && b.eu.motorista && (await AsyncStorage.getItem('modo_' + b.eu.id)) === 'motorista');
     await lerPend(b.eu.id);
@@ -56,28 +87,37 @@ function useStore() {
     await AsyncStorage.removeItem('saiu');
     // mesma pessoa: os meses antigos já lidos continuam na tela enquanto são conferidos de novo (sem piscar "vazio")
     if (uid.current !== b.eu.id) { uid.current = b.eu.id; setExtras([]); setMesesOk([]); setMesesErro({}); }
+    if (!m) { // sem internet (boot guardado): o que está guardado no aparelho vale
+      const pend = await lerJson('metapend_' + b.eu.id), antiga = !(await AsyncStorage.getItem('metamig_' + b.eu.id)) ? await lerJson('meta_' + b.eu.id) : null;
+      m = { efetiva: pend ? normMeta(pend) : b.metaPessoal ? normMeta(b.metaPessoal) : antiga ? normMeta(antiga) : null, pend: !!pend };
+    }
+    setMeta(m.efetiva); setMetaPend(m.pend); setPagamentos(b.pagamentos || []);
     setBoot(b); carregados.current = new Set(); setFase('pronto');
   }, []);
 
-  const carregar = useCallback(async () => {
+  const carregar = useCallback(async (): Promise<'sessao' | undefined> => {
     const e0 = epoca.current, saiu = () => e0 !== epoca.current;
     carregando.current++;
     try {
       let b: Boot = await api('GET', '/boot');
       if (saiu()) return;
       const r = await esvaziar(b.eu.id);
-      if (r.sessaoVencida) { setPausa('sessao'); setFase('login'); return; }
+      if (r.sessaoVencida) { setPausa('sessao'); setFase('login'); return 'sessao'; }
       setPausa(r.pausa);
       if (r.naoAceitos) avisar('Um envio não foi aceito', 'Ele ficou guardado. Resolva na tela Início.');
       // se a segunda leitura falhar, o que acabou de ser enviado não pode sumir da tela
       if (r.enviados) b = await api('GET', '/boot').catch(() => ({ ...b, dias: aplicarEnvios(b.dias, r.feitos) }));
       if (saiu()) return;
       skew.current = b.agora - Date.now();
+      const m = await sincMeta(b, true);
+      if (saiu()) return;
+      if (m.srv !== undefined && m.srv !== null && !m.pend) b = { ...b, metaPessoal: m.srv };
       await AsyncStorage.setItem('boot', JSON.stringify(b));
-      setOffline(false); await aplicar(b);
+      setOffline(false); await aplicar(b, m);
+      if (m.aviso) avisar('A meta não foi aceita', m.aviso);
     } catch (e) {
       if (saiu()) return;
-      if (e instanceof ApiErr && e.tipo === 'sessao') { setFase('login'); return; }
+      if (e instanceof ApiErr && e.tipo === 'sessao') { setFase('login'); return 'sessao'; }
       if (e instanceof ApiErr && e.tipo === 'rede') {
         const c = await AsyncStorage.getItem('boot');
         if (c) { setOffline(true); await aplicar(JSON.parse(c)); return; }
@@ -106,10 +146,10 @@ function useStore() {
 
   // sem internet: tenta reenviar sozinho enquanto houver envio guardado
   useEffect(() => {
-    if (fase !== 'pronto' || !pend.length) return;
+    if (fase !== 'pronto' || !(pend.length || metaPend)) return;
     const t = setInterval(() => { if (AppState.currentState === 'active' && !sujo.v && !carregando.current) carregar(); }, 30000);
     return () => clearInterval(t);
-  }, [fase, pend.length, carregar]);
+  }, [fase, pend.length, metaPend, carregar]);
 
   const login = async (url: string, limpar = false) => {
     const b = url.trim().replace(/\/+$/, '');
@@ -119,7 +159,8 @@ function useStore() {
     await AsyncStorage.removeItem('boot'); // nunca mostrar os dados de outra pessoa
     uid.current = '';
     await AsyncStorage.setItem('base', b); setBase(b); setBaseState(b);
-    setFase('abrindo'); await carregar();
+    setFase('abrindo');
+    if ((await carregar()) === 'sessao') throw new Error(MSG_SESSAO);
   };
   const sair = async () => {
     epoca.current++;
@@ -128,7 +169,7 @@ function useStore() {
     await AsyncStorage.multiRemove(['boot', 'modo']);
     esquecer();
     uid.current = ''; setMesesOk([]); setMesesErro({}); setPausa('');
-    setBoot(null); setExtras([]); setDesp({}); setPend([]); setRecus([]);
+    setBoot(null); setMeta(null); setMetaPend(false); setPagamentos([]); setExtras([]); setDesp({}); setPend([]); setRecus([]);
     setModoMot(false); setOffline(false); setErro(''); carregados.current = new Set();
     setFase('login');
   };
@@ -137,8 +178,11 @@ function useStore() {
     try { token = await auth.accessToken(true); } catch { throw new Error('Sem conexão. Verifique a internet e tente de novo.'); }
     if (!token) return login(url); // sessão vencida: passa pelo login (código no e-mail, se o Access pedir)
     await AsyncStorage.removeItem('saiu');
-    setFase('abrindo'); await carregar();
+    setFase('abrindo');
+    if ((await carregar()) === 'sessao') throw new Error(MSG_SESSAO);
   };
+  // abertura demorada: deixa o usuário voltar à tela de entrada em vez de esperar sem fim
+  const cancelarEntrada = () => { epoca.current++; setErro(''); setFase('login'); };
   const trocarConta = async (url: string) => {
     // a sessão guardada só é substituída se o novo login terminar: cancelar não perde o acesso anterior
     await login(url, true);
@@ -274,10 +318,41 @@ function useStore() {
     if (r.sessaoVencida) { setPausa('sessao'); avisar('Sessão expirada', 'Entre de novo para enviar o que está guardado.'); return; }
     await carregar();
   };
+  // atualiza o boot guardado no aparelho (para o que foi salvo valer também ao abrir sem internet)
+  const atualizarCache = async (f: (b: Boot) => Boot) => {
+    const c = await lerJson('boot');
+    if (c) await AsyncStorage.setItem('boot', JSON.stringify(f(c)));
+  };
+  // salva a meta pessoal no servidor; sem conexão, guarda no aparelho e reenvia na próxima carga
+  const salvarMeta = async (nova: MetaPessoal): Promise<{ ok: boolean; local?: boolean; msg?: string }> => {
+    const n = normMeta(nova), kp = 'metapend_' + eu!.id;
+    try {
+      const r = normMeta(await api('PUT', '/meta-pessoal', n));
+      await AsyncStorage.removeItem(kp); await AsyncStorage.setItem('metamig_' + eu!.id, '1');
+      await atualizarCache((b) => ({ ...b, metaPessoal: r }));
+      setMeta(r); setMetaPend(false);
+      return { ok: true };
+    } catch (e) {
+      if (e instanceof ApiErr && e.tipo === 'http') return { ok: false, msg: msgErro(e) };
+      await AsyncStorage.setItem(kp, JSON.stringify(n));
+      setMeta(n); setMetaPend(true);
+      return { ok: true, local: true, msg: e instanceof ApiErr && e.tipo === 'sessao' ? 'Sua sessão expirou. Entre novamente para enviá-la.' : '' };
+    }
+  };
+  // pagamento da quinzena (gestor, exige conexão): devolve a lista do motorista no mês e atualiza a tela
+  const marcarPagamento = async (mot: string, mes: string, q: 1 | 2, pago: boolean, valor?: number): Promise<{ ok: boolean; msg?: string }> => {
+    try {
+      const r = await api('PUT', '/pagamentos', { mot, mes, q, pago, ...(pago && valor != null && valor > 0 ? { valor } : {}) });
+      const L: Pagamento[] = Array.isArray(r) ? r : Array.isArray(r?.pagamentos) ? r.pagamentos : [];
+      setPagamentos((p) => [...p.filter((x) => !(x.mot === mot && x.mes === mes)), ...L]);
+      await atualizarCache((b) => ({ ...b, pagamentos: [...(b.pagamentos || []).filter((x) => !(x.mot === mot && x.mes === mes)), ...L] }));
+      return { ok: true };
+    } catch (e) { return { ok: false, msg: msgErro(e) }; }
+  };
   const trocarModo = async (mot: boolean) => { await AsyncStorage.setItem('modo_' + eu!.id, mot ? 'motorista' : 'gestor'); setModoMot(mot); };
 
-  return { fase, erro, boot, eu: eu!, gestor, modoMot, trocarModo, empresas, registros, desp, restaurarDesp, copiaDesp, pend, recus, pausa, enviarAgora, mesEstado, resolver, versao, offline, base, ultimo, login, sair, acessarDeNovo, trocarConta, carregar,
-    hoje, garantirMes, nome, salvarDia, excluirDia, travado, acao, ontem: () => somaDia(hoje(), -1) };
+  return { fase, erro, boot, eu: eu!, gestor, modoMot, trocarModo, empresas, registros, desp, restaurarDesp, copiaDesp, pend, recus, pausa, enviarAgora, mesEstado, resolver, versao, offline, base, ultimo, login, sair, acessarDeNovo, trocarConta, cancelarEntrada, carregar,
+    hoje, garantirMes, nome, meta, metaPend, salvarMeta, pagamentos, marcarPagamento, salvarDia, excluirDia, travado, acao, ontem: () => somaDia(hoje(), -1) };
 }
 const Ctx = createContext<ReturnType<typeof useStore>>(null as any);
 export const StoreProvider = ({ children }: { children: React.ReactNode }) => <Ctx.Provider value={useStore()}>{children}</Ctx.Provider>;

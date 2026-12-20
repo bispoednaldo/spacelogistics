@@ -71,3 +71,13 @@ CREATE INDEX IF NOT EXISTS ix_ped_status ON pedidos_liberacao(status, criado);
 
 -- Chave/valor interno (versão do esquema aplicada e versão da config).
 CREATE TABLE IF NOT EXISTS meta (chave TEXT PRIMARY KEY, valor TEXT NOT NULL);
+
+-- Meta pessoal do motorista (mes = líquido mensal em R$, pt = 'sem'|'mes', pv = pacotes).
+CREATE TABLE IF NOT EXISTS metas_pessoais (usuario_id TEXT PRIMARY KEY, mes REAL NOT NULL DEFAULT 0, pt TEXT NOT NULL DEFAULT 'sem',
+  pv INTEGER NOT NULL DEFAULT 0, atualizado TEXT NOT NULL DEFAULT (datetime('now')));
+
+-- Quinzena paga ao motorista (q 1 = dias 1-15, q 2 = dia 16 ao fim).
+CREATE TABLE IF NOT EXISTS pagamentos (usuario_id TEXT NOT NULL, mes TEXT NOT NULL, q INTEGER NOT NULL, valor REAL,
+  pago_em TEXT NOT NULL DEFAULT (datetime('now')), por_id TEXT, PRIMARY KEY (usuario_id, mes, q));
+
+CREATE INDEX IF NOT EXISTS ix_pag_mes ON pagamentos(mes);

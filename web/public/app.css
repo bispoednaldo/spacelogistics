@@ -515,3 +515,10 @@ details.nr summary{min-height:44px;display:flex;align-items:center;cursor:pointe
 .dt small.ab{font-size:11px;font-weight:700}
 #fq{margin-bottom:var(--gap)}
 @media(max-width:1099px){.fq .dt .ghost{min-height:44px;width:auto;padding:0 18px}}
+
+/* p74: pagamento da quinzena, selos e Últimos 6 meses */
+.sel{display:inline-block;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;background:var(--seg);color:var(--tx);white-space:normal}
+.sel.ok{background:var(--okbg);color:var(--okt)}
+.fqr{display:flex;gap:12px;flex-wrap:wrap;margin:0 0 12px}.fqr>div{flex:1 1 160px;display:flex;flex-direction:column;gap:2px;background:var(--seg);border-radius:12px;padding:10px 12px}.fqr b{font-size:18px}
+.fqst{white-space:normal}.fqw{display:inline-flex;flex-direction:column;align-items:flex-end;gap:4px}.fqp.on{background:var(--okbg);color:var(--okt)}
+.pn.s6 .ph{flex-wrap:wrap}

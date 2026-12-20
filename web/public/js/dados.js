@@ -1,4 +1,16 @@
 /* ---------- dados ---------- */
+// pagamentos de quinzena (gestor: todos dos últimos 7 meses; motorista: só os seus) e meta pessoal vindas do servidor.
+// metaSrvAtivo=false: servidor antigo (boot sem o campo): a meta fica só neste aparelho
+let PAGTOS=[],metaSrvAtivo=false;
+const pagDe=(mot,mes,q)=>PAGTOS.find(p=>p.mot===mot&&p.mes===mes&&+p.q===+q)||null;
+// data do pagamento (o servidor grava em UTC) em dd/mm, no fuso de Brasília
+function emBR(em){
+  const t=String(em||'');if(/^\d{4}-\d\d-\d\d$/.test(t))return t.slice(8)+'/'+t.slice(5,7);
+  if(!/^\d{4}-\d\d-\d\d[ T]\d\d:\d\d/.test(t))return '';
+  const d=new Date(t.replace(' ','T')+(/(Z|[+-]\d\d:?\d\d)$/.test(t)?'':'Z'));if(isNaN(d))return t.slice(8,10)+'/'+t.slice(5,7);
+  if(FMT_SP){const s=FMT_SP.format(d);if(/^\d{4}-\d\d-\d\d$/.test(s))return s.slice(8)+'/'+s.slice(5,7)}
+  const k=new Date(d.getTime()-3*3600e3).toISOString();return k.slice(8,10)+'/'+k.slice(5,7);
+}
 function aplicarBoot(b){
   ultBoot=b;eu=b.eu;USERS=b.usuarios||[];desde=b.desde||'';mesesSrv=b.meses||[];fech=b.fechamento||{fechados:[],liberacoes:[]};PEDIDOS=b.pedidos||[];carregados=new Set();
   try{modoP=!!(eu.gestor&&eu.motorista&&localStorage.getItem(MODOK)==='motorista')}catch(e){modoP=false}
@@ -9,6 +21,7 @@ function aplicarBoot(b){
   // o que ainda está na fila continua aparecendo, mesmo reabrindo sem internet
   obMeus().forEach(x=>{const a=alvo(x.path);if(!a)return;const tira=k=>{if(docs[k]){delete docs[k][a.mot];if(!Object.keys(docs[k]).length)delete docs[k]}};
     if(a.de)tira(a.de);if(x.method==='DELETE')tira(a.data);else(docs[a.data]||(docs[a.data]={}))[a.mot]=comDesp(a.data,a.mot,x.body)});
+  PAGTOS=Array.isArray(b.pagamentos)?b.pagamentos:[];metaSrvAtivo=('metaPessoal' in b);sincMeta(b.metaPessoal);
   rebuild();
 }
 function mesclar(L){

@@ -18,14 +18,21 @@ function dkSemDiaHtml(rows,metaSuc){
 }
 
 // quinzenas do mês
-function dkQuinzHtml(rows,m,metaSuc){
+// pagamento da quinzena: o motorista vê "Quinzena paga em dd/mm" ou "A receber"; o gestor, "A pagar". Meses fora do alcance dos dados de pagamento ficam sem selo
+const pagMesCoberto=mes=>!isG()||mes>=dMes(hoje().slice(0,7),-6);
+const pagTxt=(p,gestor)=>p?'Quinzena paga em '+emBR(p.em):gestor?'A pagar':'A receber';
+function seloPag(mot,mes,q,gestor){
+  const p=pagDe(mot,mes,q);
+  return `<span class="sel${p?' ok':''}">${pagTxt(p,gestor)}</span>`;
+}
+function dkQuinzHtml(rows,m,metaSuc,pg){
   const Q=[[],[]];rows.forEach(([k,e])=>Q[+k.slice(8)<=15?0:1].push([k,e]));
   const R=Q.map(L=>{const c=calc(L.map(r=>r[1])),dias=new Set(L.map(r=>r[0])).size;return {c,dias,mg:dias?c.ger/dias:NaN}});
   const dl=(a,b)=>(isNaN(a)||isNaN(b)||!b)?'—':(a>=b?'↑ ':'↓ ')+pf(Math.abs((a-b)/b*100))+'%';
   const rw=(t,f)=>`<tr><td class="l">${t}</td>${R.map(r=>`<td class="r">${f(r)}</td>`).join('')}</tr>`;
   const cl=R[1].dias&&R[0].dias?(R[1].mg>=R[0].mg?'pos':'neg'):'';
   return `<section class="pn"><header class="ph"><h3>Quinzenas do mês</h3></header><div class="tw"><table class="dt qz"><thead><tr><th class="l"></th><th class="r">1ª (dia 1 a 15)</th><th class="r">2ª (dia 16 em diante)</th></tr></thead><tbody>
-    ${rw('Ganho bruto',r=>`<b>${brl(r.c.ger)}</b>`)}${rw('Pacotes entregues',r=>num(r.c.ent,0))}${rw('Taxa de sucesso',r=>r.c.ent+r.c.fal?`<span class="${metaSuc>0?(r.c.suc*100>=metaSuc?'pos':'neg'):''}">${pct(r.c.suc)}</span>${metaSuc>0?(r.c.suc*100>=metaSuc?'<small class="ab pos"> na meta</small>':'<small class="ab neg"> abaixo da meta</small>'):''}`:'—')}${rw('Dias com registro',r=>r.dias)}${rw('Ganho por dia',r=>r.dias?brl(r.mg):'—')}
+    ${rw('Ganho bruto',r=>`<b>${brl(r.c.ger)}</b>`)}${rw('Pacotes entregues',r=>num(r.c.ent,0))}${rw('Taxa de sucesso',r=>r.c.ent+r.c.fal?`<span class="${metaSuc>0?(r.c.suc*100>=metaSuc?'pos':'neg'):''}">${pct(r.c.suc)}</span>${metaSuc>0?(r.c.suc*100>=metaSuc?'<small class="ab pos"> na meta</small>':'<small class="ab neg"> abaixo da meta</small>'):''}`:'—')}${rw('Dias com registro',r=>r.dias)}${rw('Ganho por dia',r=>r.dias?brl(r.mg):'—')}${pg&&pagMesCoberto(m)?`<tr><td class="l">Pagamento</td>${R.map((r,i)=>`<td class="r">${r.dias?seloPag(pg.mot,m,i+1,!!pg.gestor):'—'}</td>`).join('')}</tr>`:''}
     </tbody><tfoot><tr><td class="l">2ª sobre a 1ª (ganho por dia)</td><td class="r"></td><td class="r ${cl}"><b>${dl(R[1].mg,R[0].mg)}</b></td></tr></tfoot></table></div></section>`;
 }
 
@@ -111,4 +118,82 @@ function dkDiasNaoHtml(m,rows,equipe,cls){
   const li=R.map(x=>`<div style="margin-top:12px"><div class="row sp"><b>${equipe?esc(x.nome):x.d.parados+' de '+plu(x.d.total,'dia','dias')}</b><b>${pct(x.d.pct)}</b></div><div class="prog" role="img" aria-label="${esc(x.nome)}: ${pct(x.d.pct)} dos dias sem registro"><i style="width:${(x.d.pct*100).toFixed(1)}%"></i></div>${equipe?`<div class="mut">${x.d.parados} de ${plu(x.d.total,'dia','dias')}</div>`:''}</div>`).join('');
   return cls==='card'?`<div class="card"><b>Dias não trabalhados</b><div class="mut">${sub}</div>${li}</div>`
     :`<section class="pn"><header class="ph"><h3>Dias não trabalhados</h3><span class="mut sm">${sub}</span></header>${li}</section>`;
+}
+
+
+/* ---------- Últimos 6 meses: ganho e taxa de sucesso de cada mês, lado a lado (o mês atual é parcial) ---------- */
+const S6N=6;
+const seisMeses=()=>{const c=hoje().slice(0,7),L=[];for(let i=S6N-1;i>=0;i--)L.push(dMes(c,-i));return L};
+// carrega os meses que ainda não vieram (mecanismo dos meses antigos); erro de um mês não é repetido sozinho
+function seisCarrega(){
+  seisMeses().forEach(m=>{
+    if(!precisaCarga(m)||mesCarregando.has(m)||mesErro[m])return;
+    garantirMes(m).then(ch=>{if(ch&&['res','mot','emp'].includes(view))render()});
+  });
+}
+// flt: null (tudo), {emp} ou {mot}; campo: 'ger' (bruto, gestor) ou 'liq' (líquido, motorista)
+function seisDados(flt,campo){
+  const cur=hoje().slice(0,7);
+  return seisMeses().map(m=>{
+    const rows=inMonth(m).map(([k,e])=>flt?visao(e,flt):e).filter(Boolean),c=calc(rows),n=c.ent+c.fal;
+    return {m,v:+c[campo]||0,ent:c.ent,fal:c.fal,dias:c.dias,tx:n?c.ent/n:NaN,parcial:m===cur,vazio:!rows.length};
+  });
+}
+const mesCurto=m=>new Date(+m.slice(0,4),+m.slice(5)-1,1).toLocaleDateString('pt-BR',{month:'short'}).replace('.','');
+function seisMesesHtml(flt,campo,W=340,H=230){
+  const tit='Últimos 6 meses',nomeV=campo==='ger'?'Ganho bruto':'Líquido';
+  seisCarrega();
+  const ms=seisMeses(),cab=`<header class="ph"><h3>${tit}</h3><span class="mut sm">${nomeV} por mês e taxa de sucesso</span></header>`,env=h=>`<section class="pn s6">${cab}${h}</section>`;
+  const err=ms.filter(m=>mesErro[m]);
+  if(err.length)return env(`<div role="alert"><div class="mut" style="margin:4px 0 10px">Não foi possível carregar ${err.map(m=>esc(mname(m))).join(', ')}.</div><button type="button" class="p" data-retry6="1">Tentar de novo</button></div>`);
+  if(ms.some(m=>mesCarregando.has(m)||precisaCarga(m)))return env(`<div class="sk" role="status" aria-busy="true" aria-label="Carregando os meses anteriores"><i></i><i></i><i></i><i></i></div>`);
+  const D=seisDados(flt,campo),cp=W<500,fs=cp?10.5:12;
+  const mx0=Math.max(1,...D.map(x=>x.v)),pas=[50,100,200,250,500,1000,2000,2500,5000,10000,20000,50000].find(p=>mx0/p<=4)||100000,mx=Math.ceil(mx0/pas)*pas;
+  const tv=D.map(x=>x.tx*100).filter(x=>!isNaN(x)),need=100-(tv.length?Math.min(...tv):80),R0=[20,40,60,80,100].find(r=>r>=need+2)||100,lo=100-R0;
+  const L=cp?44:54,Rr=cp?40:50,T=18,B=cp?40:44,ph=H-T-B,pw=W-L-Rr,st=pw/D.length,ym=t=>T+ph-(t-lo)/R0*ph;
+  const k=n=>n>=1000?num(n/1000,1)+' mil':num(n,0);
+  let g='';for(let i=0;i<=4;i++){const y=T+ph-ph*i/4;g+=`<line x1="${L}" x2="${W-Rr}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--bd)"/><text x="${L-10}" y="${(y+4).toFixed(1)}" text-anchor="end" font-size="${fs}" fill="var(--mut)">${k(mx*i/4)}</text><text x="${W-Rr+(cp?6:10)}" y="${(y+4).toFixed(1)}" font-size="${fs}" fill="var(--mut)">${num(lo+R0*i/4,0)}%</text>`}
+  const pts=[],nm=x=>cap(mname(x.m))+(x.parcial?' (parcial)':'');
+  const txt=x=>x.vazio?'sem registros':`${nomeV} ${brl(x.v)}, ${plu(x.ent,'pacote','pacotes')}, taxa de sucesso ${pct(x.tx)}`;
+  const bars=D.map((x,i)=>{
+    const h=x.v/mx*ph,cx=L+st*i+st/2,bw=Math.min(54,st-(cp?14:24)),y=T+ph-h;
+    if(!isNaN(x.tx))pts.push({x:cx,y:ym(x.tx*100)});
+    return(x.v>0?`<rect x="${(cx-bw/2).toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(2,h).toFixed(1)}" rx="6" fill="var(--acb)"${x.parcial?' fill-opacity=".45" stroke="var(--acb)" stroke-width="1.6" stroke-dasharray="4 3"':''}/><text x="${cx.toFixed(1)}" y="${Math.max(11,y-5).toFixed(1)}" text-anchor="middle" font-size="${fs-1}" font-weight="600" fill="var(--tx)" aria-hidden="true">${k(x.v)}</text>`:'')
+      +`<text x="${cx.toFixed(1)}" y="${H-(cp?22:24)}" text-anchor="middle" font-size="${fs}" font-weight="${x.parcial?700:500}" fill="${x.parcial?'var(--tx)':'var(--mut)'}">${mesCurto(x.m)}</text><text x="${cx.toFixed(1)}" y="${H-(cp?8:9)}" text-anchor="middle" font-size="${fs-1.5}" fill="var(--mut)">${x.parcial?'parcial':x.m.slice(0,4)}</text>`
+      +(x.vazio?'':`<rect class="evh" data-evt="${esc(nm(x))}" data-evv="${esc(brl(x.v)+' · '+plu(x.ent,'pacote','pacotes')+' · taxa '+pct(x.tx))}" x="${(L+st*i).toFixed(1)}" y="${T}" width="${st.toFixed(1)}" height="${ph}" fill="transparent" tabindex="0" role="button" aria-label="${esc(nm(x)+': '+txt(x))}"/>`);
+  }).join('');
+  const ln=pts.length>1?`<polyline points="${pts.map(q=>q.x.toFixed(1)+','+q.y.toFixed(1)).join(' ')}" fill="none" stroke="var(--tx)" stroke-width="2.2" stroke-linejoin="round"/>`:'';
+  const dots=pts.map(q=>`<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="${cp?4:5}" fill="var(--card)" stroke="var(--tx)" stroke-width="2.4" pointer-events="none"/>`).join('');
+  const alt=`${tit}: ${nomeV.toLowerCase()} e taxa de sucesso de ${nm(D[0])} a ${nm(D[D.length-1])}; o mês atual é parcial; toque numa barra para ver os valores`;
+  const leg=`<div class="lgd"><span><i class="sw b"></i>${nomeV} (R$)</span><span><i class="sw l"></i>Taxa (%)</span></div>`;
+  return `<section class="pn s6">${cab.replace('</header>',leg+'</header>')}<div class="evw"><svg class="dkc" role="group" aria-label="${esc(alt)}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">${g}${bars}${ln}${dots}</svg><div class="evtip" role="status" hidden></div></div>
+    <table class="sr"><caption>${tit}</caption><thead><tr><th scope="col">Mês</th><th scope="col">${nomeV}</th><th scope="col">Pacotes entregues</th><th scope="col">Taxa de sucesso</th></tr></thead><tbody>${D.map(x=>`<tr><th scope="row">${esc(nm(x))}</th><td>${x.vazio?'sem registros':brl(x.v)}</td><td>${x.vazio?'—':num(x.ent,0)}</td><td>${pct(x.tx)}</td></tr>`).join('')}</tbody></table></section>`;
+}
+document.addEventListener('click',ev=>{
+  if(!ev.target.closest||!ev.target.closest('[data-retry6]'))return;
+  seisMeses().forEach(m=>{delete mesErro[m]});render();
+});
+
+/* ---------- Alertas de queda de volume (gestor) ---------- */
+// média de pacotes entregues por dia trabalhado: últimos 7 dias contra os 28 dias anteriores a eles
+const VQ_TIP='Compara a média de pacotes entregues por dia trabalhado nos últimos 7 dias com a dos 28 dias anteriores. O aviso aparece quando a média cai 25% ou mais e há pelo menos 3 dias trabalhados em cada período.';
+function volumeQueda(){
+  const h=hoje(),dd=n=>{const d=new Date(h+'T12:00:00');d.setDate(d.getDate()-n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+  const a0=dd(6),b0=dd(34),E0=(empresas()[0]||{}).id,S={mot:{},emp:{}};
+  const soma=(t,id,k,ent,fal)=>{if(!(ent+fal>0))return;const o=(S[t][id]||(S[t][id]={j:{},b:{}}))[k>=a0?'j':'b'];o[k]=(o[k]||0)+ent};
+  Object.keys(docs).forEach(k=>{if(k<b0||k>h)return;Object.entries(docs[k]).forEach(([m,e])=>{
+    soma('mot',m,k,+e.ent||0,+e.fal||0);
+    const pe={};rotasDe(e).forEach(r=>{const i=r.emp||E0,o=pe[i]||(pe[i]={ent:0,fal:0});o.ent+=+r.ent||0;o.fal+=+r.fal||0});
+    Object.entries(pe).forEach(([i,o])=>soma('emp',i,k,o.ent,o.fal))})});
+  const med=o=>{const d=Object.keys(o);return {n:d.length,m:d.length?d.reduce((t,k)=>t+o[k],0)/d.length:0}};
+  const out=[];
+  ['mot','emp'].forEach(t=>Object.keys(S[t]).forEach(id=>{
+    if(t==='mot'&&!USERS.some(u=>u.id===id&&u.motorista&&u.ativo))return;
+    const em=t==='emp'?(meta.empresas||[]).find(x=>x.id===id):null;if(t==='emp'&&!em)return;
+    const j=med(S[t][id].j),b=med(S[t][id].b);
+    if(j.n<3||b.n<3||!(b.m>0))return;
+    const q=(b.m-j.m)/b.m;if(q<0.25)return;
+    out.push({t,id,nome:t==='mot'?motNome(id):(em.nome||'Empresa'),q,j,b});
+  }));
+  return out.sort((x,y)=>y.q-x.q);
 }

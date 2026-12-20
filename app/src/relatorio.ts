@@ -10,6 +10,7 @@ export type DadosRelatorio = {
   indicadores: [string, string][];
   tabelas: { titulo: string; cab: string[]; linhas: string[][]; total?: string[]; esq?: number }[];
   nota: string;
+  status?: string; // ex.: situação do pagamento da quinzena
 };
 
 // Papel timbrado da marca: faixa azul-órbita com a rota (origem quadrada, trajetória ciano, destino laranja),
@@ -55,6 +56,7 @@ th{background:#0B1F3A;color:#fff;padding:6px 6px;font-weight:700;font-size:9.5px
 td{padding:5px 6px;border-bottom:1px solid #E3E9F3}tbody tr:nth-child(even) td{background:#F2F5FA}
 .l{text-align:left}.r{text-align:right}
 tfoot td{font-weight:700;border-top:2px solid #0B1F3A;border-bottom:none;background:#fff}
+.pag{margin:0 0 10px;padding:7px 12px;border-radius:10px;background:#E3F5EA;border:1px solid #12A150;color:#0A5C2E;font-weight:700;font-size:11px}.pag.ap{background:#FFF8E6;border-color:#F2B200;color:#7A5800}
 .nota{margin-top:8px;font-size:9px;color:#56627A;break-before:avoid;page-break-before:avoid}
 .foot{position:fixed;left:0;right:0;bottom:0;background:#0B1F3A;color:#fff;padding:12px 28px;display:flex;align-items:center;gap:9px;page-break-inside:avoid}
 .foot .pt{width:12px;height:12px;border-radius:50%;background:#FF6A1F;box-shadow:inset 0 0 0 3.5px #0B1F3A;border:3.5px solid #FF6A1F;flex:none}
@@ -68,6 +70,7 @@ tfoot td{font-weight:700;border-top:2px solid #0B1F3A;border-bottom:none;backgro
 </div>
 <table class="pg"><tbody><tr><td><main>
 ${r.escopo && r.sub ? `<div class="nome"><small>${r.escopo}</small><b>${esc(r.sub)}</b><svg width="68" height="68" viewBox="0 0 16 16" fill="#fff">${FOGUETE.map((d) => `<path d="${d}"/>`).join('')}</svg></div>` : ''}
+${r.status ? `<p class="pag${/pago/i.test(r.status) && !/a pagar/i.test(r.status) ? '' : ' ap'}">${esc(r.status)}</p>` : ''}
 <div class="hero">
 <div class="big"><small>${esc(r.heroRotulo)}</small><b>${esc(r.heroValor)}</b><em class="${r.compG.startsWith('Sem') ? 'nd' : r.compGUp ? 'up' : 'dn'}">${esc(r.compG)}</em></div>
 <div class="ms"><small>Taxa de sucesso</small><b>${esc(r.taxaTxt)}</b><div class="bar"><i style="width:${tx.toFixed(1)}%"></i><u style="left:${Math.max(2, Math.min(98, tx)).toFixed(1)}%"></u></div><span>${esc(r.ent)} entregues · ${esc(r.fal)} insucessos</span></div>

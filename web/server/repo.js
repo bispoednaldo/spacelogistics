@@ -122,3 +122,26 @@ export async function lerDia(env, mot, data) { const r = await lerDias(env, { mo
 // comparação sem depender da ordem das chaves
 export const estavel = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((c) => [c, x[c]])) : x));
 
+
+/* ---------------- meta pessoal e pagamentos ---------------- */
+export async function lerMetaPessoal(env, uid) {
+  const r = await env.DB.prepare('SELECT mes,pt,pv FROM metas_pessoais WHERE usuario_id=?').bind(uid).first();
+  return r ? { mes: r.mes, pt: r.pt, pv: r.pv } : null;
+}
+export const cmdMetaPessoal = (env, uid, m) => env.DB.prepare(
+  "INSERT INTO metas_pessoais (usuario_id,mes,pt,pv,atualizado) VALUES (?,?,?,?,datetime('now')) ON CONFLICT(usuario_id) DO UPDATE SET mes=excluded.mes,pt=excluded.pt,pv=excluded.pv,atualizado=excluded.atualizado")
+  .bind(uid, m.mes, m.pt, m.pv);
+const pagOut = (r) => ({ mot: r.usuario_id, mes: r.mes, q: r.q, valor: r.valor == null ? null : r.valor, em: r.pago_em, por: r.por_id || null });
+// { mot?, mes?, desde? }: sem filtros devolve tudo
+export async function lerPagamentos(env, { mot, mes, desde } = {}) {
+  const w = [], a = [];
+  if (mot) { w.push('usuario_id=?'); a.push(mot); }
+  if (mes) { w.push('mes=?'); a.push(mes); }
+  if (desde) { w.push('mes>=?'); a.push(desde); }
+  const r = await env.DB.prepare(`SELECT * FROM pagamentos${w.length ? ' WHERE ' + w.join(' AND ') : ''} ORDER BY mes, usuario_id, q`).bind(...a).all();
+  return r.results.map(pagOut);
+}
+// linhas: [{ mot, mes, q, valor|null, em, por }] -> upsert (não apaga o que não está na lista)
+export const cmdsPagamentos = (env, linhas) => multi(env, 'pagamentos', ['usuario_id', 'mes', 'q', 'valor', 'pago_em', 'por_id'],
+  linhas.map((x) => [x.mot, x.mes, x.q, x.valor == null ? null : x.valor, x.em, x.por || null]),
+  'ON CONFLICT(usuario_id,mes,q) DO UPDATE SET valor=excluded.valor,pago_em=excluded.pago_em,por_id=excluded.por_id');

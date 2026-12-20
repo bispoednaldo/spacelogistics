@@ -721,5 +721,65 @@ await T('fila de envios: sem_acesso/inativo/sessão pausam e mantêm; só valida
   assert.equal(X.js('(SKEW=-13*3600e3,hoje())'), '2026-11-30'); assert.equal(X.js('horaSP()'), 23); assert.equal(X.js('hojeBR()'), '30/11/2026'); X.js('(SKEW=0,1)');
 });
 
+// ---------- p74: meta pessoal no servidor, pagamento por quinzena, Últimos 6 meses, queda de volume ----------
+const bootDe = async (email) => (await (await handle(new Request('https://a.com/api/boot', { headers: { 'cf-access-jwt-assertion': em.emitir(email) } }), env)).json());
+await T('A) meta pessoal: migra a do aparelho uma vez, salva no servidor, guarda cópia local e mostra aviso offline', async () => {
+  { const b = await bootDe('chefe@x.com'); const rr = await handle(new Request('https://a.com/api/usuarios', { method: 'POST', headers: { 'x-app': '1', 'content-type': 'application/json', 'cf-access-jwt-assertion': em.emitir('chefe@x.com') }, body: JSON.stringify({ email: 'novo74@x.com', nome: 'Novo', gestor: false, motorista: true, emps: [b.config.empresas[0].id] }) }), env); assert.ok(rr.ok); }
+  const b0 = await bootDe('novo74@x.com'); const id = b0.eu.id; assert.equal(b0.metaPessoal, null);
+  const J = await abrir('novo74@x.com', { storage: { ['entregas_meta_' + id]: JSON.stringify({ mes: 2500, pt: 'mes', pv: 700 }) } }); await sleep(250);
+  assert.deepEqual((await bootDe('novo74@x.com')).metaPessoal, { mes: 2500, pt: 'mes', pv: 700 }, 'meta antiga do aparelho migrada');
+  J.view('meta'); await sleep(20); assert.match(J.q('#v-meta').textContent, /salvas na sua conta/);
+  J.type(J.d.querySelectorAll('#v-meta input')[0], '3100'); J.btn(J.q('#v-meta'), 'Salvar metas').click(); await sleep(150);
+  assert.equal((await bootDe('novo74@x.com')).metaPessoal.mes, 3100); assert.equal(JSON.parse(J.js('localStorage.getItem(metaK())')).mes, 3100);
+  // outro aparelho (sem cópia local) lê a do servidor
+  const J2 = await abrir('novo74@x.com'); await sleep(200); assert.equal(JSON.parse(J2.js('localStorage.getItem(metaK())')).mes, 3100);
+  // sem conexão: fica na fila e sai quando volta
+  J.w.__modo = 'offline'; J.view('meta'); await sleep(20); J.type(J.d.querySelectorAll('#v-meta input')[0], '3300'); J.btn(J.q('#v-meta'), 'Salvar metas').click(); await sleep(100);
+  assert.match(J.q('#toast').textContent, /Sem conexão/); assert.equal(J.js('obAll().filter(x=>x.path==="/meta-pessoal").length'), 1);
+  J.w.__modo = 'ok'; await J.js('flush()'); assert.equal((await bootDe('novo74@x.com')).metaPessoal.mes, 3300);
+});
+await T('B) pagamento: gestor marca/desmarca no Fechamento (valor opcional, totais, CSV com Status); motorista vê selos', async () => {
+  const X = await abrir('chefe@x.com'); X.view('rel'); await sleep(40);
+  const btn = X.q('#fq [data-fq-pago]'); assert.ok(btn, 'botão Pago por motorista'); assert.match(btn.textContent, /Marcar pago/); assert.match(X.q('#fq').textContent, /A pagar/);
+  const mot = btn.dataset.fqPago; btn.click(); assert.equal(X.q('#dlg-pg').open, true); assert.match(X.q('#pg-ok').textContent, /Confirmar pago/);
+  X.type(X.q('#pg-valor'), 'abc'); X.q('#pg-ok').click(); assert.match(X.q('#pg-msg').textContent, /inválido/);
+  X.type(X.q('#pg-valor'), '123,45'); X.q('#pg-ok').click(); await sleep(150);
+  assert.equal(X.q('#dlg-pg').open, false); const r = X.q(`#fq [data-fq-pago="${mot}"]`); assert.equal(r.getAttribute('aria-pressed'), 'true'); assert.match(X.q('#fq').textContent, /Pago em \d\d\/\d\d/); assert.match(X.q('#fq .fqr').textContent, /Total pago/);
+  const csv = X.js('dkCsvDados.fechamento'); assert.ok(csv.cab.includes('Status')); assert.ok(csv.linhas.some((l) => /^Pago em/.test(l[csv.cab.indexOf('Status')]) && l[csv.cab.indexOf('Valor pago')] === '123,45'));
+  assert.equal((await bootDe('chefe@x.com')).pagamentos.length, 1);
+  r.click(); assert.equal(X.q('#pg-un').hidden, false); X.q('#pg-un').click(); assert.match(X.q('#pg-un').textContent, /Confirmar/); X.q('#pg-un').click(); await sleep(150);
+  assert.equal((await bootDe('chefe@x.com')).pagamentos.length, 0); assert.match(X.q(`#fq [data-fq-pago="${mot}"]`).textContent, /Marcar pago/);
+  // selos do motorista
+  const V = await abrir('joao@x.com'); await sleep(60); const id = V.js('eu.id');
+  V.js(`(PAGTOS=[{mot:'${id}',mes:hoje().slice(0,7),q:1,valor:null,em:'2026-12-01 15:00:00',por:'x'}],1)`);
+  assert.match(V.js(`seloPag('${id}',hoje().slice(0,7),1,false)`), /Quinzena paga em 01\/12/); assert.match(V.js(`seloPag('${id}',hoje().slice(0,7),2,false)`), />A receber</);
+  V.view('res'); V.js('render()'); assert.match(V.q('#v-res').textContent, /Quinzenas do mês/); assert.match(V.q('#v-res').textContent, /Quinzena paga em 01\/12/);
+  assert.match(V.js(`relData('q1',hoje().slice(0,7),{t:'m',id:'${id}'}).status`), /Pago em 01\/12/);
+});
+await T('C) Últimos 6 meses: gestor (filtro de empresa) e motorista; carregamento, erro e acessibilidade', async () => {
+  const X = await abrir('chefe@x.com'); X.view('res'); await sleep(60);
+  const sec = () => X.q('#v-res .pn.s6'); X.js('(resMes=hoje().slice(0,7),render(),1)');
+  await sleep(150); assert.ok(sec(), 'card'); assert.match(sec().textContent, /Últimos 6 meses/);
+  assert.equal(sec().querySelectorAll('svg text').length > 0 && /parcial/.test(sec().textContent), true); assert.ok(sec().querySelector('table.sr caption')); assert.match(sec().querySelector('svg').getAttribute('aria-label'), /Últimos 6 meses/);
+  assert.equal(X.js('seisMeses().length'), 6); assert.equal(X.js('seisMeses()[5]'), X.js('hoje().slice(0,7)'));
+  assert.equal(X.js('seisDados({emp:"zzz"},"ger").every(x=>x.vazio)'), true, 'respeita o filtro');
+  const mesAnt = X.js('seisMeses()[0]'); X.js(`(mesErro['${mesAnt}']='Sem conexão.',render(),1)`); assert.match(sec().textContent, /Não foi possível carregar/); assert.ok(X.q('#v-res [data-retry6]'));
+  X.js(`(delete mesErro['${mesAnt}'],mesCarregando.add('${mesAnt}'),render(),1)`); assert.ok(sec().querySelector('[aria-busy=true]'), 'carregando'); X.js(`(mesCarregando.delete('${mesAnt}'),render(),1)`);
+  const V = await abrir('joao@x.com'); await sleep(60); V.view('res'); await sleep(100); assert.match(V.q('#v-res .pn.s6').textContent, /Líquido por mês/);
+});
+await T('D) Volume em queda: -25% ou mais, ≥3 dias em cada janela, por motorista e por empresa, tocável', async () => {
+  const X = await abrir('chefe@x.com'); X.view('res'); injeta(X);
+  X.js(`(()=>{const ds=n=>{const d=new Date(hoje()+'T12:00:00');d.setDate(d.getDate()-n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+    docs={};const R=(mot,emp,ent)=>({emp,mot,ent,fal:0,un:4,par:5,ini:'08:00',fim:'12:00',km:1}),dia=r=>({ent:r.ent,fal:0,gan:r.ent*4,dep:0,hr:4,par:5,km:1,desp:[],bonL:[],rotas:[r]});
+    const put=(n,mot,ent)=>{const k=ds(n);(docs[k]||(docs[k]={}))[mot]=dia(R(mot,'a',ent))};
+    [0,2,4].forEach(n=>put(n,'m1',60)); [8,10,12,14,16].forEach(n=>put(n,'m1',100));   // m1: 60 vs 100 = -40%
+    [0,2,4].forEach(n=>put(n,'m2',90)); [8,10,12,14,16].forEach(n=>put(n,'m2',100));   // m2: -10%
+    [0,1].forEach(n=>put(n,'m3',10)); [8,10,12,14].forEach(n=>put(n,'m3',100));        // m3: so 2 dias
+    rebuild();render();return 1})()`);
+  const L = X.js('volumeQueda()'); assert.equal(JSON.stringify(L.filter((v) => v.t === 'mot').map((v) => v.id)), '["m1"]'); assert.ok(L.some((v) => v.t === 'emp' && v.id === 'a'), 'empresa também');
+  const it = X.js('avisosItens([]).filter(x=>/Volume em queda/.test(x.t))'); assert.ok(it.some((x) => x.t === 'Volume em queda: Mot 1 −40% nos últimos 7 dias' && /data-dx-mot="m1"/.test(x.ak) && /25%/.test(x.tip)));
+  assert.match(X.q('#v-res').textContent, /Volume em queda: Mot 1 −40% nos últimos 7 dias/); assert.ok(X.q('#v-res .warn [title*="25%"]'));
+});
+
 console.log(`\n${ok} testes de front-end OK`);
 process.exit(0);

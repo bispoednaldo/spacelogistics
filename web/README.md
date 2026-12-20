@@ -169,16 +169,26 @@ O esquema também é criado em tempo de execução (`server/esquema.js`), então
 A pasta `migrations/` guarda o mesmo esquema versionado para quem prefere aplicar à mão:
 
 ```
-npx wrangler d1 migrations apply entregas --remote
+npx wrangler d1 migrations apply spacelogistics --remote   # rode na raiz do repositório (wrangler.toml: migrations_dir = web/migrations)
 ```
 
 A migração `0002_indice_rotas_empresa.sql` cria o índice usado pelas telas de Empresas.
 
 A migração `0003_meta_e_limites.sql` cria a tabela interna `meta` e **gatilhos** que recusam valores negativos em `dias`, `dia_rotas` e `empresas` (o SQLite não permite acrescentar `CHECK` a uma tabela existente; gatilhos são aditivos, idempotentes e não revalidam dados antigos). A API continua funcionando sem ela, mas os limites ficam só na API.
 
+A migração `0004_meta_pessoal_e_pagamentos.sql` cria `metas_pessoais` e `pagamentos` (aditiva e idempotente). A API também cria as duas tabelas sozinha na primeira requisição (`VERSAO_ESQUEMA = 3`), então aplicar a migração é opcional.
+
+## Meta pessoal e pagamentos por quinzena
+
+- **`GET /api/boot`** traz `metaPessoal: { mes, pt, pv } | null` (só a do próprio usuário, motorista ou gestor) e `pagamentos: [{ mot, mes, q, valor, em, por }]` (gestor: todos dos últimos 7 meses, do mês atual para trás; motorista: só os seus, sem limite de meses). `valor` é `null` quando não foi informado.
+- **`PUT /api/meta-pessoal`** `{ mes, pt, pv }` grava a meta do próprio usuário e devolve `{ ok, mes, pt, pv }`. `mes` = líquido mensal em R$ (0 a 1.000.000, 2 casas), `pt` = `sem` ou `mes` (ausente = `sem`), `pv` = pacotes (0 a 100.000, inteiro). Erros: 400 `valor_implausivel` (`campo`, `msg`), 400 `periodo_invalido` (`pt`), 400 `meta_invalida` (valor não numérico). Não é auditada.
+- **`PUT /api/pagamentos`** (só gestor, senão 403 `so_gestor`) `{ mot, mes: 'AAAA-MM', q: 1|2, pago: true|false, valor? }`. `pago:true` grava (ou atualiza o `valor`, 0 a 1.000.000); repetir sem `valor` não muda nada; `pago:false` apaga (repetir é inofensivo). Devolve `{ ok, pagamentos }` com a lista daquele motorista e mês. Erros: 400 `mes_invalido`, `quinzena_invalida`, `pago_invalido`, `mes_futuro`, `motorista_inexistente`, `valor_invalido`, `valor_implausivel`. Cada mudança real entra na auditoria (ação `pagamento`, com antes/depois).
+- **Backup v3**: `GET /api/backup` inclui `pagamentos: [{ email, mes, q, valor, em, por }]` (`por` = e-mail de quem marcou); `POST /api/backup` restaura por upsert (não apaga os ausentes) e responde `pagamentos: { restaurados, ignorados }`. Linhas com e-mail desconhecido, mês, quinzena ou valor inválidos são ignoradas.
+- Excluir um usuário remove também a meta e os pagamentos dele.
+
 ## Backup, alertas e testes
 
-- **Banco (D1):** o D1 mantém histórico para restauração por ponto no tempo (Time Travel, últimos 30 dias). Para voltar o banco a um instante anterior: `npx wrangler d1 time-travel restore entregas --timestamp=<AAAA-MM-DDThh:mm:ssZ>`. Não há agendador no Pages, então não existe backup automático em arquivo; para guardar uma cópia, use Configurações › Backup.
+- **Banco (D1):** o D1 mantém histórico para restauração por ponto no tempo (Time Travel, últimos 30 dias). Para voltar o banco a um instante anterior: `npx wrangler d1 time-travel restore spacelogistics --timestamp=<AAAA-MM-DDThh:mm:ssZ>`. Não há agendador no Pages, então não existe backup automático em arquivo; para guardar uma cópia, use Configurações › Backup.
 - **Alertas:** aparecem dentro do app (Início do gestor): taxa abaixo da meta, motorista que deixou de lançar dias em que costuma trabalhar, taxa abaixo da meta por 3 dias seguidos e meta de ganhos em risco. Envio por e-mail exigiria um Worker separado com Cron Trigger e não foi feito.
 - **Projeção do mês:** soma o que já entrou aos dias que cada motorista costuma trabalhar (padrão das últimas 8 semanas); sem uma semana de histórico, não aparece.
 - **Mudança de data:** `PUT /api/dias/:motorista/:data?de=AAAA-MM-DD` grava o novo dia e apaga o antigo na mesma transação.

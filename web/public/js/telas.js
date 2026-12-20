@@ -139,6 +139,9 @@ function avisosItens(list){
     if(ult3.length<3||Math.floor((hj-new Date(ult3[2]+'T12:00:00'))/864e5)>14)return;
     if(ult3.every(k=>{const e=docs[k][id],tt=(+e.ent||0)+(+e.fal||0);return e.ent/tt*100<mt})){
       const nm=motNome(id);out.push({tone:'bad',m:`${esc(nm)}: taxa abaixo da meta há 3 dias seguidos`,t:`${esc(nm)} abaixo da meta há 3 dias seguidos`,d:`Meta de ${pf(mt)}% · últimos registros: ${ult3.map(dbr).join(', ')}`,a:'Ver ficha',ak:`data-dx-mot="${esc(id)}"`})}});
+  // queda de volume: média de pacotes por dia trabalhado, últimos 7 dias contra os 28 anteriores (por motorista e por empresa)
+  volumeQueda().forEach(v=>{const x=num(v.q*100,0),nm=esc(v.nome),tt=`Volume em queda: ${nm} −${x}% nos últimos 7 dias`;
+    out.push({tone:'warn',tip:VQ_TIP,m:tt,t:tt,d:`${num(v.j.m,0)} pacotes por dia trabalhado em ${plu(v.j.n,'dia','dias')}, contra ${num(v.b.m,0)} nos 28 dias anteriores (${plu(v.b.n,'dia','dias')})<span class="sr">. ${VQ_TIP}</span>`,a:v.t==='mot'?'Ver ficha':'Ver empresa',ak:v.t==='mot'?`data-dx-mot="${esc(v.id)}"`:`data-dx-emp="${esc(v.id)}"`})});
   // meta de ganhos do mês em risco (só no mês corrente, a partir do dia 8, projeção abaixo de 90% da meta)
   { const h=hoje(),mAtual=(typeof isDesk==='function'&&isDesk()?dkMes:resMes)===h.slice(0,7);
     if(mAtual&&+h.slice(8)>=8){
@@ -154,7 +157,7 @@ function avisosItens(list){
 function avisosGestor(list){
   const L=avisosItens(list),out=L.length;
   const li=(x,i)=>{const tap=x.ak&&!/data-ped/.test(x.ak);
-    return `<div class="wi${tap?' tap':''}"${i>1?' data-wx hidden':''}${tap?` role="button" tabindex="0" ${x.ak} aria-label="${esc((x.t||'').replace(/<[^>]*>/g,''))}. ${esc(x.a||'Abrir')}"`:''}><span>${x.m}</span>${tap?ic('right','sm'):''}</div>`};
+    return `<div class="wi${tap?' tap':''}"${i>1?' data-wx hidden':''}${x.tip?` title="${esc(x.tip)}"`:''}${tap?` role="button" tabindex="0" ${x.ak} aria-label="${esc((x.t||'').replace(/<[^>]*>/g,''))}. ${esc(x.a||'Abrir')}${x.tip?'. '+esc(x.tip):''}"`:''}><span>${x.m}</span>${tap?ic('right','sm'):''}</div>`};
   return out?`<div class="warn" role="status"><div class="wh"><b>${ic('alert')} Precisa de atenção · ${out}</b>${out>2?'<button type="button" class="wl" data-wall="1" aria-expanded="false">Ver todos</button>':''}</div>${L.map(li).join('')}</div>`:'';
 }
 /* ---------- Resumo: atalhos de empresas e ranking de motoristas (gestor) ---------- */
@@ -218,7 +221,25 @@ function empContrib(pe,liq,liqTxt){
 const PALD=['var(--cat0)','var(--cat1)','var(--cat2)','var(--cat3)','var(--cat4)','var(--cat5)','var(--cat6)'];
 const metaK=()=>'entregas_meta_'+(eu&&eu.id);
 function lerMeta(){try{const o=JSON.parse(localStorage.getItem(metaK())||'null');return o&&typeof o==='object'?{mes:Math.max(0,+o.mes||0),pt:o.pt==='mes'?'mes':'sem',pv:Math.max(0,+o.pv||0)}:{mes:0,pt:'sem',pv:0}}catch(e){return {mes:0,pt:'sem',pv:0}}}
-function gravMeta(o){try{localStorage.setItem(metaK(),JSON.stringify(o));return true}catch(e){aviso('Não foi possível salvar neste aparelho.');return false}}
+function gravMeta(o,quieto){try{localStorage.setItem(metaK(),JSON.stringify(o));return true}catch(e){if(!quieto)aviso('Não foi possível salvar neste aparelho.');return false}}
+/* meta pessoal: vale a do servidor (segue o motorista em qualquer aparelho); a cópia local serve de reserva sem conexão e para migrar a meta antiga */
+const metaVazia=o=>!(o&&(+o.mes>0||+o.pv>0));
+const metaPend=()=>obMeus().find(x=>x.path==='/meta-pessoal');
+const metaMigrada={};
+function sincMeta(srv){
+  if(!eu||!eu.motorista||srv===undefined||metaPend())return;
+  if(srv&&typeof srv==='object'){gravMeta({mes:Math.max(0,+srv.mes||0),pt:srv.pt==='mes'?'mes':'sem',pv:Math.max(0,+srv.pv||0)},true);return}
+  const L=lerMeta();   // o servidor não tem meta: a que existia só no aparelho é enviada uma vez
+  if(!metaVazia(L)&&!metaMigrada[eu.id]){metaMigrada[eu.id]=1;enviarMeta(L)}
+}
+// grava no servidor pela fila de envios (offline ou sessão vencida: fica guardada e sai depois). Devolve 'ok' | 'fila' | 'recusado' | 'local'
+async function enviarMeta(o){
+  if(!metaSrvAtivo||!eu)return 'local';
+  const body={mes:+o.mes||0,pt:o.pt==='mes'?'mes':'sem',pv:+o.pv||0},l=obAll().filter(x=>!(x.u===eu.id&&x.path==='/meta-pessoal'));
+  l.push({u:eu.id,method:'PUT',path:'/meta-pessoal',body});obSave(l);
+  await flush();
+  return metaPend()?'fila':recMeus().some(x=>x.path==='/meta-pessoal')?'recusado':'ok';
+}
 function mselHtml(mes,at){
   mes=mes||resMes;at=at||'data-rm';
   const cur=hoje().slice(0,7),ms=months(),min=ms[ms.length-1]||cur;
@@ -294,7 +315,7 @@ function renderRes(){
   }
   h+=dkDestaques(rows,metaSuc)+insucessosHtml(rows,metaSuc);
   if(!G)h+=`<div class="card"><b style="display:block;margin-bottom:8px">${(x=>x[0].toUpperCase()+x.slice(1))(mname(cur))} dia a dia</b><div class="mut" style="margin-bottom:8px;font-size:12px">Pacotes entregues${metaSuc>0?' · verde = na meta, vermelho = abaixo da meta':''} · toque num dia para ver o ganho</div>${dkCal(rows,cur,metaSuc,eu.id)}${diasFaltaHtml(cur,rows)}</div>`;
-  if(!G){h+=dkCompMesHtml(cur,rows,null,'liq','card')}
+  if(!G){h+=dkCompMesHtml(cur,rows,null,'liq','card');h+=seisMesesHtml(null,'liq',340,230)+dkQuinzHtml(rows,cur,metaSuc,{mot:eu.id})}
   if(!comp){
     const E=empresas(), pe=pe0;
     if(!G&&pe.some(o=>o.rotas>0)&&(E.length>1||E.some(x=>+x.metaGanho||+x.metaSuc))){
@@ -370,7 +391,7 @@ function drawMeta(){
   const box=$('#v-meta');if(!metaD)metaD=lerMeta();const M=metaD;box.innerHTML='';
   const cur=hoje().slice(0,7),sm=calc(inMonth(cur).map(r=>r[1])),[a,b]=semAtual();
   const pacSem=Object.keys(entries).filter(k=>k>=a&&k<=b).reduce((t,k)=>t+calc([entries[k]]).ent,0),pacMes=sm.ent;
-  const h2=mk$('h2','Minhas metas');h2.style.cssText='font-size:24px;font-weight:800;letter-spacing:-.01em;margin:0';box.append(h2,mk$('div','Só você vê e edita. Ficam salvas neste aparelho.','mut'));
+  const h2=mk$('h2','Minhas metas');h2.style.cssText='font-size:24px;font-weight:800;letter-spacing:-.01em;margin:0';box.append(h2,mk$('div','Só você vê e edita. '+(metaSrvAtivo?'Ficam salvas na sua conta e valem em qualquer aparelho.':'Ficam salvas neste aparelho.')+(metaPend()?' Há alterações aguardando envio.':''),'mut metanota'));
   const bar=(v,m)=>{const d=mk$('div',null,'prog'),i=document.createElement('i');i.style.width=Math.min(100,Math.max(0,m>0?v/m*100:0))+'%';d.append(i);return d};
   const fld=(inp,pre,suf)=>{const d=mk$('div',null,'fld');if(pre)d.append(mk$('span',pre));d.append(inp);if(suf)d.append(mk$('span',suf));return d};
   const c1=mk$('div',null,'card');c1.style.cssText='margin-top:14px;display:flex;flex-direction:column;gap:10px';
@@ -390,7 +411,12 @@ function drawMeta(){
   const up2=()=>{const v=+i2.value||0;t2.textContent=v>0?`${M.pt==='sem'?'Esta semana':'Este mês'}: ${num(feito,0)} de ${num(v,0)} pacotes (${pf(Math.min(100,feito/v*100))}%).`:'Defina uma quantidade para acompanhar.';p2.firstChild.style.width=Math.min(100,v>0?feito/v*100:0)+'%'};
   i2.oninput=()=>{M.pv=Math.max(0,Math.round(+i2.value||0));up2()};
   c2.append(tg,l2,fld(i2,'','pacotes'),p2,t2);
-  const sv=mk$('button','Salvar metas');sv.type='button';sv.className='p pl';sv.onclick=()=>{if(gravMeta(M)){metaD=null;aviso('Metas salvas neste aparelho.');drawMeta()}};
+  const sv=mk$('button','Salvar metas');sv.type='button';sv.className='p pl';sv.onclick=async()=>{
+    if(!gravMeta(M))return;
+    const salvo={...M};metaD=null;const est=await enviarMeta(salvo);
+    aviso(est==='ok'?'Metas salvas na sua conta.':est==='fila'?'Sem conexão: metas salvas neste aparelho e enviadas quando a conexão voltar.':est==='recusado'?'O servidor não aceitou as metas. Elas continuam neste aparelho; veja os envios não aceitos.':'Metas salvas neste aparelho.');
+    if(view==='meta')drawMeta();
+  };
   box.append(c1,c2,sv);up1();up2();
 }
 // toques no Resumo (delegação: a tela é redesenhada a cada mudança)
@@ -511,7 +537,7 @@ function relPrev(){
   const quem=relEsc==='g'?'Geral':(R.sub||'—');
   box.innerHTML=`<div class="rp-t"><b>${pd(a)} a ${pd(b)}/${y}</b><span class="mut">${esc(quem)}</span></div>`+(vazio
     ?'<div class="mut">Sem registros neste período. Escolha outro mês ou período.</div>'
-    :`<div class="rp-g"><div><span class="mut">Dias</span><b>${s.dias}</b></div><div><span class="mut">Entregues</span><b>${num(s.ent,0)}</b></div><div><span class="mut">Taxa</span><b>${pct(s.suc)}</b></div><div><span class="mut">${R.bruto?'Ganho bruto':'Líquido'}</span><b>${brl(R.bruto?s.ger:s.liq)}</b></div></div>`+(R.comp?`<div class="rp-c mut">${esc(compTxt(R.comp))}</div>`:''));
+    :`<div class="rp-g"><div><span class="mut">Dias</span><b>${s.dias}</b></div><div><span class="mut">Entregues</span><b>${num(s.ent,0)}</b></div><div><span class="mut">Taxa</span><b>${pct(s.suc)}</b></div><div><span class="mut">${R.bruto?'Ganho bruto':'Líquido'}</span><b>${brl(R.bruto?s.ger:s.liq)}</b></div></div>`+(R.comp?`<div class="rp-c mut">${esc(compTxt(R.comp))}</div>`:'')+(R.status?`<div class="rp-c"><span class="sel${R.pago?' ok':''}">${esc(R.status)}</span></div>`:''));
 }
 function fillRelMonths(){
   const ms=months(); if(!ms.includes(relMonth))ms.push(relMonth);
@@ -537,17 +563,65 @@ function fqRender(){
     <div class="dtb fqb"><label class="sr" for="fq-mes">Mês</label><select id="fq-mes">${ms.sort().reverse().map(m=>`<option value="${m}"${m===fqMes?' selected':''}>${cap(mname(m))}</option>`).join('')}</select><label class="sr" for="fq-qz">Quinzena</label><select id="fq-qz"><option value="q1"${fqQz==='q1'?' selected':''}>1ª quinzena (dias 1 a 15)</option><option value="q2"${fqQz==='q2'?' selected':''}>2ª quinzena (dia 16 ao fim)</option></select></div>`;
   const est=estadoMes(fqMes);
   if(est){dkCsvDados.fechamento=null;box.innerHTML=`<section class="pn fq">${cab}${est}</section>`;const b=$('#fq-csv');if(b)b.disabled=true;return}
-  const {L,T}=fqLinhas(),vazio=!T.dias.length,per=fqPer(fqMes,fqQz),f=n=>dkNumCsv(n);
-  const tr=L.map(x=>{const s=x.R.s,tem=x.R.dias.length>0;
-    return `<tr><td><b>${esc(x.nome)}</b>${tem?'':'<span class="mut sm"> · sem registros</span>'}</td><td class="r" data-l="Dias">${tem?s.dias:'—'}</td><td class="r" data-l="Pacotes">${tem?num(s.ent,0):'—'}</td><td class="r" data-l="Taxa de sucesso">${tem?pct(s.suc):'—'}</td><td class="r" data-l="Bônus">${tem&&s.bonus?brl(s.bonus):'—'}</td><td class="r" data-l="Ganho bruto"><b>${tem?brl(s.ger):'—'}</b></td><td class="r">${tem?`<button type="button" class="ghost sm" data-fq-pdf="${esc(x.id)}" aria-label="PDF de ${esc(x.nome)}">PDF</button>`:''}</td></tr>`}).join('');
+  const {L,T}=fqLinhas(),vazio=!T.dias.length,per=fqPer(fqMes,fqQz),f=n=>dkNumCsv(n),qn=qNum(fqQz),cob=pagMesCoberto(fqMes);
+  // pago = valor informado (sem valor, o ganho bruto da quinzena); a pagar = ganho bruto de quem ainda não foi pago
+  let nPago=0,vPago=0,vPagar=0;const pgDe=x=>x.R.dias.length&&cob?pagDe(x.id,fqMes,qn):null;
+  L.forEach(x=>{if(!x.R.dias.length)return;const p=pgDe(x);if(p){nPago++;vPago+=pagValor(p,x.R.s.ger)}else vPagar+=x.R.s.ger});
+  const nCom=L.filter(x=>x.R.dias.length).length;
+  const stTxt=x=>{const p=pgDe(x);return !x.R.dias.length||!cob?'':p?'Pago em '+emBR(p.em):'A pagar'};
+  const tr=L.map(x=>{const s=x.R.s,tem=x.R.dias.length>0,p=pgDe(x);
+    const stc=!tem?'':!cob?'<span class="mut sm">—</span>':`<span class="fqw"><button type="button" class="ghost sm fqp${p?' on':''}" data-fq-pago="${esc(x.id)}" aria-pressed="${!!p}" aria-label="${p?'Pago em '+emBR(p.em)+'. Alterar o pagamento de ':'Marcar como pago: '}${esc(x.nome)}">${p?'Pago':'Marcar pago'}</button><span class="mut sm fqs">${p?'Pago em '+emBR(p.em)+' · '+brl(pagValor(p,s.ger)):'A pagar'}</span></span>`;
+    return `<tr><td><b>${esc(x.nome)}</b>${tem?'':'<span class="mut sm"> · sem registros</span>'}</td><td class="r" data-l="Dias">${tem?s.dias:'—'}</td><td class="r" data-l="Pacotes">${tem?num(s.ent,0):'—'}</td><td class="r" data-l="Taxa de sucesso">${tem?pct(s.suc):'—'}</td><td class="r" data-l="Bônus">${tem&&s.bonus?brl(s.bonus):'—'}</td><td class="r" data-l="Ganho bruto"><b>${tem?brl(s.ger):'—'}</b></td><td class="r fqst" data-l="Status">${stc}</td><td class="r">${tem?`<button type="button" class="ghost sm" data-fq-pdf="${esc(x.id)}" aria-label="PDF de ${esc(x.nome)}">PDF</button>`:''}</td></tr>`}).join('');
   const t=T.s;
-  const tot=vazio?'':`<tr class="tot"><td><b>Total</b></td><td class="r" data-l="Dias">${t.dias}</td><td class="r" data-l="Pacotes">${num(t.ent,0)}</td><td class="r" data-l="Taxa de sucesso">${pct(t.suc)}</td><td class="r" data-l="Bônus">${t.bonus?brl(t.bonus):'—'}</td><td class="r" data-l="Ganho bruto"><b>${brl(t.ger)}</b></td><td></td></tr>`;
-  dkCsvDados.fechamento=vazio?null:{nome:`fechamento-${fqMes}-${fqQz}.csv`,cab:['Motorista','Dias','Pacotes','Taxa de sucesso','Bônus','Ganho bruto'],
-    linhas:[...L.filter(x=>x.R.dias.length).map(x=>[x.nome,x.R.s.dias,x.R.s.ent,isNaN(x.R.s.suc)?'':f(x.R.s.suc*100)+'%',f(x.R.s.bonus||0),f(x.R.s.ger)]),['Total',t.dias,t.ent,isNaN(t.suc)?'':f(t.suc*100)+'%',f(t.bonus||0),f(t.ger)]]};
+  const tot=vazio?'':`<tr class="tot"><td><b>Total</b></td><td class="r" data-l="Dias">${t.dias}</td><td class="r" data-l="Pacotes">${num(t.ent,0)}</td><td class="r" data-l="Taxa de sucesso">${pct(t.suc)}</td><td class="r" data-l="Bônus">${t.bonus?brl(t.bonus):'—'}</td><td class="r" data-l="Ganho bruto"><b>${brl(t.ger)}</b></td><td></td><td></td></tr>`;
+  dkCsvDados.fechamento=vazio?null:{nome:`fechamento-${fqMes}-${fqQz}.csv`,cab:['Motorista','Dias','Pacotes','Taxa de sucesso','Bônus','Ganho bruto','Status','Valor pago'],
+    linhas:[...L.filter(x=>x.R.dias.length).map(x=>{const p=pgDe(x);return [x.nome,x.R.s.dias,x.R.s.ent,isNaN(x.R.s.suc)?'':f(x.R.s.suc*100)+'%',f(x.R.s.bonus||0),f(x.R.s.ger),stTxt(x),p?f(pagValor(p,x.R.s.ger)):'']}),['Total',t.dias,t.ent,isNaN(t.suc)?'':f(t.suc*100)+'%',f(t.bonus||0),f(t.ger),cob?`${nPago} de ${nCom} pagos`:'',cob?f(vPago):'']]};
   box.innerHTML=`<section class="pn fq">${cab}<div class="mut" style="margin:0 0 8px" id="fq-per">${per}</div>`+(vazio?'<div class="mut">Sem registros nesta quinzena. Escolha outro mês ou quinzena.</div>'
-    :`<div class="tw"><table class="dt rs"><thead><tr><th scope="col" class="l">Motorista</th><th scope="col" class="r">Dias</th><th scope="col" class="r">Pacotes</th><th scope="col" class="r">Taxa de sucesso</th><th scope="col" class="r">Bônus</th><th scope="col" class="r">Ganho bruto</th><th scope="col" class="r"><span class="sr">PDF</span></th></tr></thead><tbody>${tr}${tot}</tbody></table></div>`)+`</section>`;
+    :(cob?`<div class="fqr" role="group" aria-label="Pagamento da quinzena"><div><span class="mut">Total pago</span><b>${brl(vPago)}</b><span class="mut sm">${nPago} de ${plu(nCom,'motorista','motoristas')}</span></div><div><span class="mut">A pagar</span><b>${brl(vPagar)}</b><span class="mut sm">${plu(nCom-nPago,'motorista','motoristas')}</span></div></div>`:'<div class="mut sm" style="margin:0 0 8px">O status de pagamento está disponível para os últimos 7 meses.</div>')
+    +`<div class="tw"><table class="dt rs"><thead><tr><th scope="col" class="l">Motorista</th><th scope="col" class="r">Dias</th><th scope="col" class="r">Pacotes</th><th scope="col" class="r">Taxa de sucesso</th><th scope="col" class="r">Bônus</th><th scope="col" class="r">Ganho bruto</th><th scope="col" class="r">Status</th><th scope="col" class="r"><span class="sr">PDF</span></th></tr></thead><tbody>${tr}${tot}</tbody></table></div>`)+`</section>`;
   const b=$('#fq-csv');if(b)b.disabled=vazio;
 }
+/* pagamento da quinzena (gestor): marcar/desmarcar como pago, com valor pago opcional */
+const qNum=qz=>qz==='q2'?2:1;
+const pagValor=(p,ganho)=>p&&p.valor!=null?+p.valor:ganho;
+let pgCtx=null;
+function pgAtualiza(L,mot,mes){
+  PAGTOS=PAGTOS.filter(p=>!(p.mot===mot&&p.mes===mes)).concat(L);
+  try{const c=lerCache();if(c){c.pagamentos=PAGTOS;localStorage.setItem(BOOTK,JSON.stringify(c))}}catch(e){}
+}
+function abrirPagto(id){
+  const q=qNum(fqQz),R=relData(fqQz,fqMes,{t:'m',id,noAnt:1});if(!R.dias.length)return;
+  const p=pagDe(id,fqMes,q),nome=motNome(id);pgCtx={id,mes:fqMes,q,ger:R.s.ger};
+  $('#pg-t').textContent=p?'Pagamento registrado':'Marcar como pago';
+  $('#pg-txt').textContent=`${nome} · ${q}ª quinzena de ${mname(fqMes)} · ganho bruto ${brl(R.s.ger)}`+(p?` · pago em ${emBR(p.em)}`:'');
+  const v=$('#pg-valor');v.value=p&&p.valor!=null?pf(p.valor):'';v.placeholder=pf(R.s.ger);v.removeAttribute('aria-invalid');$('#pg-msg').textContent='';
+  $('#pg-ok').textContent=p?'Salvar valor':'Confirmar pago';
+  const un=$('#pg-un');un.hidden=!p;un.textContent='Desmarcar';delete un.dataset.ok;
+  $('#dlg-pg').showModal();v.focus();
+}
+async function gravarPagto(pago,valor){
+  const c=pgCtx;if(!c)return;const b=$('#pg-ok'),u=$('#pg-un');b.disabled=u.disabled=true;$('#pg-msg').textContent='';
+  const body={mot:c.id,mes:c.mes,q:c.q,pago};if(pago&&valor!==undefined)body.valor=valor;
+  try{
+    const r=await api('PUT','/pagamentos',body);
+    pgAtualiza(Array.isArray(r)?r:(r&&r.pagamentos)||[],c.id,c.mes);
+    $('#dlg-pg').close();aviso(pago?'Pagamento registrado: '+motNome(c.id)+', '+c.q+'ª quinzena.':'Pagamento desmarcado: '+motNome(c.id)+', '+c.q+'ª quinzena.');
+    anunciar(pago?'Quinzena marcada como paga':'Pagamento desmarcado');
+    if(view==='rel')fqRender();else render();
+  }catch(e){$('#pg-msg').textContent=e.tipo==='rede'?'Sem conexão. O pagamento não foi gravado: tente de novo quando a conexão voltar.':errMsg(e)}
+  finally{b.disabled=u.disabled=false}
+}
+$('#pg-x').onclick=$('#pg-cancel').onclick=()=>$('#dlg-pg').close();
+$('#pg-valor').addEventListener('blur',e=>{if(e.target.value.trim()!=='')e.target.value=pf(parseBR(e.target.value))});
+$('#pg-ok').onclick=()=>{
+  const t=$('#pg-valor').value.trim(),v=parseBR(t);
+  if(t!==''&&(!(v>=0)||v>1e6||!/\d/.test(t))){$('#pg-msg').textContent='Valor pago inválido. Use um valor entre 0 e 1.000.000,00 ou deixe em branco.';$('#pg-valor').setAttribute('aria-invalid','true');return}
+  $('#pg-valor').removeAttribute('aria-invalid');
+  const ja=pgCtx&&pagDe(pgCtx.id,pgCtx.mes,pgCtx.q);
+  gravarPagto(true,t===''?(ja?null:undefined):v);
+};
+$('#pg-un').onclick=ev=>{const b=ev.currentTarget;if(!b.dataset.ok){b.dataset.ok='1';b.textContent='Confirmar desmarcação';return}gravarPagto(false)};
+document.addEventListener('click',ev=>{const b=ev.target.closest&&ev.target.closest('[data-fq-pago]');if(b)abrirPagto(b.dataset.fqPago)});
 document.addEventListener('change',ev=>{
   const t=ev.target;if(!t||(t.id!=='fq-mes'&&t.id!=='fq-qz'))return;
   if(t.id==='fq-mes')fqMes=t.value;else fqQz=t.value;

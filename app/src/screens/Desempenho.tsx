@@ -8,7 +8,7 @@ import { Barra, Card, Icone, MesEstado, Seletor, T } from '../ui';
 import { brl, nomeMes, num, pct, somaMes } from '../format';
 import { C } from '../theme';
 import { fmtH, metaSucesso, plural, porMotorista, recorte, somar } from '../stats';
-import { ComparacaoEmpresas, ComparacaoEquipe, GanhoTaxa, PorDiaSemana, PorMotorista, Quinzenas, RegistrosMes, Tendencia } from '../analises';
+import { ComparacaoEmpresas, ComparacaoEquipe, GanhoTaxa, PorDiaSemana, PorMotorista, Quinzenas, RegistrosMes, Tendencia, UltimosMeses } from '../analises';
 import { ComparaMesAnterior, ContribuicaoEmpresas, Destaque, DiasDestaque, Indicadores, diasParados, Insucessos, Ranking, corSucesso, porParada, projecao, useVariacoes, type Item } from '../secoes';
 
 function Desempenho({ tipo, mot, data, mes: mG, onMes }: { tipo: 'mot' | 'emp'; mot?: string; data?: string; mes?: string; onMes?: (m: string) => void }) {
@@ -65,11 +65,12 @@ function Desempenho({ tipo, mot, data, mes: mG, onMes }: { tipo: 'mot' | 'emp'; 
         <GanhoTaxa L={L} mes={mes} meta={meta} />
         <ComparaMesAnterior L={L} anteriores={todos} mes={mes} />
       </> : <Card><T v="mut">Sem registros de {nome} em {nomeMes(mes)}. Quando houver um dia lançado, aparecem aqui os indicadores, os gráficos e a comparação com o mês anterior.</T></Card>}
+      <UltimosMeses {...(M ? { mot: atual } : { emp: atual })} meta={meta} />
       {M ? <ComparacaoEquipe L={app.registros.filter((r) => r.data.startsWith(mes))} id={atual} /> : <ComparacaoEmpresas L={app.registros.filter((r) => r.data.startsWith(mes))} id={atual} />}
       {M ? <ContribuicaoEmpresas L={L} texto="do ganho bruto" /> : <PorMotorista L={L} />}
       {L.length ? <>
         <PorDiaSemana L={L} meta={meta} />
-        <Quinzenas L={L} meta={meta} />
+        <Quinzenas L={L} meta={meta} mes={mes} mot={M ? atual : undefined} />
         <Insucessos L={L} meta={meta} />
       </> : null}
       {M ? null : <Ranking L={L} onNome={(i) => setDm(dm === i ? '' : i)} />}

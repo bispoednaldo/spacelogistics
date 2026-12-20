@@ -42,3 +42,8 @@ export const mascaraData = (t: string) => {
   const d = t.replace(/\D/g, '').slice(0, 8);
   return [d.slice(0, 2), d.slice(2, 4), d.slice(4)].filter(Boolean).join('/');
 };
+// data (dd/mm) de um instante gravado pelo servidor, no horário de Brasília (UTC-3, como hoje() do app)
+export const diaDoInstante = (em: unknown) => {
+  const t = typeof em === 'number' ? em : Date.parse(/^\d{4}-\d\d-\d\d$/.test(String(em)) ? em + 'T12:00:00Z' : /[zZ]|[+-]\d\d:?\d\d$/.test(String(em)) ? String(em).replace(' ', 'T') : String(em).replace(' ', 'T') + 'Z');
+  return isNaN(t) ? '' : dbr(new Date(t - 3 * 3600e3).toISOString().slice(0, 10));
+};

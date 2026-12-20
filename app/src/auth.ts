@@ -3,7 +3,7 @@
 import * as AuthSession from 'expo-auth-session';
 import * as SecureStore from 'expo-secure-store';
 import * as WebBrowser from 'expo-web-browser';
-import { Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 WebBrowser.maybeCompleteAuthSession();
@@ -37,8 +37,43 @@ async function gravar(k: string, v: string) {
 
 export const redirectUri = () => AuthSession.makeRedirectUri({ scheme: 'gestaoentregas', path: 'oauth' });
 
+// Toda chamada de rede do login tem prazo: sem ele, uma conexão parada deixava a tela "Abrindo…" para sempre.
+async function comPrazo<T>(p: Promise<T>, etapa: string, ms = 20000): Promise<T> {
+  let t: any;
+  const prazo = new Promise<never>((_, rej) => { t = setTimeout(() => rej(new Error(`O servidor demorou a responder (${etapa}). Verifique a internet e tente de novo.`)), ms); });
+  try { return await Promise.race([p, prazo]); } finally { clearTimeout(t); }
+}
+const buscar = (url: string, init: RequestInit | undefined, etapa: string) => {
+  const ctl = new AbortController();
+  return comPrazo(fetch(url, { ...init, signal: ctl.signal }).catch((e) => { throw ctl.signal.aborted ? e : new Error(`Sem conexão (${etapa}). Verifique a internet e tente de novo.`); }), etapa).catch((e) => { ctl.abort(); throw e; });
+};
+// Abre o navegador de login e devolve o endereço de retorno. Além do retorno normal do navegador, escuta o link do
+// aplicativo: em alguns aparelhos o Android reabre o app com o link e o navegador nunca "termina", deixando o login preso.
+async function abrirLogin(url: string, retorno: string): Promise<string | null> {
+  let sub: { remove(): void } | undefined;
+  const link = new Promise<string>((res) => {
+    sub = Linking.addEventListener('url', (e) => { if (e.url && e.url.startsWith(retorno)) res(e.url); });
+  });
+  // No Android o navegador costuma "fechar" (o app volta ao primeiro plano) um instante ANTES de o link de retorno chegar.
+  // Dar o login por cancelado nesse momento era o que deixava o acesso travado no redirecionamento: espera-se o link um pouco mais.
+  const aguardarLink = async () => {
+    const inicial = await Linking.getInitialURL().catch(() => null);
+    if (inicial && inicial.startsWith(retorno)) return inicial;
+    return Promise.race([link, new Promise<null>((res) => setTimeout(() => res(null), 4000))]);
+  };
+  try {
+    const r = await Promise.race([
+      WebBrowser.openAuthSessionAsync(url, retorno).then((x) => (x.type === 'success' ? x.url : aguardarLink()),
+        (e) => { throw new Error(/already open|locked/i.test(String(e?.message)) ? 'O navegador de login já está aberto. Feche-o e tente de novo.' : 'Não foi possível abrir o navegador de login. Tente de novo.'); }),
+      link,
+    ]);
+    try { WebBrowser.dismissBrowser(); } catch { /* já fechado */ }
+    return r;
+  } finally { sub?.remove(); }
+}
+
 async function descobrir(base: string) {
-  const r = await fetch(`${base}/.well-known/oauth-authorization-server`);
+  const r = await buscar(`${base}/.well-known/oauth-authorization-server`, undefined, 'configuração do login');
   if (!r.ok) throw new Error('O login pelo aplicativo não está disponível. Avise o gestor.');
   return r.json() as Promise<{ authorization_endpoint: string; token_endpoint: string; registration_endpoint: string }>;
 }
@@ -49,10 +84,10 @@ const EQUIPE = 'https://space-logistics.cloudflareaccess.com';
 export async function entrar(base: string, limpar = false) {
   const meta = await descobrir(base);
   const uri = redirectUri();
-  const reg = await fetch(meta.registration_endpoint, {
+  const reg = await buscar(meta.registration_endpoint, {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ client_name: 'Space Logistics (app)', redirect_uris: [uri], token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'] }),
-  });
+  }, 'registro do aplicativo');
   if (!reg.ok) throw new Error(`O servidor recusou o acesso do aplicativo (código ${reg.status}). Avise o gestor.`);
   const { client_id } = await reg.json();
   const req = new AuthSession.AuthRequest({ clientId: client_id, redirectUri: uri, usePKCE: true, scopes: [], extraParams: { resource: base } });
@@ -60,21 +95,25 @@ export async function entrar(base: string, limpar = false) {
   if (limpar && !web) {
     const url = await req.makeAuthUrlAsync({ authorizationEndpoint: meta.authorization_endpoint });
     const noApp = `${base}/cdn-cgi/access/logout?returnTo=${encodeURIComponent(url)}`;
-    const r = await WebBrowser.openAuthSessionAsync(`${EQUIPE}/cdn-cgi/access/logout?returnTo=${encodeURIComponent(noApp)}`, uri);
-    if (r.type !== 'success') throw new Error('Login cancelado.');
+    const volta = await abrirLogin(`${EQUIPE}/cdn-cgi/access/logout?returnTo=${encodeURIComponent(noApp)}`, uri);
+    if (!volta) throw new Error('Login cancelado.');
     // o Access acrescenta state=logged_out ao retorno; o PKCE já amarra o código a este pedido
-    const par = (k: string) => { const m = new RegExp('[?&]' + k + '=([^&#]*)').exec(r.url); return m ? decodeURIComponent(m[1]) : undefined; };
+    const par = (k: string) => { const m = new RegExp('[?&]' + k + '=([^&#]*)').exec(volta); return m ? decodeURIComponent(m[1]) : undefined; };
     if (par('error')) throw new Error('Login cancelado.');
     code = par('code');
   } else {
-    const res = await req.promptAsync({ authorizationEndpoint: meta.authorization_endpoint });
-    if (res.type !== 'success') throw new Error('Login cancelado.');
-    code = res.params.code;
+    // sem a tela de logout: o mesmo caminho, direto para a autorização
+    const url = await req.makeAuthUrlAsync({ authorizationEndpoint: meta.authorization_endpoint });
+    const volta = await abrirLogin(url, uri);
+    if (!volta) throw new Error('Login cancelado.');
+    const par = (k: string) => { const m = new RegExp('[?&]' + k + '=([^&#]*)').exec(volta); return m ? decodeURIComponent(m[1]) : undefined; };
+    if (par('error')) throw new Error(par('error_description') || 'Login cancelado.');
+    code = par('code');
   }
-  if (!code) throw new Error('Login cancelado.');
-  const tk = await AuthSession.exchangeCodeAsync(
+  if (!code) throw new Error('O login terminou sem o código de acesso. Tente de novo.');
+  const tk = await comPrazo(AuthSession.exchangeCodeAsync(
     { clientId: client_id, code, redirectUri: uri, extraParams: { code_verifier: req.codeVerifier!, resource: base } },
-    { tokenEndpoint: meta.token_endpoint });
+    { tokenEndpoint: meta.token_endpoint }), 'troca do código');
   await salvar({ base, clientId: client_id, token: tk.getRequestConfig(), tokenEndpoint: meta.token_endpoint });
 }
 const salvar = (s: Sessao) => gravar(K, JSON.stringify(s));
@@ -93,7 +132,8 @@ export async function accessToken(forcar = false): Promise<string | null> {
   // uma renovação por vez: o refresh token pode ser de uso único
   renovando ??= (async () => {
     try {
-      const n = await AuthSession.refreshAsync({ clientId: s.clientId, refreshToken: t.refreshToken, extraParams: { resource: s.base } }, { tokenEndpoint: s.tokenEndpoint });
+      // com prazo: sem ele, uma renovação parada deixava o app em "Abrindo…" para sempre (vira falta de rede)
+      const n = await comPrazo(AuthSession.refreshAsync({ clientId: s.clientId, refreshToken: t.refreshToken, extraParams: { resource: s.base } }, { tokenEndpoint: s.tokenEndpoint }), 'renovação do acesso');
       const cfg = n.getRequestConfig();
       await salvar({ ...s, token: { ...cfg, refreshToken: cfg.refreshToken || t.refreshToken } });
       return n.accessToken;

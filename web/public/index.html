@@ -280,6 +280,14 @@
   <div class="sh" aria-hidden="true"></div><div class="row sp"><b id="rec-t" class="dtt">Envios não aceitos</b><button type="button" class="xb" id="rec-x" aria-label="Fechar"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-x"/></svg></button></div>
   <div id="rec-l"></div>
 </dialog>
+<dialog id="dlg-pg" aria-labelledby="pg-t">
+  <div class="sh" aria-hidden="true"></div><div class="row sp"><b id="pg-t" class="dtt">Marcar como pago</b><button type="button" class="xb" id="pg-x" aria-label="Fechar"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-x"/></svg></button></div>
+  <div class="mut" id="pg-txt" style="margin:4px 0 8px"></div>
+  <label for="pg-valor">Valor pago (opcional)</label><input type="text" id="pg-valor" inputmode="decimal" autocomplete="off" aria-describedby="pg-msg" placeholder="0,00">
+  <p class="neg" id="pg-msg" style="font-size:13px;margin:8px 0 0"></p>
+  <div class="row sp foot"><button type="button" id="pg-cancel" class="g">Cancelar</button><button type="button" id="pg-un" class="g" hidden>Desmarcar</button><button type="button" class="p pl" id="pg-ok">Confirmar pago</button></div>
+</dialog>
+
 <dialog id="dlg-pl" aria-labelledby="pl-t">
   <div class="sh" aria-hidden="true"></div><div class="row sp"><b id="pl-t" class="dtt">Pedir liberação</b><button type="button" class="xb" id="pl-x" aria-label="Fechar"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-x"/></svg></button></div>
   <div class="mut" id="pl-txt" style="margin:4px 0 8px"></div>

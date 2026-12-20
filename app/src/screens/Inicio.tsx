@@ -1,14 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import CALC from '../calc';
 import { confirmar, useApp } from '../store';
 import { useNav } from '../nav';
 import { Botao, Card, MesEstado, SeletorMes, T, s } from '../ui';
 import { C, E as E_ } from '../theme';
 import { brl, dbr, num, pct, somaDia, somaMes } from '../format';
-import { fmtH, metaSucesso, plural, porEmpresa, porMotorista, recorte, somar } from '../stats';
-import { GanhoTaxa, PorDiaSemana, Quinzenas, Rentabilidade, Tendencia } from '../analises';
+import { fmtH, metaSucesso, plural, porEmpresa, porMotorista, quedaVolume, recorte, somar } from '../stats';
+import { GanhoTaxa, PorDiaSemana, QuinzenaPaga, Quinzenas, Rentabilidade, Tendencia, UltimosMeses } from '../analises';
 import { Calendario, ComparaMesAnterior, ContribuicaoEmpresas, DiasNaoTrabalhados, Destaque, DiasDestaque, DespesasMes, Indicadores, Insucessos, Ranking, corSucesso, horasPorDia, porParada, projecao, useVariacoes } from '../secoes';
 import type { Registro } from '../types';
 
@@ -21,12 +20,9 @@ export default function Inicio({ mes: m, onMes }: { mes?: string; onMes?: (m: st
   const [meu, setMeu] = useState(hoje.slice(0, 7));
   const mes = G ? m || hoje.slice(0, 7) : meu;
   const [emp, setEmp] = useState('');
-  const [meta, setMeta] = useState(0);
   const [todos, setTodos] = useState(false);
   useEffect(() => { app.garantirMes(mes); app.garantirMes(somaMes(mes, -1)); }, [mes, app.boot]);
-  useEffect(() => {
-    AsyncStorage.getItem('meta_' + app.eu.id).then((t) => t && setMeta(+JSON.parse(t).mes || 0));
-  }, []);
+  const meta = app.meta?.mes || 0;
 
   const E = app.empresas;
   const sel = G && E.some((e) => e.id === emp) ? emp : '';
@@ -39,7 +35,7 @@ export default function Inicio({ mes: m, onMes }: { mes?: string; onMes?: (m: st
   const metaGanho = em ? em.metaGanho : E.reduce((a, e) => a + (+e.metaGanho || 0), 0);
   const vr = useVariacoes(L, rec, mes);
 
-  type Aviso = { t: string; ir?: () => void };
+  type Aviso = { t: string; ir?: () => void; dica?: string; vol?: boolean };
   const avisos: Aviso[] = [];
   const ficha = (id: string) => () => nav.ir({ tela: 'motorista', mot: id, data: mes });
   if (G && !sel) {
@@ -63,6 +59,13 @@ export default function Inicio({ mes: m, onMes }: { mes?: string; onMes?: (m: st
       const p = CALC.projetarMes(recorte(app.registros, o.id).map((r) => ({ mot: r.mot, data: r.data, ganho: +r.dia.gan || 0 })), hoje);
       if (o.e.metaGanho > 0 && o.ger > 0 && p != null && p < o.e.metaGanho * 0.9) avisos.push({ t: `${o.nome}: projeção de ${brl(p)} para a meta de ${brl(o.e.metaGanho)}`, ir: () => nav.ir({ tela: 'empresas', id: o.id, data: mes }) });
     });
+    // queda de volume: pacotes entregues por dia trabalhado, últimos 7 dias contra os 28 anteriores (só no mês atual)
+    if (mes === hoje.slice(0, 7)) {
+      const dica = 'Média de pacotes entregues por dia trabalhado nos últimos 7 dias, comparada aos 28 dias anteriores. Abre os detalhes.';
+      const aviso = (nome: string, q: { queda: number } | null, ir: () => void) => { if (q) avisos.push({ t: `Volume em queda: ${nome} −${Math.round(q.queda * 100)}% nos últimos 7 dias`, ir, dica, vol: true }); };
+      [...new Set(app.registros.map((r) => r.mot))].forEach((id) => aviso(app.nome(id), quedaVolume(app.registros.filter((r) => r.mot === id), hoje), ficha(id)));
+      E.forEach((e) => aviso(e.nome, quedaVolume(recorte(app.registros, e.id), hoje), () => nav.ir({ tela: 'empresas', id: e.id, data: mes })));
+    }
     const vence = app.boot!.fechamento.liberacoes.filter((l) => { const t = +new Date(l.expira.replace(' ', 'T') + 'Z') - Date.now(); return t > 0 && t < 864e5; }).length;
     if (vence) avisos.push({ t: vence === 1 ? '1 liberação de edição vence em menos de 24 h' : `${vence} liberações de edição vencem em menos de 24 h`, ir: () => nav.ir({ tela: 'config', id: 'fech' }) });
   }
@@ -107,10 +110,11 @@ export default function Inicio({ mes: m, onMes }: { mes?: string; onMes?: (m: st
           <T v="b">Precisa de atenção · {avisos.length + (abertos.length ? 1 : 0)}</T>
           {abertos.length ? <Botao tipo="sec" titulo={`${plural(abertos.length, 'pedido', 'pedidos')} de liberação · Ver`} onPress={() => nav.ir({ tela: 'config', id: 'fech' })} /> : null}
           {(todos ? avisos : avisos.slice(0, 2)).map((a) => a.ir ? (
-            <Pressable key={a.t} accessibilityRole="button" accessibilityHint="Abre os detalhes" onPress={a.ir} style={{ minHeight: 44, justifyContent: 'center' }}>
+            <Pressable key={a.t} accessibilityRole="button" accessibilityHint={a.dica || 'Abre os detalhes'} onPress={a.ir} style={{ minHeight: 44, justifyContent: 'center' }}>
               <T cor={C.act}>{a.t} ›</T>
             </Pressable>
           ) : <T key={a.t}>{a.t}</T>)}
+          {(todos ? avisos : avisos.slice(0, 2)).some((a) => a.vol) ? <T v="mut">Volume: média de pacotes entregues por dia trabalhado, nos últimos 7 dias contra os 28 dias anteriores (queda de 25% ou mais, com pelo menos 3 dias trabalhados em cada período).</T> : null}
           {avisos.length > 2 ? <Pressable accessibilityRole="button" accessibilityState={{ expanded: todos }} onPress={() => setTodos(!todos)} style={{ minHeight: 44, justifyContent: 'center' }}><T v="b" cor={C.act}>{todos ? 'Ver menos' : 'Ver todos'}</T></Pressable> : null}
         </Card>
       ) : null}
@@ -123,6 +127,7 @@ export default function Inicio({ mes: m, onMes }: { mes?: string; onMes?: (m: st
       ) : (
         <>
           <Destaque rotulo="Líquido no mês" mes={mes} atual={x} anteriores={rec} campo="liq" anel={meta > 0 ? x.liq / meta : undefined} />
+          {mes === hoje.slice(0, 7) ? <QuinzenaPaga /> : null}
           {mes === hoje.slice(0, 7) ? (
             <Card style={{ flexDirection: 'row', alignItems: 'center' }}>
               <View style={{ flex: 1 }}>
@@ -170,6 +175,7 @@ export default function Inicio({ mes: m, onMes }: { mes?: string; onMes?: (m: st
         <GanhoTaxa L={L} mes={mes} meta={metaSuc} />
         <PorDiaSemana L={L} meta={metaSuc} />
         <Quinzenas L={L} meta={metaSuc} />
+        <UltimosMeses emp={sel || undefined} meta={metaSuc} />
         {!sel ? <Rentabilidade L={L} /> : null}
       </> : null}
       <Insucessos L={L} meta={metaSuc} />
@@ -181,6 +187,8 @@ export default function Inicio({ mes: m, onMes }: { mes?: string; onMes?: (m: st
         {!sel ? <Tendencia mes={mes} /> : null}
       </> : <>
         <Calendario L={L} mes={mes} meta={metaSuc} naoTrab />
+        <Quinzenas L={L} meta={metaSuc} mes={mes} mot={app.eu.id} liquido />
+        <UltimosMeses mot={app.eu.id} liquido meta={metaSuc} />
         <ComparaMesAnterior L={L} anteriores={rec} mes={mes} campo="liq" semDias />
         {E.length > 1 || E.some((e) => e.metaGanho || e.metaSuc) ? <ContribuicaoEmpresas L={L} liq={x.liq} texto="da receita líquida" /> : null}
         <DespesasMes L={L} />

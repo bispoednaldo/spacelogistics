@@ -70,7 +70,9 @@ function relData(tipo,mes,sc){
     linhas:lista.slice().sort((p,q)=>q.ganho-p.ganho).map(o=>[nb(o.nome),num(diasDe(o.id,key),0),num(o.ent,0),num(o.fal,0),nb(pct(tx(o))),nb(brl(o.ganho))])}]:[];
   if(sc.t==='e'&&isG())tabs.push(...desemp('Desempenho dos motoristas','Motorista',mots,'motIds'));
   if(sc.t==='e'&&!isG())tabs.push(...desemp('Desempenho por empresas','Empresa',emps,'empIds'));
-  return {tabs,dias,diasX,s,rows,comp,emps,empShow,mots,motShow,sc,bruto:sc.t==='e'||isG(),semDesp:isG(),sub,subL,escNome,tipo,cats:Object.entries(cats).sort((p,q)=>q[1]-p[1]),itens,
+  // status de pagamento da quinzena (só relatório de um motorista numa quinzena): Pago em dd/mm | A pagar (gestor) | A receber (motorista)
+  const qn=tipo==='q1'?1:tipo==='q2'?2:0,pg=(sc.t==='m'&&qn&&pagMesCoberto(mes))?pagDe(sc.id,mes,qn):null,status=(sc.t==='m'&&qn&&pagMesCoberto(mes)&&dias.length)?(pg?'Pago em '+emBR(pg.em):isG()?'A pagar':'A receber'):'';
+  return {tabs,dias,diasX,s,rows,comp,emps,empShow,mots,motShow,sc,status,pago:!!pg,bruto:sc.t==='e'||isG(),semDesp:isG(),sub,subL,escNome,tipo,cats:Object.entries(cats).sort((p,q)=>q[1]-p[1]),itens,
     titulo:tipo==='m'?'Relatório mensal':`Relatório quinzenal · ${tipo==='q1'?'1ª':'2ª'} quinzena`,
     periodo:`${pad2(a)}/${pad2(m)}/${y} a ${pad2(b)}/${pad2(m)}/${y}`,
     arquivo:`spacelogistics-${tipo==='m'?'mensal':'quinzenal-'+tipo.slice(1)}-${mes}${sc.t==='g'?'':'-'+(sc.t==='m'?'motorista':'empresa')+'-'+(slug(escNome)||'x')}`};
@@ -132,7 +134,7 @@ function pdfRel(R){
   y+=hh+4.2;
   // indicadores
   const L=R.bruto?'Bruto':'Líquido';
-  const ind=[['Bônus',brl(s.bonus)],['Pacotes entregues',num(s.ent,0)],['Insucessos',num(s.fal,0)],['Dias trabalhados',num(s.dias,0)],['Horas trabalhadas',s.hr?fmtH(s.hr):'-'],['Bruto por pacote',isNaN(s.ppp)?'-':brl(s.ppp)],
+  const ind=[...(R.status?[['Status da quinzena',R.status]]:[]),['Bônus',brl(s.bonus)],['Pacotes entregues',num(s.ent,0)],['Insucessos',num(s.fal,0)],['Dias trabalhados',num(s.dias,0)],['Horas trabalhadas',s.hr?fmtH(s.hr):'-'],['Bruto por pacote',isNaN(s.ppp)?'-':brl(s.ppp)],
     [L+' por hora',isNaN(s.rh)?'-':brl(s.rh)],[L+' por parada',isNaN(s.rpar)?'-':brl(s.rpar)],['Pacotes por hora',isNaN(s.pph)?'-':num(s.pph,0)],...(R.bruto?[]:[['Ganho bruto',brl(s.ger)],['Despesas',brl(s.dep)]])];
   const kw=(W-3*2.8)/4, kh=14, kp2=kh+2.8;
   ind.forEach(([l,v],i)=>{const x=MX+(i%4)*(kw+2.8),yy=y+Math.floor(i/4)*kp2;

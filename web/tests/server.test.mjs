@@ -380,7 +380,7 @@ await T('índice por empresa existe (migrations e esquema em runtime)', async ()
   const ix = (await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name='idx_rotas_emp'").all()).results;
   assert.equal(ix.length, 1);
   const fs = await import('node:fs'); const mig = fs.readdirSync(new URL('../migrations/', import.meta.url)).sort();
-  assert.deepEqual(mig, ['0001_esquema_base.sql', '0002_indice_rotas_empresa.sql', '0003_meta_e_limites.sql']);
+  assert.deepEqual(mig, ['0001_esquema_base.sql', '0002_indice_rotas_empresa.sql', '0003_meta_e_limites.sql', '0004_meta_pessoal_e_pagamentos.sql']);
 });
 await T('limite de escritas: 121ª em 1 min → 429 com retry-after; leitura não conta', async () => {
   let ultimo;
@@ -592,14 +592,14 @@ await T('retenção da auditoria: uma só regra, 730 dias, na manutenção (grav
   assert.equal((await env.DB.prepare("SELECT COUNT(*) c FROM auditoria WHERE resumo IN ('meio','nova')").first()).c, 2, '600 dias fica (730)');
 });
 await T('esquema: versão já aplicada não roda DDL por requisição; versão antiga reaplica', async () => {
-  assert.equal((await env.DB.prepare("SELECT valor FROM meta WHERE chave='esquema'").first()).valor, '2');
+  assert.equal((await env.DB.prepare("SELECT valor FROM meta WHERE chave='esquema'").first()).valor, '3');
   const sqls = []; const novoWrap = () => ({ _db: env.DB._db, batch: (l) => env.DB.batch(l), prepare: (q) => (sqls.push(q), env.DB.prepare(q)) });
   const r = await handle(new Request('https://app.exemplo.com/api/boot', { headers: { 'cf-access-jwt-assertion': em.emitir(G2) } }), { ...env, DB: novoWrap() });
   assert.equal(r.status, 200); assert.equal(sqls.filter((q) => /^\s*(CREATE|DROP|ALTER|PRAGMA)/i.test(q)).length, 0, 'nenhum DDL/PRAGMA');
   await env.DB.prepare("UPDATE meta SET valor='1' WHERE chave='esquema'").run(); sqls.length = 0;
   await handle(new Request('https://app.exemplo.com/api/boot', { headers: { 'cf-access-jwt-assertion': em.emitir(G2) } }), { ...env, DB: novoWrap() });
   assert.ok(sqls.some((q) => /CREATE TABLE IF NOT EXISTS/i.test(q)), 'refez o esquema');
-  assert.equal((await env.DB.prepare("SELECT valor FROM meta WHERE chave='esquema'").first()).valor, '2');
+  assert.equal((await env.DB.prepare("SELECT valor FROM meta WHERE chave='esquema'").first()).valor, '3');
 });
 await T('migração 0003: CHECKs seguros (gatilhos) recusam negativos e deixam dados antigos em paz', async () => {
   const fs = await import('node:fs'), d = novoD1(new URL('../schema.sql', import.meta.url).pathname);
@@ -611,5 +611,126 @@ await T('migração 0003: CHECKs seguros (gatilhos) recusam negativos e deixam d
     "INSERT INTO empresas (id,nome,meta_suc) VALUES ('g','G',101)", "UPDATE empresas SET fx=-2 WHERE id='e'"]) assert.throws(() => d._db.exec(q), /valor|fora do limite/, q);
   d._db.exec("INSERT INTO dias (usuario_id,data,ent,fal) VALUES ('u','2026-01-03',5,1); INSERT INTO dia_rotas (usuario_id,data,ord,ent,bex) VALUES ('u','2026-01-03',0,5,-3)");
   assert.throws(() => d._db.exec("INSERT INTO dia_rotas (usuario_id,data,ord,km) VALUES ('u','2026-01-03',1,-1)"), /negativo/);
+});
+
+/* ===================== meta pessoal e pagamentos por quinzena ===================== */
+let idP1, idP2;
+await T('meta/pagamentos: usuários de teste', async () => {
+  let r = await call('joao@x.com', 'POST', '/api/usuarios', { email: 'pag1@x.com', nome: 'Pag Um', motorista: true, emps: ['ea'] }); assert.equal(r.s, 200, JSON.stringify(r.j)); idP1 = r.j.id;
+  r = await call('joao@x.com', 'POST', '/api/usuarios', { email: 'pag2@x.com', nome: 'Pag Dois', motorista: true, emps: ['ea'] }); assert.equal(r.s, 200); idP2 = r.j.id;
+});
+await T('meta pessoal: boot vem null; PUT grava, devolve e é só do próprio usuário', async () => {
+  assert.equal((await call('pag1@x.com', 'GET', '/api/boot')).j.metaPessoal, null);
+  let r = await call('pag1@x.com', 'PUT', '/api/meta-pessoal', { mes: 4500.555, pt: 'mes', pv: 1200.4 });
+  assert.equal(r.s, 200); assert.deepEqual({ mes: r.j.mes, pt: r.j.pt, pv: r.j.pv }, { mes: 4500.56, pt: 'mes', pv: 1200 });
+  assert.deepEqual((await call('pag1@x.com', 'GET', '/api/boot')).j.metaPessoal, { mes: 4500.56, pt: 'mes', pv: 1200 });
+  assert.equal((await call('pag2@x.com', 'GET', '/api/boot')).j.metaPessoal, null, 'outro motorista não vê');
+  assert.equal((await call('joao@x.com', 'GET', '/api/boot')).j.metaPessoal, null, 'gestor vê só a própria');
+  r = await call('pag1@x.com', 'PUT', '/api/meta-pessoal', { mes: 3000, pt: 'sem', pv: 0 }); assert.equal(r.s, 200); // idempotente / sobrescreve
+  assert.equal((await call('pag1@x.com', 'GET', '/api/boot')).j.metaPessoal.mes, 3000);
+  assert.equal((await env.DB.prepare('SELECT COUNT(*) c FROM metas_pessoais WHERE usuario_id=?').bind(idP1).first()).c, 1);
+  r = await call('joao@x.com', 'PUT', '/api/meta-pessoal', { mes: 8000, pt: 'sem', pv: 500 }); assert.equal(r.s, 200, 'gestor também tem a sua');
+  assert.deepEqual((await call('joao@x.com', 'GET', '/api/boot')).j.metaPessoal, { mes: 8000, pt: 'sem', pv: 500 });
+});
+await T('meta pessoal: validações', async () => {
+  const p = (b) => call('pag1@x.com', 'PUT', '/api/meta-pessoal', b);
+  assert.equal((await p({ mes: -1, pt: 'sem', pv: 0 })).j.erro, 'valor_implausivel');
+  assert.equal((await p({ mes: 1e6 + 1, pt: 'sem', pv: 0 })).j.campo, 'mes');
+  assert.equal((await p({ mes: 1, pt: 'sem', pv: 100001 })).j.campo, 'pv');
+  assert.equal((await p({ mes: 1, pt: 'sem', pv: -1 })).s, 400);
+  assert.equal((await p({ mes: 1, pt: 'ano', pv: 1 })).j.erro, 'periodo_invalido');
+  assert.equal((await p({ mes: 'abc', pt: 'sem', pv: 1 })).j.erro, 'meta_invalida');
+  assert.equal((await p({ mes: 1e6, pt: 'mes', pv: 100000 })).s, 200, 'limites inclusos');
+  assert.equal((await p({})).s, 200, 'vazio = zeros'); assert.deepEqual((await call('pag1@x.com', 'GET', '/api/boot')).j.metaPessoal, { mes: 0, pt: 'sem', pv: 0 });
+  assert.equal((await call('pag1@x.com', 'PUT', '/api/meta-pessoal', { mes: 1 }, { 'x-app': '0' })).j.erro, 'csrf');
+  assert.equal((await call(null, 'PUT', '/api/meta-pessoal', { mes: 1 })).s, 401);
+});
+await T('pagamentos: só gestor grava; motorista recebe 403 so_gestor', async () => {
+  assert.equal((await call('pag1@x.com', 'PUT', '/api/pagamentos', { mot: idP1, mes: '2026-11', q: 1, pago: true })).j.erro, 'so_gestor');
+  assert.equal((await env.DB.prepare('SELECT COUNT(*) c FROM pagamentos').first()).c, 0);
+});
+await T('pagamentos: validações', async () => {
+  const p = (b) => call('joao@x.com', 'PUT', '/api/pagamentos', { mot: idP1, mes: '2026-11', q: 1, pago: true, ...b });
+  assert.equal((await p({ mes: '2026-13' })).j.erro, 'mes_invalido');
+  assert.equal((await p({ mes: 'nov' })).j.erro, 'mes_invalido');
+  assert.equal((await p({ q: 3 })).j.erro, 'quinzena_invalida');
+  assert.equal((await p({ q: '1' })).j.erro, 'quinzena_invalida');
+  assert.equal((await p({ pago: 'sim' })).j.erro, 'pago_invalido');
+  assert.equal((await p({ mes: '2027-01' })).j.erro, 'mes_futuro');
+  assert.equal((await p({ mot: 'fantasma' })).j.erro, 'motorista_inexistente');
+  assert.equal((await p({ mot: (await call('joao@x.com', 'POST', '/api/usuarios', { email: 'g2@x.com', nome: 'G2', gestor: true })).j.id })).j.erro, 'motorista_inexistente', 'gestor puro não é motorista');
+  assert.equal((await p({ valor: -1 })).j.erro, 'valor_implausivel');
+  assert.equal((await p({ valor: 1e6 + 1 })).j.campo, 'valor');
+  assert.equal((await p({ valor: 'x' })).j.erro, 'valor_invalido');
+  assert.equal((await env.DB.prepare('SELECT COUNT(*) c FROM pagamentos').first()).c, 0, 'nada gravado');
+});
+await T('pagamentos: marcar, valor, idempotência, desfazer e auditoria', async () => {
+  const aud = async () => (await env.DB.prepare("SELECT * FROM auditoria WHERE acao='pagamento' ORDER BY id").all()).results;
+  let r = await call('joao@x.com', 'PUT', '/api/pagamentos', { mot: idP1, mes: '2026-11', q: 1, pago: true });
+  assert.equal(r.s, 200); assert.equal(r.j.pagamentos.length, 1);
+  const x = r.j.pagamentos[0]; assert.deepEqual([x.mot, x.mes, x.q, x.valor], [idP1, '2026-11', 1, null]); assert.ok(x.em); assert.ok(x.por);
+  assert.equal((await aud()).length, 1);
+  r = await call('joao@x.com', 'PUT', '/api/pagamentos', { mot: idP1, mes: '2026-11', q: 1, pago: true }); // repetir
+  assert.equal(r.s, 200); assert.equal(r.j.pagamentos.length, 1); assert.equal((await aud()).length, 1, 'repetição não audita');
+  r = await call('joao@x.com', 'PUT', '/api/pagamentos', { mot: idP1, mes: '2026-11', q: 1, pago: true, valor: 1234.567 });
+  assert.equal(r.j.pagamentos[0].valor, 1234.57); assert.equal((await aud()).length, 2);
+  r = await call('joao@x.com', 'PUT', '/api/pagamentos', { mot: idP1, mes: '2026-11', q: 1, pago: true }); // sem valor: mantém
+  assert.equal(r.j.pagamentos[0].valor, 1234.57); assert.equal((await aud()).length, 2);
+  r = await call('joao@x.com', 'PUT', '/api/pagamentos', { mot: idP1, mes: '2026-11', q: 2, pago: true, valor: 0 });
+  assert.equal(r.j.pagamentos.length, 2); assert.deepEqual(r.j.pagamentos.map((p) => p.q), [1, 2]); assert.equal(r.j.pagamentos[1].valor, 0);
+  await call('joao@x.com', 'PUT', '/api/pagamentos', { mot: idP1, mes: '2026-10', q: 2, pago: true });
+  r = await call('joao@x.com', 'PUT', '/api/pagamentos', { mot: idP1, mes: '2026-11', q: 2, pago: false });
+  assert.deepEqual(r.j.pagamentos.map((p) => p.q), [1], 'lista só daquele mot+mês'); assert.equal(r.j.pagamentos.every((p) => p.mes === '2026-11'), true);
+  const n0 = (await aud()).length;
+  r = await call('joao@x.com', 'PUT', '/api/pagamentos', { mot: idP1, mes: '2026-11', q: 2, pago: false }); // desfazer de novo: no-op
+  assert.equal(r.s, 200); assert.equal((await aud()).length, n0);
+  const a = await aud(), ult = a[a.length - 1]; assert.equal(ult.alvo_id, idP1); assert.match(ult.resumo, /Desfez/); assert.ok(JSON.parse(ult.antes)); assert.equal(ult.depois, null);
+  assert.deepEqual(JSON.parse(a[1].antes).valor, null); assert.equal(JSON.parse(a[1].depois).valor, 1234.57);
+  assert.equal((await call('joao@x.com', 'PUT', '/api/pagamentos', { mot: idP1, mes: '2026-12', q: 1, pago: true })).s, 200, 'mês atual vale');
+});
+await T('pagamentos: boot do gestor (7 meses) e do motorista (só os seus)', async () => {
+  await call('joao@x.com', 'PUT', '/api/pagamentos', { mot: idP2, mes: '2026-11', q: 2, pago: true, valor: 500 });
+  await call('joao@x.com', 'PUT', '/api/pagamentos', { mot: idP2, mes: '2026-06', q: 1, pago: true });
+  await env.DB.prepare("INSERT INTO pagamentos (usuario_id,mes,q) VALUES (?,?,1)").bind(idP2, '2026-05').run(); // 7 meses atrás: fora
+  const g = (await call('joao@x.com', 'GET', '/api/boot')).j.pagamentos;
+  assert.ok(g.some((p) => p.mot === idP1) && g.some((p) => p.mot === idP2));
+  assert.ok(g.some((p) => p.mes === '2026-06'), 'junho (6 meses antes de dezembro) entra'); assert.ok(!g.some((p) => p.mes === '2026-05'), 'maio fica de fora');
+  assert.deepEqual(Object.keys(g[0]).sort(), ['em', 'mes', 'mot', 'por', 'q', 'valor']);
+  const m1 = (await call('pag1@x.com', 'GET', '/api/boot')).j.pagamentos; assert.ok(m1.length >= 2); assert.ok(m1.every((p) => p.mot === idP1));
+  const m2 = (await call('pag2@x.com', 'GET', '/api/boot')).j.pagamentos; assert.ok(m2.every((p) => p.mot === idP2));
+  await env.DB.prepare('DELETE FROM pagamentos WHERE mes=?').bind('2026-05').run();
+});
+await T('pagamentos: backup v3 exporta e restaura com upsert sem apagar ausentes', async () => {
+  const bk = (await call('joao@x.com', 'GET', '/api/backup')).j;
+  assert.ok(Array.isArray(bk.pagamentos) && bk.pagamentos.length >= 4);
+  const e = bk.pagamentos.find((p) => p.email === 'pag2@x.com' && p.mes === '2026-11'); assert.equal(e.valor, 500); assert.equal(e.por, 'joao@x.com'); assert.equal(e.q, 2);
+  // altera um, apaga outro, e restaura: o alterado volta, o apagado volta, um novo (fora do arquivo) fica
+  await call('joao@x.com', 'PUT', '/api/pagamentos', { mot: idP2, mes: '2026-11', q: 2, pago: true, valor: 1 });
+  await call('joao@x.com', 'PUT', '/api/pagamentos', { mot: idP1, mes: '2026-11', q: 1, pago: false });
+  await call('joao@x.com', 'PUT', '/api/pagamentos', { mot: idP2, mes: '2026-12', q: 1, pago: true, valor: 77 }); // não está no arquivo
+  const r = await call('joao@x.com', 'POST', '/api/backup', { ...bk, pagamentos: [...bk.pagamentos, { email: 'ninguem@x.com', mes: '2026-11', q: 1 }, { email: 'pag1@x.com', mes: '2026-99', q: 1 }, { email: 'pag1@x.com', mes: '2026-11', q: 7 }, { email: 'pag1@x.com', mes: '2026-11', q: 1, valor: -5 }] });
+  assert.equal(r.s, 200, JSON.stringify(r.j)); assert.equal(r.j.pagamentos.restaurados, bk.pagamentos.length); assert.equal(r.j.pagamentos.ignorados, 4);
+  const L = async (mot, mes, q) => (await env.DB.prepare('SELECT * FROM pagamentos WHERE usuario_id=? AND mes=? AND q=?').bind(mot, mes, q).first());
+  assert.equal((await L(idP2, '2026-11', 2)).valor, 500); assert.ok(await L(idP1, '2026-11', 1), 'apagado voltou'); assert.equal((await L(idP2, '2026-12', 1)).valor, 77, 'ausente do arquivo não é apagado');
+  const n1 = (await env.DB.prepare('SELECT COUNT(*) c FROM pagamentos').first()).c;
+  const r2 = await call('joao@x.com', 'POST', '/api/backup', bk); assert.equal(r2.s, 200); // idempotente
+  assert.equal((await env.DB.prepare('SELECT COUNT(*) c FROM pagamentos').first()).c, n1);
+  const r3 = await call('joao@x.com', 'POST', '/api/backup', { v: 3, dias: [] }); assert.equal(r3.s, 200); assert.deepEqual(r3.j.pagamentos, { restaurados: 0, ignorados: 0 }, 'backup antigo sem o campo');
+  assert.equal((await call('pag1@x.com', 'POST', '/api/backup', bk)).j.erro, 'so_gestor');
+});
+await T('migração 0004: idempotente, aditiva e esquema v3 em bancos antigos', async () => {
+  const fs = await import('node:fs'), d = novoD1(new URL('./schema_legado.sql', import.meta.url).pathname);
+  const sql = fs.readFileSync(new URL('../migrations/0004_meta_pessoal_e_pagamentos.sql', import.meta.url), 'utf8');
+  d._db.exec(sql); d._db.exec(sql);
+  d._db.exec("INSERT INTO metas_pessoais (usuario_id) VALUES ('u'); INSERT INTO pagamentos (usuario_id,mes,q) VALUES ('u','2026-11',1)");
+  assert.throws(() => d._db.exec("INSERT INTO pagamentos (usuario_id,mes,q) VALUES ('u','2026-11',1)"), /UNIQUE/);
+  const m = d._db.prepare('SELECT mes,pt,pv FROM metas_pessoais').get(); assert.deepEqual({ ...m }, { mes: 0, pt: 'sem', pv: 0 });
+});
+await T('excluir usuário limpa meta e pagamentos dele', async () => {
+  const r = await call('joao@x.com', 'POST', '/api/usuarios', { email: 'tmp@x.com', nome: 'Tmp', motorista: true, emps: ['ea'] }); const id = r.j.id;
+  await call('tmp@x.com', 'PUT', '/api/meta-pessoal', { mes: 10, pt: 'sem', pv: 1 }); await call('joao@x.com', 'PUT', '/api/pagamentos', { mot: id, mes: '2026-11', q: 1, pago: true });
+  assert.equal((await call('joao@x.com', 'DELETE', '/api/usuarios/' + id)).s, 200);
+  assert.equal((await env.DB.prepare('SELECT COUNT(*) c FROM metas_pessoais WHERE usuario_id=?').bind(id).first()).c, 0);
+  assert.equal((await env.DB.prepare('SELECT COUNT(*) c FROM pagamentos WHERE usuario_id=?').bind(id).first()).c, 0);
 });
 console.log(`\n${ok} testes de servidor OK`);

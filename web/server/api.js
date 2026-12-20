@@ -2,7 +2,7 @@
 // Autenticação: Cloudflare Access (JWT). Autorização: tabela `usuarios`, gerida pelo gestor no app.
 import CALC from '../public/lib/calc.js'; // o mesmo cálculo do app: o servidor refaz a conta ao salvar
 import { TABELAS, MIGRAR, VERSAO_ESQUEMA } from './esquema.js';
-import { lerConfig, cmdsConfig, empsDe, mapaEmps, cmdsEmps, cmdsDias, cmdApagarDia, lerDias, lerDiaV, estavel, novaVersao } from './repo.js';
+import { lerConfig, cmdsConfig, empsDe, mapaEmps, cmdsEmps, cmdsDias, cmdApagarDia, lerDias, lerDiaV, estavel, novaVersao, lerMetaPessoal, cmdMetaPessoal, lerPagamentos, cmdsPagamentos } from './repo.js';
 
 const J = (obj, status = 200) =>
   new Response(JSON.stringify(obj), {
@@ -295,6 +295,24 @@ async function bloqueado(env, eu, motId, data) {
   return l ? null : motivo;
 }
 
+// meses de pagamentos que o gestor recebe no boot (o atual e os 6 anteriores)
+const MESES_PAG = 7;
+const mesAtras = (mes, k) => { const t = +mes.slice(0, 4) * 12 + (+mes.slice(5, 7) - 1) - k; return Math.floor(t / 12) + '-' + pad2((t % 12) + 1); };
+const MES_OK = /^\d{4}-(0[1-9]|1[0-2])$/;
+// valor pago (opcional): ausente/vazio = sem valor; texto que não é número = recusado; fora de 0..1e6 = valor_implausivel
+function valorPago(v) {
+  if (v == null || v === '') return { v: null };
+  if (typeof v === 'boolean' || !isFinite(+v)) return { e: erro(400, 'valor_invalido') };
+  const x = +v;
+  if (x < 0 || x > 1e6) throw new ValorInvalido('valor', `Valor pago: ${x} fora do permitido (0 a 1000000)`);
+  return { v: Math.round(x * 100) / 100 };
+}
+const resumoPag = (nome, mes, q, a, b) => {
+  const per = `${q}ª quinzena de ${mes.slice(5)}/${mes.slice(0, 4)}`;
+  if (!b) return `Desfez o pagamento da ${per} de ${nome}`;
+  return `${a ? 'Alterou' : 'Marcou como pago'} o pagamento da ${per} de ${nome}${b.valor != null ? ' (' + brl(b.valor) + ')' : ''}`;
+};
+
 // limpeza leve (no máximo 1x por hora por instância): liberações vencidas há 30 dias, pedidos resolvidos há 90 e auditoria com mais de 730 dias (única regra de retenção)
 let ultimaManutencao = 0;
 async function manutencao(env) {
@@ -472,6 +490,9 @@ export async function handle(request, env) {
       const [cfg, mapa, cv, fechRows] = await Promise.all([cfgGeral(env), mapaEmps(env), cfgVersao(env), env.DB.prepare('SELECT mes FROM fechamentos ORDER BY mes').all()]);
       const all = await usuariosOut(env, mapa);
       let usuarios, config, dias, meses, libs, ped;
+      const mesHoje = hojeBR().slice(0, 7);
+      const [metaPessoal, pagamentos] = await Promise.all([lerMetaPessoal(env, eu.id),
+        lerPagamentos(env, souG ? { desde: mesAtras(mesHoje, MESES_PAG - 1) } : { mot: eu.id })]);
       if (souG) {
         usuarios = all; config = cfg;
         [dias, meses, libs, ped] = await Promise.all([
@@ -496,7 +517,7 @@ export async function handle(request, env) {
       const fechados = fechRows.results.map((x) => x.mes);
       if (souG) await manutencao(env);
       return J({
-        hoje: hojeBR(), agora: Date.now(),
+        hoje: hojeBR(), agora: Date.now(), metaPessoal, pagamentos,
         pedidos: ped.map((x) => ({ id: x.id, mot: x.mot_id, data: x.data, motivo: x.motivo, criado: x.criado, status: x.status || 'aberto' })),
         eu: uOut(eu, mapa[eu.id]), config, cv, usuarios, desde: cut, meses: meses.map((x) => x.m),
         fechamento: { fechados, liberacoes: libs.map((l) => ({ id: l.id, mot: l.mot_id, escopo: l.escopo, ini: l.ini, fim: l.fim, expira: l.expira })) },
@@ -600,7 +621,7 @@ export async function handle(request, env) {
         if (alvo.id === eu.id) return erro(400, 'nao_remover_proprio_gestor');
         const tem = await env.DB.prepare('SELECT COUNT(*) c FROM dias WHERE usuario_id=?').bind(alvo.id).first();
         if (tem.c > 0) return erro(409, 'tem_registros', { dias: tem.c });
-        await env.DB.batch([env.DB.prepare('DELETE FROM usuario_empresas WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM usuarios WHERE id=?').bind(alvo.id),
+        await env.DB.batch([env.DB.prepare('DELETE FROM usuario_empresas WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM metas_pessoais WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM pagamentos WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM usuarios WHERE id=?').bind(alvo.id),
           audCmd(env, eu, { acao: 'usuario', alvo: alvo.id, resumo: `Excluiu o usuário ${alvo.nome}` })]);
         return J({ ok: true });
       }
@@ -701,6 +722,47 @@ export async function handle(request, env) {
       return J({ ok: true, dia, v: versao });
     }
 
+    // PUT /api/meta-pessoal  { mes, pt, pv }  (o próprio usuário, motorista ou gestor)
+    if (seg[0] === 'meta-pessoal' && seg.length === 1 && m === 'PUT') {
+      const b = await corpo(request), num = (x) => (x == null || x === '' ? 0 : typeof x === 'boolean' || !isFinite(+x) ? NaN : +x);
+      const mes = num(b.mes), pv = num(b.pv), pt = b.pt == null || b.pt === '' ? 'sem' : String(b.pt);
+      if (isNaN(mes) || isNaN(pv)) return erro(400, 'meta_invalida');
+      if (!['sem', 'mes'].includes(pt)) return erro(400, 'periodo_invalido');
+      if (mes < 0 || mes > 1e6) throw new ValorInvalido('mes', `Meta mensal: ${mes} fora do permitido (0 a 1000000)`);
+      if (pv < 0 || pv > 100000) throw new ValorInvalido('pv', `Meta de pacotes: ${pv} fora do permitido (0 a 100000)`);
+      const meta = { mes: Math.round(mes * 100) / 100, pt, pv: Math.round(pv) };
+      await lote(env, [cmdMetaPessoal(env, eu.id, meta)]);
+      return J({ ok: true, ...meta });
+    }
+
+    // PUT /api/pagamentos  { mot, mes:'AAAA-MM', q:1|2, pago:true|false, valor? }  (gestor)
+    if (seg[0] === 'pagamentos' && seg.length === 1 && m === 'PUT') {
+      if (!souG) return erro(403, 'so_gestor');
+      const b = await corpo(request), mot = String(b.mot || ''), mes = String(b.mes || ''), q = b.q;
+      if (!MES_OK.test(mes)) return erro(400, 'mes_invalido');
+      if (q !== 1 && q !== 2) return erro(400, 'quinzena_invalida');
+      if (typeof b.pago !== 'boolean') return erro(400, 'pago_invalido');
+      if (mes > hojeBR().slice(0, 7)) return erro(400, 'mes_futuro');
+      const d = await env.DB.prepare('SELECT nome FROM usuarios WHERE id=? AND motorista=1').bind(mot).first();
+      if (!d) return erro(400, 'motorista_inexistente');
+      const vp = b.pago ? valorPago(b.valor) : { v: null };
+      if (vp.e) return vp.e;
+      const ant = (await lerPagamentos(env, { mot, mes })).find((x) => x.q === q) || null;
+      const dt = mes + (q === 1 ? '-01' : '-16');
+      const aud = (a, p) => audCmd(env, eu, { acao: 'pagamento', alvo: mot, data: dt, resumo: resumoPag(d.nome, mes, q, a, p), antes: a, depois: p });
+      if (!b.pago) {
+        if (ant) await lote(env, [env.DB.prepare('DELETE FROM pagamentos WHERE usuario_id=? AND mes=? AND q=?').bind(mot, mes, q), aud(ant, null)]);
+      } else if (!ant) {
+        await lote(env, [...cmdsPagamentos(env, [{ mot, mes, q, valor: vp.v, em: new Date().toISOString().replace('T', ' ').slice(0, 19), por: eu.id }]),
+          aud(null, { mot, mes, q, valor: vp.v, por: eu.id })]);
+      } else if (b.valor !== undefined && vp.v !== ant.valor) {
+        // valor novo/alterado: regrava (quem e quando passam a ser desta gravação); sem `valor` no pedido, repetir "pago" não muda nada
+        await lote(env, [...cmdsPagamentos(env, [{ mot, mes, q, valor: vp.v, em: new Date().toISOString().replace('T', ' ').slice(0, 19), por: eu.id }]),
+          aud(ant, { mot, mes, q, valor: vp.v, por: eu.id })]);
+      }
+      return J({ ok: true, pagamentos: await lerPagamentos(env, { mot, mes }) });
+    }
+
     // ---- fechamento de mês e liberações (gestor) ----
     // PUT /api/fechamento/:mes  { fechado: true|false }
     if (seg[0] === 'fechamento' && seg.length === 2 && m === 'PUT') {
@@ -761,7 +823,7 @@ export async function handle(request, env) {
       const t0 = Date.now();
       const cols = (await env.DB.prepare('PRAGMA table_info(dias)').all()).results.map((c) => c.name);
       const cont = {};
-      for (const t of ['usuarios', 'empresas', 'dias', 'dia_rotas', 'auditoria', 'liberacoes', 'pedidos_liberacao']) cont[t] = (await env.DB.prepare(`SELECT COUNT(*) c FROM ${t}`).first()).c;
+      for (const t of ['usuarios', 'empresas', 'dias', 'dia_rotas', 'auditoria', 'liberacoes', 'pedidos_liberacao', 'metas_pessoais', 'pagamentos']) cont[t] = (await env.DB.prepare(`SELECT COUNT(*) c FROM ${t}`).first()).c;
       return J({ ok: true, banco_ms: Date.now() - t0, esquema: { dias_sem_json: !cols.includes('json'), dias_sem_km: !cols.includes('km') }, linhas: cont, hoje: hojeBR(), versao: 'api-3' });
     }
     // POST /api/liberacoes  { mot: id | '*', escopo: dia|semana|mes, data }
@@ -840,8 +902,10 @@ export async function handle(request, env) {
       if (m === 'GET') {
         const us = await usuariosOut(env), dias = await lerDias(env);
         const email = Object.fromEntries(us.map((u) => [u.id, u.email]));
+        const pags = await lerPagamentos(env);
         return J({ v: 3, em: new Date().toISOString(), config: await cfgGeral(env), usuarios: us,
-          dias: dias.map((d) => ({ email: email[d.mot], data: d.data, dia: d.dia })) });
+          dias: dias.map((d) => ({ email: email[d.mot], data: d.data, dia: d.dia })),
+          pagamentos: pags.filter((p) => email[p.mot]).map((p) => ({ email: email[p.mot], mes: p.mes, q: p.q, valor: p.valor, em: p.em, por: email[p.por] || null })) });
       }
       if (m === 'POST') {
         const b = await corpo(request);
@@ -893,10 +957,20 @@ export async function handle(request, env) {
             mapa.set(dono.id + '|' + d.data, { id: dono.id, data: d.data, dia });
           }
           const R = await restaurarDias(env, eu, [...mapa.values()]);
+          // pagamentos: upsert (o que não está no arquivo não é apagado); linha inválida é ignorada e contada
+          const todosUs = (await env.DB.prepare('SELECT id,email FROM usuarios').all()).results, idPorEmail = Object.fromEntries(todosUs.map((u) => [u.email, u.id]));
+          const pagMapa = new Map(); let pagIgn = 0;
+          for (const p of (Array.isArray(b.pagamentos) ? b.pagamentos : []).slice(0, 5000)) {
+            const dono = p && porEmail[String(p.email || '').toLowerCase()], mes = String((p && p.mes) || ''), vp = p ? (() => { try { return valorPago(p.valor); } catch { return { e: 1 }; } })() : { e: 1 };
+            if (!dono || !MES_OK.test(mes) || (p.q !== 1 && p.q !== 2) || vp.e) { pagIgn++; continue; }
+            const emOk = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?/.test(String(p.em || '')) ? String(p.em).replace('T', ' ').slice(0, 19) : new Date().toISOString().replace('T', ' ').slice(0, 19);
+            pagMapa.set(dono.id + '|' + mes + '|' + p.q, { mot: dono.id, mes, q: p.q, valor: vp.v, em: emOk, por: idPorEmail[String(p.por || '').toLowerCase()] || eu.id });
+          }
+          const pagLinhas = [...pagMapa.values()];
           const cfgMudou = cfgFinal !== atualCfg;
-          await lote(env, [...(cfgMudou ? [...cmdsConfig(env, cfgFinal), cmdCfgVersao(env, novaVersao())] : []),
+          await lote(env, [...cmdsPagamentos(env, pagLinhas), ...(cfgMudou ? [...cmdsConfig(env, cfgFinal), cmdCfgVersao(env, novaVersao())] : []),
             audCmd(env, eu, { acao: 'backup', resumo: `Restaurou ${R.dias} dia(s) de um backup${R.dias_fechados ? `; ${R.dias_fechados} em mês fechado, ignorados` : ''}${R.conflitos.length ? `; ${R.conflitos.length} alterados durante a restauração, mantidos` : ''}` })]);
-          return J({ ok: true, ignorados: ign, invalidos, ...R });
+          return J({ ok: true, ignorados: ign, invalidos, ...R, pagamentos: { restaurados: pagLinhas.length, ignorados: pagIgn } });
         }
         return erro(400, 'backup_invalido');
       }

@@ -48,7 +48,9 @@ export default function App() {
 }
 
 function Entrada() {
-  const { fase, erro, base, ultimo, login, acessarDeNovo, trocarConta, carregar } = useApp();
+  const { fase, erro, base, ultimo, login, acessarDeNovo, trocarConta, cancelarEntrada, carregar } = useApp();
+  const [demora, setDemora] = useState(false);
+  useEffect(() => { setDemora(false); if (fase !== 'abrindo') return; const t = setTimeout(() => setDemora(true), 20000); return () => clearTimeout(t); }, [fase]);
   // o endereço é informação interna: só é pedido se o app foi compilado sem um (desenvolvimento)
   const [url, setUrl] = useState(API_PADRAO || base || 'https://');
   const [msg, setMsg] = useState('');
@@ -68,7 +70,7 @@ function Entrada() {
         <Text style={{ fontFamily: F.h, fontSize: 14, letterSpacing: 7, color: C.white, marginTop: -12 }}>LOGISTICS</Text>
         <Text style={{ fontFamily: F.t, color: C.onDark }}>Cada entrega, uma missão cumprida.</Text>
       </View>
-      {fase === 'abrindo' ? <ActivityIndicator color={C.cyan} size="large" /> : (
+      {fase === 'abrindo' ? <View style={{ gap: 16 }}><ActivityIndicator color={C.cyan} size="large" />{demora ? <View style={[s.card, { gap: 12 }]}><T>Está demorando mais que o normal.</T><Botao titulo="Cancelar e tentar de novo" tipo="sec" onPress={cancelarEntrada} /></View> : null}</View> : (
         <View style={[s.card, { gap: 12 }]}>
           {fase === 'erro' ? <>
             <T>{erro}</T>

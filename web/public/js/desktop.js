@@ -73,7 +73,7 @@ const dkPares=(...B)=>{B=B.filter(Boolean);let h='';for(let i=0;i<B.length;i+=2)
 // "Precisa de atenção" no estilo de lista com ponto colorido e ação à direita
 function dkAvisos(list){
   const L=avisosItens(list),N=4;
-  const row=(x,i)=>`<div class="al"${i>=N?' data-dx-x hidden':''}><i class="dot ${x.tone==='warn'?'amb':x.tone}" aria-hidden="true"></i><div class="alt"><div class="a1">${x.t}</div><div class="a2">${x.d||''}</div></div>${x.a?`<button type="button" class="alk" ${x.ak||''}>${x.a}</button>`:''}</div>`;
+  const row=(x,i)=>`<div class="al"${i>=N?' data-dx-x hidden':''}${x.tip?` title="${esc(x.tip)}"`:''}><i class="dot ${x.tone==='warn'?'amb':x.tone}" aria-hidden="true"></i><div class="alt"><div class="a1">${x.t}</div><div class="a2">${x.d||''}</div></div>${x.a?`<button type="button" class="alk" ${x.ak||''}>${x.a}</button>`:''}</div>`;
   if(!L.length)return ''; // sem avisos o bloco não aparece (igual ao celular)
   return `<section class="pn dka" role="status"><header class="ph"><h3>Precisa de atenção</h3><span class="bdg">${L.length}</span></header>${L.map(row).join('')}${L.length>N?`<button type="button" class="alk all" data-dx-all aria-expanded="false">Ver todos (${L.length})</button>`:''}</section>`;
 }
@@ -144,7 +144,7 @@ function dkResHtml(m,comp){
   const dst=dkDestaques(rows,metaSuc),evo=H=>dkEvo(rows,m,metaSuc,mob?340:680,H||(mob?240:330));
   const muitas=!comp&&pe.filter(o=>o.rotas>0).length>1;
   let h=mob?av+hero+kp+dst+evo():`<div class="hy1">${hero}${kp}</div><div class="hy2"><div class="col">${av}${dst}</div>${evo()}</div>`;
-  h+=dkPares(dkSemDiaHtml(rows,metaSuc),dkQuinzHtml(rows,m,metaSuc))+(comp?'':dkRentabHtml(rows))+dkPares(insucessosHtml(rows,metaSuc),dkCompMesHtml(m,rows,comp?{emp:comp}:null,'ger','pn'));
+  h+=seisMesesHtml(comp?{emp:comp}:null,'ger',mob?340:980,mob?230:270)+dkPares(dkSemDiaHtml(rows,metaSuc),dkQuinzHtml(rows,m,metaSuc))+(comp?'':dkRentabHtml(rows))+dkPares(insucessosHtml(rows,metaSuc),dkCompMesHtml(m,rows,comp?{emp:comp}:null,'ger','pn'));
   h+=`<div class="hy3 dkrk${muitas?'':' one'}">${rankingHtml(list,comp)}${muitas?rankingHtml(list,comp,'emp'):''}</div>`;
   if(!comp)h+=dkDiasNaoHtml(m,rows,true,'pn');
   h+=dkTendHtml(comp?{emp:comp}:{},null,null,m);
@@ -234,7 +234,7 @@ function dkFichaHtml(o){
   const mob=!isDesk(),dst=dkDestaques(o.rows,o.metaSuc),evo=H=>dkEvo(o.rows,o.m,o.metaSuc,mob?340:680,H||(mob?240:330));
   const top=mob?`${o.hero}${o.kb}${o.metaCard||''}${dst}${evo()}`:`<div class="hy1">${o.hero}${o.kb}</div><div class="hy2"><div class="col">${o.metaCard||''}${dst}</div>${evo()}</div>`;
   const cmp=o.cmp||o.split?`<section class="pn">${o.cmp?`<header class="ph"><h3>${o.cmpT}</h3></header>${o.cmp}`:''}${o.split?`<header class="ph${o.cmp?' sb2':''}"><h3>${o.splT}</h3></header>${o.split}`:''}</section>`:'';
-  const h=top+dkPares(dkCompMesHtml(o.m,o.rows,o.flt,'ger','pn'),cmp,dkSemDiaHtml(o.rows,o.metaSuc),dkQuinzHtml(o.rows,o.m,o.metaSuc),insucessosHtml(o.rows,o.metaSuc))
+  const h=top+seisMesesHtml(o.flt,'ger',mob?340:980,mob?230:270)+dkPares(dkCompMesHtml(o.m,o.rows,o.flt,'ger','pn'),cmp,dkSemDiaHtml(o.rows,o.metaSuc),dkQuinzHtml(o.rows,o.m,o.metaSuc,o.pg),insucessosHtml(o.rows,o.metaSuc))
     +(o.rank?`<div class="hy3 dkrk one">${o.rank}</div>`:'')+(o.tend||'')+o.regs;
   return {h,evo};
 }
@@ -260,7 +260,7 @@ function dkMotHtml(m){
   const metaSuc=metasMot(list)[id]||0,pe=porEmpresa(list,false).filter(o=>o.rotas>0),bon=list.reduce((t,e)=>t+(+e.bon||0)+(+e.bex||0),0);
   const L=rows.map(([k,e])=>({k,mot:id,c:calc([e]),e})).sort((a,b)=>b.k.localeCompare(a.k));
   const cols=[{l:'Data',al:'l',f:o=>`<b>${fd(o.k)}</b>`},{l:'Entregues',f:o=>num(o.c.ent,0)},{l:'Insucessos',f:o=>num(o.c.fal,0)},{l:'Taxa',f:o=>dkTxCell(o.c,metaSuc)},{l:'Horas',f:o=>+o.e.hr?fmtH(o.e.hr):'—'},{l:'Ganho',f:o=>`<b>${brl(o.c.ger)}</b>`}];
-  return dkFichaHtml({m,rows,flt:{mot:id},metaSuc,mot:id,hero:dkHeroF('Ganho no mês · '+esc(nome),s,m,{mot:id}),kb:dkKbF(s,metaSuc,diasParados(rows.map(r=>r[0]),m),bon,compVar(m,rows,{mot:id})),tend:dkTendHtml({},[id],null,m),
+  return dkFichaHtml({m,rows,flt:{mot:id},pg:{mot:id,gestor:true},metaSuc,mot:id,hero:dkHeroF('Ganho no mês · '+esc(nome),s,m,{mot:id}),kb:dkKbF(s,metaSuc,diasParados(rows.map(r=>r[0]),m),bon,compVar(m,rows,{mot:id})),tend:dkTendHtml({},[id],null,m),
     cmpT:'Comparação com a equipe',cmp:dkRg(equipeMot(m),id,x=>motNome(x)),splT:'Por empresa',split:pe.length?empContrib(pe,null,'do ganho bruto'):'',
     regs:dkRegs('Registros do mês',cols,L,{nome:`motorista-${slug(nome)}-${m}.csv`,cab:['Data','Entregues','Insucessos','Taxa de sucesso','Horas','Ganho'],linhas:L.map(o=>[o.k,o.c.ent,o.c.fal,isNaN(o.c.suc)?'':dkNumCsv(o.c.suc*100)+'%',dkNumCsv(o.e.hr),dkNumCsv(o.c.ger)])},`<tr><td class="l"><b>Total</b></td><td class="r">${num(s.ent,0)}</td><td class="r">${num(s.fal,0)}</td><td class="r">${dkTxCell(s,metaSuc)}</td><td class="r">${fmtH(s.hr)}</td><td class="r"><b>${brl(s.ger)}</b></td></tr>`,{s,comMot:false})});
 }
