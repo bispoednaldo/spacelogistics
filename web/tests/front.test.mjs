@@ -118,11 +118,10 @@ await T('motorista lança 130 pacotes: bônus condicional de faixa maior (R$ 1 e
   assert.equal(r.dias.length, 1); const dia = r.dias[0].dia; assert.equal(dia.gan, 130 * 4.5 + 130); assert.equal(dia.rotas[0].mot, r.eu.id); assert.equal(dia.hr, 5);
   assert.equal(J.q('#st').textContent.includes('pendente'), false);
 });
-await T('motorista não vê metas do gestor e não duplica a mesma data', async () => {
+await T('motorista não vê metas do gestor; segunda rota na mesma data é acrescentada ao dia (sem aviso de duplicidade)', async () => {
   assert.equal(J.js('empresas().reduce((t,x)=>t+(+x.metaGanho||0),0)'), 0); assert.equal(J.js('empresas()[0].metaSuc'), 97.5);
   J.q('#add').click(); J.type(J.lab('Entregues'), '10'); preenche(J); J.type(J.q('#f_date'), '2026-12-01');
-  J.q('#frm').dispatchEvent(new J.w.Event('submit', { cancelable: true })); await sleep(50);
-  assert.match(J.q('#fmsg').textContent, /Já existe um registro/); assert.equal(J.q('#dlg').open, true); J.q('#x').click();
+  assert.doesNotMatch(J.q('#fmsg').textContent, /Já existe/); assert.equal(J.q('#f_abrir'), null, 'sem botão Abrir dia existente'); J.q('#x').click();
 });
 await T('motorista sem rede: salva como pendente e envia quando voltar', async () => {
   J.w.__modo = 'offline';
@@ -213,7 +212,7 @@ await T('fechamento de mês pela tela: motorista bloqueado até o gestor liberar
   const M = await abrir('joao@x.com'); M.view('dias'); await sleep(60);
   assert.match(M.q('#dias-list').textContent, /Mês fechado/); assert.ok(M.q('#dias-list .it use[href="#i-lock"]'));
   M.q('#dias-list .it').click(); assert.equal(M.q('#dlg').open, false); assert.equal(M.q('#dlg-pl').open, true); assert.match(M.q('#pl-txt').textContent, /fechado/); M.q('#pl-cancel').click();
-  M.q('#add').click(); assert.match(M.q('#fmsg').textContent, /fechado/); M.q('#x').click();
+  M.q('#add').click(); assert.match(M.q('#fmsg').textContent, /fechado|retroativo/); M.q('#x').click();
   // gestor libera o mês para o João
   G2.type(G2.q('#lb_data'), hj); G2.q('#lb_mot').value = idJ; G2.ev(G2.q('#lb_mot'), 'change'); G2.q('#lb_esc').value = 'mes'; G2.ev(G2.q('#lb_esc'), 'change');
   assert.match(G2.q('#lb_hint').textContent, /Libera de 01\/\d\d a \d\d\/\d\d/);
@@ -614,7 +613,7 @@ await T('Meta de pacotes: semana de domingo a sábado e soma dos pacotes dos dia
 });
 await T('registrar dia: Insucessos nasce em 0; campo principal em branco não salva e ganha borda vermelha', async () => {
   const V = await abrir('joao@x.com'); await sleep(60);
-  V.q('#add').click(); assert.equal(V.q('#dlg').open, true);
+  V.q('#add').click(); V.js('(travado=()=>false,1)'); assert.equal(V.q('#dlg').open, true);
   assert.equal(V.lab('Insucessos').value, '0', 'insucessos começa em 0');
   V.type(V.lab('Entregues'), '10');
   V.q('#frm').dispatchEvent(new V.w.Event('submit', { cancelable: true })); await sleep(60);
@@ -703,10 +702,9 @@ await T('motorista: Total do período, dias sem registro no calendário, abrir d
   // abrir dia existente
   const k = X.js('Object.keys(docs).sort().pop()');
   X.view('res'); X.q('#add').click(); X.type(X.q('#f_date'), k); await sleep(10);
-  assert.equal(X.q('#f_abrir').hidden, false); assert.match(X.q('#fmsg').textContent, /Já existe um registro/);
-  X.q('#f_abrir').click(); assert.equal(X.q('#frm').dataset.k, k); assert.equal(X.q('#f_abrir').hidden, true); X.q('#x').click();
+  assert.equal(X.q('#f_abrir'), null); assert.doesNotMatch(X.q('#fmsg').textContent, /Já existe/); X.q('#x').click();
   // aria-invalid + "Obrigatório"
-  X.q('#add').click(); X.q('#frm').dispatchEvent(new X.w.Event('submit', { cancelable: true }));
+  X.q('#add').click(); X.js('(travado=()=>false,1)'); X.q('#frm').dispatchEvent(new X.w.Event('submit', { cancelable: true }));
   assert.ok(X.d.querySelectorAll('#dlg .obrig').length >= 1 && /Obrigatório/.test(X.q('#dlg .obrig').textContent)); assert.ok(X.q('#dlg [aria-invalid][aria-describedby]')); X.q('#x').click();
   // títulos de cartão são cabeçalhos
   assert.ok(X.d.querySelectorAll('[role=heading]').length >= 1);
@@ -829,7 +827,7 @@ await T('primeiro uso: gestor vê "Comece por aqui"; aba Motorista sem fantasma;
   const sem = await abrir('intruso@x.com'); assert.match(sem.q('#gate').textContent, /Cadastro de usuários/); assert.match(sem.q('#gate').textContent, /Procure o gestor/);
 });
 await T('formulário: inteiros 0 a 5000 e paradas ≤ entregues + insucessos, com mensagem no campo', async () => {
-  const V = await abrir('joao@x.com'); await sleep(60); V.q('#add').click();
+  const V = await abrir('joao@x.com'); await sleep(60); V.q('#add').click(); V.js('(travado=()=>false,1)');
   const sub = async () => { V.q('#frm').dispatchEvent(new V.w.Event('submit', { cancelable: true })); await sleep(40) };
   const msg = (l) => V.lab(l).parentElement.querySelector('.obrig');
   V.type(V.lab('Início'), '08:00'); V.type(V.lab('Término'), '12:00');
@@ -928,6 +926,85 @@ await T('p78: Registrar dia em tela cheia no celular (voltar, ordem do app, rota
   resp = true; V.q('#fback').click(); assert.equal(V.q('#dlg').open, false, 'confirmar descarta');
   // fechar pelo X (desktop) continua direto
   V.w.matchMedia = () => ({ matches: false }); V.q('#add').click(); V.type(V.lab('Entregues'), '9'); V.q('#x').click(); assert.equal(V.q('#dlg').open, false);
+});
+
+const un = (X) => { const e = X.lab('Valor por pacote (R$)'); if (e && !e.value) X.type(e, '2,50'); };
+// ---------- p79: dia novo em data ocupada soma rotas; data padrão; duplo toque; avisos legíveis ----------
+await T('p79 A: gestor lança dia retroativo e depois mais uma rota na mesma data: rotas somadas, sem alerta nem bloqueio', async () => {
+  const X = await abrir('chefe@x.com'); await sleep(60);
+  const mot = X.js(`meta.motoristas[0].id`), M = JSON.stringify(mot), k = '2026-10-09';
+  const novo = async (ent) => { X.js(`openForm(undefined,${M})`); X.type(X.q('#f_date'), k); X.type(X.lab('Entregues'), String(ent)); preenche(X); un(X);
+    assert.equal(X.q('#f_abrir'), null); assert.doesNotMatch(X.q('#fmsg').textContent, /Já existe/);
+    X.q('#frm').dispatchEvent(new X.w.Event('submit', { cancelable: true })); await sleep(150); assert.equal(X.q('#dlg').open, false); };
+  await novo(20); assert.equal(X.js(`docs['${k}'][${M}].rotas.length`), 1); assert.doesNotMatch(X.q('#toast').textContent, /Rota adicionada/);
+  const g1 = X.js(`docs['${k}'][${M}].gan`);
+  await novo(30); assert.equal(X.js(`docs['${k}'][${M}].rotas.length`), 2, 'rota nova entra depois da existente');
+  assert.deepEqual(X.js(`docs['${k}'][${M}].rotas.map(r=>+r.ent)`), [20, 30]); assert.equal(X.js(`docs['${k}'][${M}].ent`), 50);
+  assert.ok(X.js(`docs['${k}'][${M}].gan`) > g1); assert.match(X.q('#toast').textContent, /Rota adicionada ao dia 09\/10/);
+  const r = await (await handle(new Request('https://a.com/api/boot', { headers: { 'cf-access-jwt-assertion': em.emitir('chefe@x.com') } }), env)).json();
+  const sv = r.dias.find((d) => d.data === k && d.mot === mot); assert.equal(sv.dia.rotas.length, 2, 'o servidor guardou as duas rotas'); assert.equal(sv.dia.ent, 50);
+});
+await T('p79 A: data padrão é hoje, sem aviso de "já existe", mesmo com hoje ocupado', async () => {
+  const X = await abrir('chefe@x.com'); await sleep(60);
+  const mot = X.js(`meta.motoristas.find(m=>!temReg(hoje(),m.id)).id`), hj = X.js('hoje()'), M = JSON.stringify(mot);
+  X.js(`openForm(undefined,${M})`); assert.equal(X.q('#f_date').value, hj);
+  X.type(X.lab('Entregues'), '19'); preenche(X); un(X);
+  X.q('#frm').dispatchEvent(new X.w.Event('submit', { cancelable: true })); await sleep(120);
+  assert.equal(X.js(`temReg(hoje(),${M})`), true);
+  X.js(`openForm(undefined,${M})`); assert.equal(X.q('#f_date').value, hj); assert.doesNotMatch(X.q('#fmsg').textContent, /Já existe/); X.q('#x').click();
+});
+await T('p79 A: excluir e relançar a mesma data (exclusão pendente/em envio não soma rotas fantasma)', async () => {
+  const X = await abrir('chefe@x.com'); await sleep(60);
+  const mot = X.js(`meta.motoristas[0].id`), k = '2026-11-20', M = JSON.stringify(mot);
+  X.js(`(()=>{(docs['${k}']||(docs['${k}']={}))[${M}]={ent:1,fal:0,par:0,km:0,hr:1,gan:1,dep:0,bon:0,desp:[],bonL:[],bonE:{},rotas:[]};return 1})()`);
+  assert.equal(X.js(`temReg('${k}',${M})`), true);
+  X.js(`(()=>{const l=obAll();l.push({u:eu.id,method:'DELETE',path:'/dias/'+${M}+'/${k}'});localStorage.setItem(OBK,JSON.stringify(l));return 1})()`);
+  assert.equal(X.js(`temReg('${k}',${M})`), false, 'exclusão na fila'); X.js(`localStorage.removeItem(OBK)`); assert.equal(X.js(`temReg('${k}',${M})`), true);
+  X.js(`EXCL.add(${M}+'|${k}')`); assert.equal(X.js(`temReg('${k}',${M})`), false, 'exclusão em envio');
+  X.js(`aplicarBoot(ultBoot)`); assert.equal(X.js(`!!(docs['${k}']&&docs['${k}'][${M}])`), false, 'boot não ressuscita dia em exclusão'); X.js(`EXCL.delete(${M}+'|${k}')`);
+  const k2 = '2026-11-21'; const lanca = async () => { X.js(`openForm(undefined,${M})`); X.type(X.q('#f_date'), k2); X.type(X.lab('Entregues'), '19'); preenche(X); un(X);
+    X.q('#frm').dispatchEvent(new X.w.Event('submit', { cancelable: true })); await sleep(120); };
+  await lanca(); assert.equal(X.js(`temReg('${k2}',${M})`), true);
+  X.js(`openForm('${k2}',${M})`); X.q('#del').click(); await sleep(120); assert.equal(X.js(`temReg('${k2}',${M})`), false);
+  await lanca(); assert.equal(X.js(`docs['${k2}'][${M}].rotas.length`), 1, 'relançado sem rota fantasma'); assert.doesNotMatch(X.q('#toast').textContent, /Rota adicionada/);
+});
+await T('p79 A: duplo toque em Salvar envia uma só vez; edição com mudança para data ocupada só mostra mensagem clara', async () => {
+  const X = await abrir('chefe@x.com'); await sleep(60);
+  const mot = X.js(`meta.motoristas[0].id`), M = JSON.stringify(mot), k = '2026-11-22'; let puts = 0;
+  const f0 = X.w.fetch; X.w.fetch = async (u, o = {}) => { if (o.method === 'PUT' && /\/dias\//.test(u)) puts++; return f0(u, o); };
+  X.js(`openForm(undefined,${M})`); X.type(X.q('#f_date'), k); X.type(X.lab('Entregues'), '19'); preenche(X); un(X);
+  const sub = () => X.q('#frm').dispatchEvent(new X.w.Event('submit', { cancelable: true }));
+  sub(); X.js(`$('#dlg').open=true;1`); sub(); sub(); await sleep(200);
+  assert.equal(puts, 1, 'um único envio'); assert.equal(X.js(`docs['${k}'][${M}].rotas.length`), 1); assert.equal(X.q('#sv').disabled, true, 'Salvar desabilitado enquanto grava');
+  X.js(`openForm('${k}',${M})`); assert.doesNotMatch(X.q('#fmsg').textContent, /Já existe/); assert.equal(X.q('#sv').disabled, false, 'Salvar volta ao abrir');
+  const outra = X.js(`Object.keys(docs).find(d=>d!=='${k}'&&docs[d][${M}])`);
+  if (outra) { X.type(X.q('#f_date'), outra); assert.match(X.q('#fmsg').textContent, /Já existe um registro de/); sub(); await sleep(60); assert.equal(X.q('#dlg').open, true, 'mudança para data ocupada não salva'); assert.match(X.q('#ferr').textContent, /Já existe um registro de/);
+    X.type(X.q('#f_date'), k); assert.equal(X.q('#fmsg').textContent, ''); }
+  X.q('#x').click();
+});
+await T('p79 B: avisos legíveis (mín. 8 s, proporcional, erro fica até fechar, pausa, pilha, Desfazer ≥ 10 s, Esc)', async () => {
+  const X = await abrir('chefe@x.com'); await sleep(60);
+  X.js(`aviso('Curto')`); assert.equal(X.js('AVS[0].rest'), 8000, 'mínimo de 8 s');
+  X.js(`aviso('x'.repeat(300))`); assert.equal(X.js('AVS[1].rest'), 18000, '60 ms por caractere'); X.js(`aviso('y'.repeat(2000))`); assert.equal(X.js('AVS[2].rest'), 30000, 'máx. 30 s');
+  assert.equal(X.js('AVS.length'), 3); assert.equal(X.q('#toast').hidden, false);
+  X.js(`aviso('Quarto')`); assert.equal(X.js('AVS.length'), 4, 'nenhum some antes do tempo mínimo');
+  X.js(`AVS.forEach(a=>{a.criado-=9000})`); X.js(`aviso('Quinto')`); assert.ok(X.js('AVS.length') <= 4, 'depois do mínimo, o mais antigo sai');
+  X.js(`[...AVS].forEach(avFecha)`); assert.equal(X.q('#toast').hidden, true);
+  X.js(`avisoErro('Falhou o envio')`); const e = X.q('#toast .tm.erro'); assert.equal(e.getAttribute('role'), 'alert'); assert.equal(X.js('AVS[0].timer'), 0, 'erro não tem contador');
+  const fx = e.querySelector('.tx'); assert.equal(fx.textContent, 'Fechar'); assert.match(CSS, /#toast \.tx\{[^}]*min-height:44px/); assert.match(CSS, /#toast \.tx\{[^}]*min-width:44px/);
+  assert.equal(X.js('JSON.parse(sessionStorage.getItem(AV_SK)).length'), 1, 'erro sobrevive a recarregar');
+  fx.click(); assert.equal(X.q('#toast').hidden, true); assert.equal(X.js('sessionStorage.getItem(AV_SK)'), null);
+  X.js(`aviso('Leia com calma este aviso')`); assert.ok(X.js('AVS[0].timer'));
+  const tm = X.q('#toast .tm');
+  tm.dispatchEvent(new X.w.Event('mouseenter')); assert.equal(X.js('AVS[0].hold.size'), 1); assert.ok(X.js('AVS[0].rest') >= 3000);
+  tm.dispatchEvent(new X.w.Event('touchstart')); tm.dispatchEvent(new X.w.Event('mouseleave')); assert.equal(X.js('AVS[0].hold.size'), 1, 'ainda seguro pelo dedo');
+  tm.dispatchEvent(new X.w.Event('touchend')); assert.equal(X.js('AVS[0].hold.size'), 0); X.js('[...AVS].forEach(avFecha)');
+  X.js(`avisoAcao('Dia excluído.','Desfazer',()=>{window.__feito=(window.__feito||0)+1})`); assert.ok(X.js('AVS[0].rest') >= 10000);
+  const ta = X.q('#toast .ta'); assert.equal(ta.textContent, 'Desfazer'); ta.click(); assert.equal(X.js('window.__feito'), 1); assert.equal(X.q('#toast').hidden, true);
+  X.js(`avisoErro('Um')`); X.js(`avisoErro('Dois')`); X.d.dispatchEvent(new X.w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); assert.equal(X.js('AVS.length'), 1); assert.match(X.q('#toast').textContent, /Um/);
+  X.d.dispatchEvent(new X.w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); assert.equal(X.q('#toast').hidden, true);
+  X.js(`aviso('Repetida')`); X.js(`aviso('Repetida')`); assert.equal(X.js('AVS.length'), 1);
+  X.js('[...AVS].forEach(avFecha)');
 });
 console.log(`\n${ok} testes de front-end OK`);
 process.exit(0);

@@ -220,7 +220,12 @@ html:not([data-layout=desk]) section>h2{font-size:24px}
 .ck input{width:22px;height:22px;min-height:0;padding:0;flex:none}
 #gate{position:fixed;inset:0;background:var(--bg);z-index:50;display:flex;align-items:center;justify-content:center;padding:20px}
 #gate[hidden],#toast[hidden],[hidden]{display:none!important}
-#toast{position:fixed;left:12px;right:12px;bottom:calc(96px + env(safe-area-inset-bottom));background:#14181f;color:#fff;padding:10px 14px;border-radius:10px;font-size:14px;z-index:60;text-align:center}
+#toast{position:fixed;left:12px;right:12px;bottom:calc(96px + env(safe-area-inset-bottom));z-index:60;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+#toast .tm{pointer-events:auto;display:flex;align-items:center;justify-content:center;gap:4px 8px;flex-wrap:wrap;background:#14181f;color:#fff;padding:6px 6px 6px 14px;border-radius:10px;font-size:14px;line-height:1.35;text-align:center;box-shadow:0 4px 14px #0004}
+#toast .tm.erro{border:2px solid #ff9a8f}
+#toast .tt{flex:1 1 auto;min-width:0;padding:4px 0;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+#toast .tx{flex:none;width:auto;min-width:44px;min-height:44px;padding:0 12px;border-radius:22px;background:transparent;color:inherit;border:0;font-weight:700;font-size:15px}
+#toast .tm.erro .tx{border:1px solid currentColor}
 
 /* acessibilidade: texto só para leitores de tela, movimento reduzido e esqueleto de carregamento */
 .sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
@@ -308,7 +313,7 @@ html[data-layout=desk][data-side=min] #scol .scx{transform:rotate(180deg)}
 html[data-layout=desk][data-side=min] .hd{margin-left:-32px}
 html[data-layout=desk][data-side=min] #side .sadd .ic{width:22px;height:22px}
 
-#toast .ta{margin-left:12px;min-height:32px;width:auto;padding:0 12px;border-radius:16px;font-weight:700;background:transparent;color:inherit;border:1px solid currentColor}
+#toast .ta{margin-left:4px;min-height:44px;width:auto;padding:0 12px;border-radius:16px;font-weight:700;background:transparent;color:inherit;border:1px solid currentColor}
 #f_novo{width:auto;min-height:36px;margin-top:6px}
 #st[role=button]{cursor:pointer;text-decoration:underline}
 

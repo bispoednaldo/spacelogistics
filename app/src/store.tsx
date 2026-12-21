@@ -8,11 +8,25 @@ import type { Boot, Desp, Dia, MetaPessoal, Pagamento, Registro } from './types'
 import { somaDia, ultimoDia } from './format';
 import { esquecer, sujo } from './lembrar';
 
-export const avisar = (titulo: string, texto = '') =>
-  Platform.OS === 'web' ? globalThis.alert([titulo, texto].filter(Boolean).join('\n')) : Alert.alert(titulo, texto);
-export const confirmar = (titulo: string, texto: string, ok: () => void) =>
+// último aviso de erro/envio: o Alert some ao tocar fora ou ao trocar de tela, então o texto completo
+// e a hora ficam também na tela Início até a pessoa fechar
+export type UltAviso = { titulo: string; texto: string; em: number };
+let ultAviso: UltAviso | null = null;
+const ouvAviso = new Set<() => void>();
+export const lerUltAviso = () => ultAviso;
+export const limparUltAviso = () => { ultAviso = null; ouvAviso.forEach((f) => f()); };
+export const useUltAviso = () => {
+  const [, f] = useState(0);
+  useEffect(() => { const o = () => f((n) => n + 1); ouvAviso.add(o); return () => { ouvAviso.delete(o); }; }, []);
+  return ultAviso;
+};
+export const avisar = (titulo: string, texto = '') => {
+  ultAviso = { titulo, texto, em: Date.now() }; ouvAviso.forEach((f) => f());
+  return Platform.OS === 'web' ? globalThis.alert([titulo, texto].filter(Boolean).join('\n')) : Alert.alert(titulo, texto, [{ text: 'Fechar' }], { cancelable: false });
+};
+export const confirmar = (titulo: string, texto: string, ok: () => void, rotulo = 'Confirmar') =>
   Platform.OS === 'web' ? (globalThis.confirm(`${titulo}\n${texto}`) && ok())
-    : Alert.alert(titulo, texto, [{ text: 'Cancelar', style: 'cancel' }, { text: 'Confirmar', style: 'destructive', onPress: ok }]);
+    : Alert.alert(titulo, texto, [{ text: 'Cancelar', style: 'cancel' }, { text: rotulo, style: rotulo === 'Confirmar' ? 'destructive' : 'default', onPress: ok }], { cancelable: false });
 
 type Feito = { method: string; path: string; body?: any; v?: string };
 const aplicarEnvios = (dias: Registro[], feitos: Feito[]) => feitos.reduce((L, f) => {

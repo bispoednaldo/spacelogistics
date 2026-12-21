@@ -21,6 +21,7 @@ function aplicarBoot(b){
   // o que ainda está na fila continua aparecendo, mesmo reabrindo sem internet
   obMeus().forEach(x=>{const a=alvo(x.path);if(!a)return;const tira=k=>{if(docs[k]){delete docs[k][a.mot];if(!Object.keys(docs[k]).length)delete docs[k]}};
     if(a.de)tira(a.de);if(x.method==='DELETE')tira(a.data);else(docs[a.data]||(docs[a.data]={}))[a.mot]=comDesp(a.data,a.mot,x.body)});
+  EXCL.forEach(ek=>{const[m,k]=ek.split('|');if(docs[k]){delete docs[k][m];if(!Object.keys(docs[k]).length)delete docs[k]}});
   PAGTOS=Array.isArray(b.pagamentos)?b.pagamentos:[];metaSrvAtivo=('metaPessoal' in b);sincMeta(b.metaPessoal);
   rebuild();
 }
@@ -101,9 +102,23 @@ async function putDia(k,mot,v,de,ver){
   const r=await enviar('PUT','/dias/'+mot+'/'+k+(de?'?de='+de:''),env,ver);
   if(r&&r.dia&&docs[k]){docs[k][mot]=comDesp(k,mot,r.dia);rebuild();render()}
 }
+// dia que tem registro de verdade para o motorista: ignora exclusão ainda na fila ou em envio (o registro "fantasma" que o servidor ainda devolve)
+const EXCL=new Set();
+const excPend=(k,mot)=>EXCL.has(mot+'|'+k)||obMeus().some(x=>{if(x.method!=='DELETE')return false;const a=alvo(x.path);return !!a&&a.key===mot+'|'+k});
+const temReg=(k,mot)=>!!(k&&docs[k]&&docs[k][mot])&&!excPend(k,mot);
+const msgOcupada=(k,mot)=>'Já existe um registro de '+fd(k)+' para '+motNome(mot)+': não dá para mover este dia para essa data. Edite o dia que já existe.';
+const somaDia=(k,n)=>new Date(new Date(k+'T12:00:00Z').getTime()+n*864e5).toISOString().slice(0,10);
+// data padrão de um dia novo: hoje; se já tem registro, o último dia sem registro dos últimos 7 (hoje, ontem…), preferindo os que o motorista pode lançar
+function dataLivre(mot){
+  const h=hoje();let solta=null;
+  for(let i=0;i<7;i++){const k=somaDia(h,-i);if(temReg(k,mot))continue;if(!travado(k,mot))return k;if(!solta)solta=k}
+  return solta||h;
+}
 async function delDia(k,mot){
   if(!isG()&&mot===eu.id&&DESPL[k]){delete DESPL[k];gravDesp()}
-  if(docs[k]){delete docs[k][mot];if(!Object.keys(docs[k]).length)delete docs[k]}rebuild();render();await enviar('DELETE','/dias/'+mot+'/'+k)
+  if(docs[k]){delete docs[k][mot];if(!Object.keys(docs[k]).length)delete docs[k]}rebuild();render();
+  const ek=mot+'|'+k;EXCL.add(ek);
+  try{await enviar('DELETE','/dias/'+mot+'/'+k)}finally{EXCL.delete(ek)}
 }
 const saveEntry=(k,v,de,ver)=>putDia(k,formMot,v,de,ver);
 const delEntry=k=>delDia(k,formMot);

@@ -12,6 +12,7 @@ const rotaHoras=CALC.rotaHoras;
 const rotasLinha=e=>nRotas(e)>1?`<div class="mut">${rotasDe(e).map((r,i)=>esc(nomeRota(r,i))+(motoristas().length>1?' ('+esc(motNome(r.mot||motoristas()[0].id,r))+')':'')+': '+(+r.ent||0)).join(' · ')}</div>`:'';
 const CATS=['Combustível','Alimentação','Manutenção','Pedágio / Estacionamento','Lavagem','Multa','Outros'];
 let ddraft=[];
+const rotaEdit=(r,i0,mot,E)=>({i0,nome:r.nome||'',emp:r.emp||E[0].id,en:r.en||'',mot,mn:motNome(mot),un:r.un==null?'':r.un,fx:r.fx||0,ent:r.ent==null?'':r.ent,fal:r.fal==null?0:r.fal,par:r.par==null?'':r.par,km:r.km||'',bex:r.bex||0,ini:r.ini||'',fim:r.fim||'',hr:r.hr});
 const despDe=e=>Array.isArray(e.desp)?e.desp:((+e.dep)?[{cat:'Outros',val:+e.dep}]:[]);
 function drawDesp(){
   const box=$('#desps');box.innerHTML='';
@@ -221,23 +222,21 @@ function drawRotas(){
 $('#radd2').onclick=()=>{rotasDraft.push(novaRota());drawRotas();preview()};
 const chkTrava=()=>{
   const k=$('#f_date').value,t=!!k&&travado(k,formMot),pb=$('#f_pedir');
+  delete $('#fmsg').dataset.ex;
   $('#fmsg').textContent=t?(fech.fechados.includes(k.slice(0,7))?'Este mês está fechado.':'Lançamento retroativo.')+(pedAberto(k)?' Pedido enviado: aguarde o gestor liberar.':pedRecusado(k)?' O gestor recusou o pedido deste dia.':' Peça ao gestor para liberar este dia.'):'';
   pb.hidden=!(t&&!pedAberto(k));return t};
 $('#f_pedir').onclick=()=>{const k=$('#f_date').value;if(k)pedirLib(k)};
-// data que já tem registro deste motorista (e não é o dia aberto): oferece abrir o dia existente em vez de bloquear sem saída
+// Um motorista pode fazer mais de uma rota por dia: salvar um dia NOVO numa data que já tem registro acrescenta as rotas ao dia existente
+// (ver o envio abaixo); não há aviso nem bloqueio. Só a MUDANÇA de data de um dia em edição para uma data ocupada é recusada (o servidor também recusa).
+let gravou=null;  // {k,mot} do último dia gravado por este formulário
 function chkExiste(){
-  const k=$('#f_date').value,b=$('#f_abrir'),ex=!!k&&k!==$('#frm').dataset.k&&!!(docs[k]&&docs[k][formMot]);
-  b.hidden=!ex;
-  const m=$('#fmsg');
-  if(ex){if(!m.textContent||m.textContent.startsWith('Já existe um registro de ')){m.textContent='Já existe um registro de '+fd(k)+' para este motorista.';m.className='neg'}}
-  else if(m.textContent.startsWith('Já existe um registro de ')){m.textContent=''}
+  const k=$('#f_date').value,m=$('#fmsg'),old=$('#frm').dataset.k;
+  const propria=!!gravou&&gravou.k===k&&gravou.mot===formMot;
+  const ex=!!old&&!!k&&k!==old&&!propria&&temReg(k,formMot);
+  if(ex){if(!m.textContent||m.dataset.ex){m.textContent=msgOcupada(k,formMot);m.className='neg';m.dataset.ex='1'}}
+  else if(m.dataset.ex){m.textContent='';delete m.dataset.ex}
   return ex;
 }
-$('#f_abrir').onclick=()=>{
-  const k=$('#f_date').value,mot=formMot;if(!k||!(docs[k]&&docs[k][mot]))return;
-  $('#dlg').close();
-  if(travado(k,mot))bloqueioAcao(k);else openForm(k,mot);
-};
 $('#f_date').addEventListener('input',()=>{dataChip();preview();chkTrava();chkExiste()});
 // o campo de data fica por cima do botão (invisível): abre o calendário ao tocar/clicar em qualquer ponto
 $('#f_date').addEventListener('click',()=>{try{$('#f_date').showPicker()}catch(e){}});
@@ -264,22 +263,23 @@ function fechaForm(pergunta){
   $('#dlg').close();return true;
 }
 function openForm(k,mot){
-  if(!(meta.empresas||[]).length){aviso(isG()?'Cadastre uma empresa em Configurações › Cadastro de empresas.':'Nenhuma empresa liberada para você. Fale com o gestor.');return}
+  if(!(meta.empresas||[]).length){avisoErro(isG()?'Cadastre uma empresa em Configurações › Cadastro de empresas.':'Nenhuma empresa liberada para você. Fale com o gestor.');return}
   const M=meta.motoristas||[];
-  if(!M.length){aviso('Cadastre um motorista em Configurações › Cadastro de usuários para lançar rotas.');return}
+  if(!M.length){avisoErro('Cadastre um motorista em Configurações › Cadastro de usuários para lançar rotas.');return}
+  gravou=null;salvando=false;{const sv=$('#sv');if(sv)sv.disabled=false}
   formMot=mot||(eu.motorista&&M.some(x=>x.id===eu.id)?eu.id:(lastMot&&M.some(x=>x.id===lastMot)?lastMot:M[0].id));
   const e=k?(docs[k]&&docs[k][formMot]):null, E=empresas();
   $('#dt').textContent=k?'Editar dia':'Registrar dia';
   $('#f_date').value=k||hoje();$('#f_date').max=hoje();
   $('#f_share').hidden=!e;
-  $('#fmsg').textContent='';$('#fmsg').className='neg';$('#ferr').textContent='';$('#ferr').className='neg';
+  $('#fmsg').textContent='';delete $('#fmsg').dataset.ex;$('#fmsg').className='neg';$('#ferr').textContent='';$('#ferr').className='neg';
   const fm=$('#f_mot');
   $('#f_motw').hidden=!(isG()&&M.length>0);
   fm.innerHTML=M.map(x=>`<option value="${esc(x.id)}">${esc(motNome(x.id))}</option>`).join('');fm.value=formMot;fm.disabled=!!k;
   $('#dwrap').hidden=isG();
   ddraft=(e&&!isG())?despDe(e).map(d=>({...d,mot:formMot})):[];drawDesp();
   rotasDraft=[];
-  rotasDraft=e?rotasDe(e).map((r,i0)=>({i0,nome:r.nome||'',emp:r.emp||E[0].id,en:r.en||'',mot:formMot,mn:motNome(formMot),un:r.un==null?'':r.un,fx:r.fx||0,ent:r.ent==null?'':r.ent,fal:r.fal==null?0:r.fal,par:r.par==null?'':r.par,km:r.km||'',bex:r.bex||0,ini:r.ini||'',fim:r.fim||'',hr:r.hr})):[novaRota()];
+  rotasDraft=e?rotasDe(e).map((r,i0)=>rotaEdit(r,i0,formMot,E)):[novaRota()];
   drawRotas();$('#dbody').hidden=true;$('#dtog').setAttribute('aria-expanded','false');
   $('#del').style.display=k?'':'none';
   $('#frm').dataset.k=k||'';
@@ -290,9 +290,9 @@ function openForm(k,mot){
   formSnap=snapForm();
   const ras=!k?rasLer():null;
   if(ras&&(meta.motoristas||[]).some(x=>x.id===ras.mot)){
-    formMot=ras.mot;fm.value=formMot;$('#f_date').value=ras.k||hoje();
+    formMot=ras.mot;fm.value=formMot;$('#f_date').value=(ras.k&&!temReg(ras.k,formMot))?ras.k:dataLivre(formMot);
     rotasDraft=ras.rotas.map(r=>({...r,mot:formMot,mn:motNome(formMot)}));drawRotas();
-    $('#fmsg').textContent='Rascunho recuperado. Confira e salve.';$('#fmsg').className='mut';
+    $('#fmsg').textContent='Rascunho recuperado. Confira e salve.'+(ras.k&&$('#f_date').value!==ras.k?' O dia '+fd(ras.k)+' já tinha registro: a data foi trocada para '+fd($('#f_date').value)+'.':'');$('#fmsg').className='mut';
   }
   $('#f_novo').hidden=!ras;
   preview();chkTrava();chkExiste();
@@ -312,7 +312,7 @@ $('#f_novo').onclick=()=>{rasLimpa();$('#f_novo').hidden=true;const k=$('#frm').
 $('#f_mot').onchange=()=>{
   formMot=$('#f_mot').value;const pm=empsDe(formMot);
   rotasDraft.forEach(r=>{r.mot=formMot;r.mn=motNome(formMot);if(!pm.some(x=>x.id===r.emp)){const em=pm[0];r.emp=em.id;r.en=em.nome;if(+em.un)r.un=em.un;r.fx=+em.fx||0}});
-  ddraft.forEach(d=>d.mot=formMot);drawRotas();preview();
+  ddraft.forEach(d=>d.mot=formMot);drawRotas();preview();chkTrava();chkExiste();
 };
 // campos principais obrigatórios: o que estiver em branco recebe borda vermelha e nada é salvo
 function limpaObrig(el){
@@ -348,16 +348,22 @@ function validarForm(){
   return true;
 }
 $('#dlg').addEventListener('input',ev=>{const w=ev.target.closest&&ev.target.closest('.inv');if(w&&String(ev.target.value).trim()!==''){limpaObrig(ev.target);w.classList.remove('inv');if(!document.querySelector('#dlg .inv')&&$('#ferr').textContent.startsWith('Preencha os campos'))$('#ferr').textContent=''}});
+let salvando=false;  // trava síncrona contra duplo toque em Salvar
 $('#frm').onsubmit=ev=>{
-  ev.preventDefault();$('#ferr').textContent='';
+  ev.preventDefault();
+  if(salvando||!$('#dlg').open)return;
+  $('#ferr').textContent='';
   const old=$('#frm').dataset.k, mot=formMot;
   if($('#f_date').value&&chkTrava())return;
   if(!validarForm())return;
   const k=$('#f_date').value;
-  if(old!==k&&docs[k]&&docs[k][mot]){chkExiste();return}
+  if(old&&old!==k&&temReg(k,mot)){chkExiste();$('#ferr').textContent=msgOcupada(k,mot);$('#ferr').className='neg';return}
   rotasDraft.forEach(r=>{r.mot=mot;r.mn=motNome(mot)});ddraft.forEach(d=>d.mot=mot);
   const prev=docs[old||k]&&docs[old||k][mot];
-  const v=montarDia(k,rotasDraft,ddraft,'',prev);
+  // dia novo numa data que já tem registro deste motorista: as rotas novas entram depois das que já existem (versão atual do dia)
+  const junta=!old&&temReg(k,mot);let rotasF=rotasDraft,despF=ddraft;
+  if(junta){const E0=empresas();rotasF=[...rotasDe(prev).map((r,i0)=>rotaEdit(r,i0,mot,E0)),...rotasDraft];despF=[...(isG()?[]:despDe(prev).map(d=>({...d,mot}))),...ddraft]}
+  const v=montarDia(k,rotasF,despF,'',prev);
   delete v.base;
   const falha=t=>{$('#ferr').textContent=t;$('#ferr').className='neg'};
   if(k>hoje()){falha(MSG.data_futura);return}
@@ -365,7 +371,9 @@ $('#frm').onsubmit=ev=>{
   const longa=v.rotas.find(r=>r.hr>16);
   if(longa&&!confirm(`Uma rota ficou com ${fmtH(longa.hr)} (${longa.ini} às ${longa.fim}). Está certo?`))return;
   lastMot=mot;
-  rasLimpa();saveEntry(k,v,old&&old!==k?old:'',formVer&&formVer.chave===mot+'|'+(old||k)?formVer.v:undefined); month=k.slice(0,7); $('#dlg').close();
+  salvando=true;{const sv=$('#sv');if(sv)sv.disabled=true}gravou={k,mot};
+  rasLimpa();const nNovas=rotasDraft.length;saveEntry(k,v,old&&old!==k?old:'',formVer&&formVer.chave===mot+'|'+(old||k)?formVer.v:undefined); month=k.slice(0,7); $('#dlg').close();
+  if(junta)aviso((nNovas>1?'Rotas adicionadas':'Rota adicionada')+' ao dia '+dbr(k)+'.');
 };
 $('#del').onclick=()=>{
   const k=$('#frm').dataset.k,mot=formMot,bk=k&&docs[k]&&docs[k][mot]?JSON.parse(JSON.stringify(docs[k][mot])):null;

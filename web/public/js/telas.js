@@ -223,7 +223,7 @@ function empContrib(pe,liq,liqTxt){
 const PALD=['var(--cat0)','var(--cat1)','var(--cat2)','var(--cat3)','var(--cat4)','var(--cat5)','var(--cat6)'];
 const metaK=()=>'entregas_meta_'+(eu&&eu.id);
 function lerMeta(){try{const o=JSON.parse(localStorage.getItem(metaK())||'null');return o&&typeof o==='object'?{mes:Math.max(0,+o.mes||0),pt:o.pt==='mes'?'mes':'sem',pv:Math.max(0,+o.pv||0)}:{mes:0,pt:'sem',pv:0}}catch(e){return {mes:0,pt:'sem',pv:0}}}
-function gravMeta(o,quieto){try{localStorage.setItem(metaK(),JSON.stringify(o));return true}catch(e){if(!quieto)aviso('Não foi possível salvar neste aparelho.');return false}}
+function gravMeta(o,quieto){try{localStorage.setItem(metaK(),JSON.stringify(o));return true}catch(e){if(!quieto)avisoErro('Não foi possível salvar neste aparelho.');return false}}
 /* meta pessoal: vale a do servidor (segue o motorista em qualquer aparelho); a cópia local serve de reserva sem conexão e para migrar a meta antiga */
 const metaVazia=o=>!(o&&(+o.mes>0||+o.pv>0));
 const metaPend=()=>obMeus().find(x=>x.path==='/meta-pessoal');
@@ -414,7 +414,7 @@ function drawMeta(){
   const sv=mk$('button','Salvar metas');sv.type='button';sv.className='p pl';sv.onclick=async()=>{
     if(!gravMeta(M))return;
     const salvo={...M};metaD=null;const est=await enviarMeta(salvo);
-    aviso(est==='ok'?'Metas salvas na sua conta.':est==='fila'?'Sem conexão: metas salvas neste aparelho e enviadas quando a conexão voltar.':est==='recusado'?'O servidor não aceitou as metas. Elas continuam neste aparelho; veja os envios não aceitos.':'Metas salvas neste aparelho.');
+    aviso(est==='ok'?'Metas salvas na sua conta.':est==='fila'?'Sem conexão: metas salvas neste aparelho e enviadas quando a conexão voltar.':est==='recusado'?'O servidor não aceitou as metas. Elas continuam neste aparelho; veja os envios não aceitos.':'Metas salvas neste aparelho.',est==='recusado'?'erro':undefined);
     if(view==='meta')drawMeta();
   };
   box.append(c1,c2,sv);up1();up2();
@@ -541,7 +541,7 @@ function renderDias(semCarga){
       const cab=['Data',...(isG()?['Motorista']:[]),'Empresas','Entregues','Insucessos','Taxa de sucesso','Horas','Paradas','Bônus',isG()?'Ganho':'Líquido'];
       const lin=rows.map(([k,mot,e])=>{const t=(+e.ent||0)+(+e.fal||0);return [k,...(isG()?[motNome(mot,(e.rotas||[])[0])]:[]),[...new Set(rotasDe(e).map(r=>empNome(r.emp,r)))].join(', '),e.ent||0,e.fal||0,t?((e.ent/t*100).toFixed(2)).replace('.',','):'',e.hr||0,e.par||0,((+e.bon||0)+(+e.bex||0)).toFixed(2).replace('.',','),(((+e.gan||0)-(isG()?0:(+e.dep||0))).toFixed(2)).replace('.',',')]});
       const txt='\ufeff'+[cab,...lin].map(r=>r.map(q).join(';')).join('\r\n');
-      try{const b=new Blob([txt],{type:'text/csv;charset=utf-8'}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download='dias-'+month+'.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);aviso('Arquivo dias-'+month+'.csv gerado.')}catch(e){aviso('Não foi possível gerar o CSV.')}}}
+      try{const b=new Blob([txt],{type:'text/csv;charset=utf-8'}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download='dias-'+month+'.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);aviso('Arquivo dias-'+month+'.csv gerado.')}catch(e){avisoErro('Não foi possível gerar o CSV.')}}}
   document.querySelectorAll('#dias-list [data-dm-x]').forEach(b=>b.onclick=diasLimpa);
   document.querySelectorAll('#dias-list .it').forEach(b=>{const abre=()=>{if(travado(b.dataset.k,b.dataset.m)){bloqueioAcao(b.dataset.k);return}openForm(b.dataset.k,b.dataset.m)};b.onclick=abre;b.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();abre()}}});
 }
@@ -650,12 +650,12 @@ document.addEventListener('click',async ev=>{
   const b=ev.target.closest&&ev.target.closest('[data-fq-pdf]');if(!b)return;
   const id=b.dataset.fqPdf,mes=fqMes,qz=fqQz;b.disabled=true;   // mês e quinzena ficam fixos no toque, mesmo que o filtro mude depois
   try{
-    if(mesCarregando.has(mes)){aviso('O mês ainda está carregando. Aguarde um instante.');return}await garantirMes(mes);if(mesErro[mes]){aviso('Não foi possível carregar o mês. Tente de novo.');return}
+    if(mesCarregando.has(mes)){aviso('O mês ainda está carregando. Aguarde um instante.');return}await garantirMes(mes);if(mesErro[mes]){avisoErro('Não foi possível carregar o mês. Tente de novo.');return}
     const R=relData(qz,mes,{t:'m',id});
-    if(!R.dias.length){aviso('Sem registros deste motorista na quinzena.');return}
-    if(!await carregarLib('pdf')){aviso('A biblioteca de PDF não carregou. Verifique a conexão e tente de novo.');return}
+    if(!R.dias.length){avisoErro('Sem registros deste motorista na quinzena.');return}
+    if(!await carregarLib('pdf')){avisoErro('A biblioteca de PDF não carregou. Verifique a conexão e tente de novo.');return}
     await salvar(R.arquivo+'.pdf',pdfRel(R),aviso);
-  }catch(e){aviso('Erro ao gerar o PDF.')}finally{b.disabled=false}
+  }catch(e){avisoErro('Erro ao gerar o PDF.')}finally{b.disabled=false}
 });
 // ao abrir Relatórios: a quinzena corrente; se ainda não tem registros e a anterior tem, abre na anterior
 function quinzenaInicial(){

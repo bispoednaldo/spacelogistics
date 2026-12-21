@@ -9,6 +9,7 @@ import { Botao, Campo, Card, Chips, Icone, MesEstado, Par, Seletor, T, s } from 
 import { C, E, F } from '../theme';
 import { brl, dataBR, dbr, deBR, horaValida, mascaraData, mascaraHora, num, parseBR } from '../format';
 import { api, errMsg } from '../api';
+import { diaExistente, mesclarRotas, travaSalvar } from '../registroLogica';
 
 const CATS = ['Combustível', 'Alimentação', 'Manutenção', 'Pedágio / Estacionamento', 'Lavagem', 'Multa', 'Outros'];
 type R = { i0?: number; nome: string; emp: string; ent: string; fal: string; par: string; km: string; ini: string; fim: string; un: string; fx: string; bex: string };
@@ -24,6 +25,7 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
   const emps = app.empresas.filter((e) => !dono?.emps.length || dono.emps.includes(e.id));
   const nova = (): R => ({ nome: '', emp: emps[0]?.id || '', ent: '', fal: '', par: '', km: '', ini: '', fim: '', un: txt(emps[0]?.un), fx: txt(emps[0]?.fx), bex: '' });
   const [quando, setQuando] = useState(dataBR(data || app.hoje()));
+  const trava = useRef(travaSalvar()).current;
   const [rotas, setRotas] = useState<R[]>(() => antigo ? antigo.rotas.map((r, i0) => ({
     i0,
     nome: r.nome, emp: r.emp, ent: String(r.ent), fal: String(r.fal), par: txt(r.par), km: txt(r.km), ini: r.ini, fim: r.fim, un: txt(r.un), fx: txt(r.fx), bex: txt(r.bex),
@@ -97,38 +99,43 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
     return ja && ja.emp === r.emp ? { un: +ja.un || 0, fx: +ja.fx || 0, bex: +ja.bex || 0 } : { un: em?.un || 0, fx: em?.fx || 0, bex: 0 };
   };
   const muda = (i: number, p: Partial<R>) => setRotas((L) => L.map((r, j) => (j === i ? { ...r, ...p } : r)));
-  const montar = () => {
+  // dia novo numa data que já tem registro: as rotas novas são acrescentadas às existentes
+  const jaDia = !data ? diaExistente(app.registros, quem, k) : undefined;
+  const montar = (junto?: any) => {
     const E = app.empresas;
-    const d = CALC.montarDia(k || app.hoje(), rotas.map((r) => ({
+    const novas = rotas.map((r) => ({
       i0: r.i0, nome: r.nome, emp: r.emp, mot: quem, ent: parseBR(r.ent), fal: parseBR(r.fal), par: parseBR(r.par), km: parseBR(r.km), ini: hora(r.ini), fim: hora(r.fim), ...efe(r),
-    })), desp.map((x) => ({ cat: x.cat, val: parseBR(x.val) })), '', antigo || null,
+    }));
+    const d = CALC.montarDia(k || app.hoje(), junto ? mesclarRotas(junto.rotas, novas) : novas,
+    [...(junto?.desp || []), ...desp.map((x) => ({ cat: x.cat, val: parseBR(x.val), mot: quem }))].map((x: any) => ({ ...x, val: typeof x.val === 'number' ? x.val : parseBR(x.val) })), junto?.obs || '', junto || antigo || null,
     { E, mdef: quem, empNome: (id: string) => E.find((e) => e.id === id)?.nome || 'Empresa', motNome: () => dono?.nome || '' });
     delete d.base;
     return d;
   };
   const previa = montar();
-  const existente = !!k && k !== data && app.registros.some((r) => r.data === k && r.mot === quem);
   const travaData = k && app.travado(k, quem) ? k : data && app.travado(data, quem) ? data : null;
   const pedido = travaData ? app.boot!.pedidos.find((p) => p.data === travaData && p.mot === app.eu.id) : null;
 
   const salvar = async () => {
+    if (trava.ativa) return;
     setMarcar(true);
     if (!k) return avisar('Data inválida', 'Use o formato dia/mês/ano.');
     if (rotas.some((r) => r.ent.trim() === '' || r.fal.trim() === '' || !r.ini || !r.fim)) return avisar('Campos obrigatórios', 'Preencha entregues, insucessos, início e término.');
     if (rotas.some((r) => !horaValida(r.ini) || !horaValida(r.fim))) return avisar('Horário inválido', 'Use o formato 08:30.');
-    if (existente) return avisar('Já existe registro nesta data', 'Use "Abrir dia existente" para editar o dia.');
     const gravar = async () => {
-      if (indo) return;
+      if (!trava.entrar()) return; // duplo toque: a ref é síncrona, o estado não
       setIndo(true);
       // só deixa de ser "alterado" depois que o envio terminou bem; se falhar o formulário continua como está
       let ok = false;
       try {
-        await app.salvarDia(quem, k, previa, previa.desp.map((x: any) => ({ cat: x.cat, val: x.val })), data, vAberto);
+        const dia = jaDia ? montar(jaDia) : previa;
+        await app.salvarDia(quem, k, dia, dia.desp.map((x: any) => ({ cat: x.cat, val: x.val })), data, vAberto);
         ok = true;
+        if (jaDia) avisar('Rota adicionada', `Rota adicionada ao dia ${dbr(k)}.`);
       } catch (e) {
         avisar('Não foi possível salvar', errMsg(e));
       } finally {
-        setIndo(false);
+        setIndo(false); trava.sair();
       }
       if (ok) { sujo.v = false; if (!data) limparRascunho(); nav.voltar(); }
     };
@@ -155,12 +162,6 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
       </Par>
 
       {mesDigitado ? <MesEstado mes={mesDigitado} /> : null}
-      {existente ? (
-        <Card style={{ borderColor: C.warn, backgroundColor: C.warnBg }}>
-          <T v="b">Já existe um registro em {dbr(k!)}{G ? ` para ${dono?.nome || 'este motorista'}` : ''}.</T>
-          <Botao tipo="sec" titulo="Abrir dia existente" onPress={() => nav.ir({ tela: 'registro', data: k!, mot: quem })} />
-        </Card>
-      ) : null}
       {recuperado ? (
         <Card accessibilityRole="alert" style={{ borderColor: C.warn, backgroundColor: C.warnBg }}>
           <T v="b">Rascunho recuperado</T>

@@ -52,7 +52,7 @@ function bkpAuto(){
   }catch(e){return false}   // sem espaço/armazenamento indisponível: não atrapalha o app
 }
 function lerDesp(){try{DESPL=JSON.parse(localStorage.getItem(dkey())||'{}')||{}}catch(e){DESPL={}}}
-function gravDesp(){try{localStorage.setItem(dkey(),JSON.stringify(DESPL))}catch(e){aviso('Não foi possível guardar as despesas neste aparelho.')}}
+function gravDesp(){try{localStorage.setItem(dkey(),JSON.stringify(DESPL))}catch(e){avisoErro('Não foi possível guardar as despesas neste aparelho.')}}
 const despDoDia=k=>{const L=DESPL[k]||[];return {desp:L.map(d=>({cat:d.cat,val:+d.val,mot:eu.id})),dep:L.reduce((a,d)=>a+(+d.val||0),0)}};
 // só os dias do próprio motorista recebem as despesas guardadas; o gestor nunca as vê
 const comDesp=(k,mot,d)=>(d&&eu&&mot===eu.id&&!isG())?{...d,...despDoDia(k)}:d;
@@ -89,22 +89,63 @@ const MSG={email_invalido:'E-mail inválido.',sem_perfil:'Marque pelo menos um p
   csrf:'Requisição recusada. Atualize a página.',grande:'Arquivo grande demais.',
   meta_invalida:'Meta inválida. Confira os valores.',quinzena_invalida:'Quinzena inválida.',pago_invalido:'Pedido de pagamento inválido.',mes_futuro:'Esse mês ainda não chegou.',valor_invalido:'Valor pago inválido.',valor_implausivel:'Valor fora do permitido.'};
 const errMsg=e=>e.tipo==='rede'?'Sem conexão. A alteração fica pendente e é enviada quando a conexão voltar.':e.tipo==='sessao'?'Sua sessão expirou. Recarregue a página para entrar de novo.':(MSG[e.codigo]||(e.dados&&typeof e.dados.msg==='string'&&e.dados.msg)||'Não foi possível concluir ('+(e.codigo||'erro')+').');
-let toastT;
 // anuncia mudanças de tela/mês para leitores de tela
 function anunciar(t){const l=document.getElementById('live');if(!l)return;l.textContent='';setTimeout(()=>{l.textContent=t},30)}
-function aviso(t){const x=$('#toast');x.textContent=t;x.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>x.hidden=true,6000)}
-// aviso com uma ação (ex.: Desfazer); a ação vale enquanto o aviso está na tela
-function avisoAcao(t,rotulo,fn,ms=9000){
-  const x=$('#toast');x.textContent='';const s=document.createElement('span');s.textContent=t;
-  const bt=document.createElement('button');bt.type='button';bt.className='ta';bt.textContent=rotulo;
-  bt.onclick=()=>{clearTimeout(toastT);x.hidden=true;fn()};
-  x.append(s,bt);x.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>x.hidden=true,ms);
+/* ---------- avisos (toasts) ----------
+   informação: some depois de um tempo proporcional ao texto (mín. 8 s, ≈60 ms por caractere, máx. 30 s);
+   erro/alerta: fica até a pessoa tocar em "Fechar" (ou Esc); o contador pausa com o dedo, o mouse ou o foco sobre o aviso;
+   até 3 avisos empilhados: um aviso novo só substitui outro depois do tempo mínimo; "Desfazer" fica ao menos 10 s. */
+const AV_MIN=8000,AV_MAX_MS=30000,AV_POR_CHAR=60,AV_DESFAZER=10000,AV_PILHA=3,AV_SK='entregas_avisos';
+let AVS=[];
+const avMs=t=>Math.min(AV_MAX_MS,Math.max(AV_MIN,String(t).length*AV_POR_CHAR));
+function avSalva(){try{const L=AVS.filter(a=>a.erro&&!a.acao).map(a=>({t:a.texto,c:a.criado}));if(L.length)sessionStorage.setItem(AV_SK,JSON.stringify(L));else sessionStorage.removeItem(AV_SK)}catch(e){}}
+function avPinta(){const x=$('#toast');if(x)x.hidden=!AVS.length;avSalva()}
+function avFecha(a){clearTimeout(a.timer);if(a.el.parentNode)a.el.remove();AVS=AVS.filter(y=>y!==a);avPinta()}
+function avArma(a){clearTimeout(a.timer);if(a.erro||a.hold.size)return;a.ini=Date.now();a.timer=setTimeout(()=>avFecha(a),a.rest)}
+function avSegura(a,fonte,on){
+  if(a.erro)return;
+  if(on){if(!a.hold.size){clearTimeout(a.timer);a.rest=Math.max(3000,a.rest-(Date.now()-a.ini))}a.hold.add(fonte)}
+  else{a.hold.delete(fonte);if(!a.hold.size)avArma(a)}
 }
+function avNovo(texto,{erro=false,rotulo='',fn=null,ms=0}={}){
+  const x=$('#toast');if(!x)return null;texto=String(texto);
+  // mesma mensagem já na tela: renova o tempo em vez de empilhar de novo
+  const dup=AVS.find(a=>a.texto===texto&&a.erro===erro&&!a.acao&&!rotulo);
+  if(dup){dup.criado=Date.now();dup.rest=ms||avMs(texto);avArma(dup);return dup}
+  const el=document.createElement('div');el.className='tm'+(erro?' erro':'');
+  el.setAttribute('role',erro?'alert':'status');
+  const sp=document.createElement('span');sp.className='tt';sp.textContent=texto;el.append(sp);
+  const a={el,texto,erro,acao:!!rotulo,criado:Date.now(),rest:ms||avMs(texto),hold:new Set(),timer:0,ini:0};
+  if(rotulo){const bt=document.createElement('button');bt.type='button';bt.className='ta';bt.textContent=rotulo;bt.onclick=()=>{avFecha(a);fn&&fn()};el.append(bt)}
+  const cx=document.createElement('button');cx.type='button';cx.className='tx';cx.setAttribute('aria-label','Fechar aviso');cx.textContent=erro?'Fechar':'×';cx.onclick=()=>avFecha(a);el.append(cx);
+  el.addEventListener('mouseenter',()=>avSegura(a,'m',true));el.addEventListener('mouseleave',()=>avSegura(a,'m',false));
+  el.addEventListener('focusin',()=>avSegura(a,'f',true));el.addEventListener('focusout',()=>avSegura(a,'f',false));
+  el.addEventListener('touchstart',()=>avSegura(a,'t',true),{passive:true});
+  ['touchend','touchcancel'].forEach(n=>el.addEventListener(n,()=>avSegura(a,'t',false),{passive:true}));
+  // pilha: passando de 3, sai o mais antigo que já ficou o tempo mínimo na tela (nunca um erro; nunca um aviso recém-chegado)
+  AVS.push(a);x.append(el);
+  while(AVS.length>AV_PILHA){const v=AVS.find(y=>y!==a&&!y.erro&&Date.now()-y.criado>=AV_MIN);if(!v)break;avFecha(v)}
+  while(AVS.length>AV_PILHA+3){avFecha(AVS[0])}   // limite duro: nunca cresce sem fim
+  avArma(a);avPinta();return a;
+}
+const aviso=(t,tipo)=>avNovo(t,{erro:tipo==='erro'});
+const avisoErro=t=>avNovo(t,{erro:true});
+// aviso com uma ação (ex.: Desfazer); a ação vale enquanto o aviso está na tela (no mínimo 10 s)
+function avisoAcao(t,rotulo,fn,ms=AV_DESFAZER){return avNovo(t,{rotulo,fn,ms:Math.max(ms,AV_DESFAZER,avMs(t))})}
+// Esc fecha o aviso mais recente (se há janela aberta, só com o foco dentro do aviso, para não competir com ela)
+document.addEventListener('keydown',ev=>{
+  if(ev.key!=='Escape'||!AVS.length)return;
+  const dentro=!!(ev.target&&ev.target.closest&&ev.target.closest('#toast'));
+  if(!dentro&&document.querySelector('dialog[open]'))return;
+  avFecha(AVS[AVS.length-1]);
+});
+// erros que ainda estavam na tela quando a página foi recarregada voltam (ficam até serem fechados)
+try{const L=JSON.parse(sessionStorage.getItem(AV_SK)||'[]');if(Array.isArray(L))L.slice(-AV_PILHA).forEach(o=>{if(o&&typeof o.t==='string'&&Date.now()-(+o.c||0)<6e5){const a=avNovo(o.t,{erro:true});if(a)a.criado=+o.c||a.criado}})}catch(e){}
 
 /* envios pendentes (sem conexão ou sessão vencida) ficam guardados neste aparelho */
 // guardar no aparelho pode falhar (sem espaço, modo privado): avisa uma vez por sessão em vez de falhar em silêncio
 let avisouArmazenamento=false;
-function avisoArmazenamento(t){if(avisouArmazenamento)return;avisouArmazenamento=true;aviso(t||'Sem espaço neste aparelho: os dados não ficarão guardados para uso sem internet.')}
+function avisoArmazenamento(t){if(avisouArmazenamento)return;avisouArmazenamento=true;avisoErro(t||'Sem espaço neste aparelho: os dados não ficarão guardados para uso sem internet.')}
 const OBK='entregas_pendentes';
 const obAll=()=>{try{return JSON.parse(localStorage.getItem(OBK)||'[]')}catch(e){return[]}};
 const obSave=l=>{try{if(l.length)localStorage.setItem(OBK,JSON.stringify(l));else localStorage.removeItem(OBK)}catch(e){avisoArmazenamento('Sem espaço neste aparelho: o que ainda não foi enviado pode ser perdido se você fechar o app.')}};
@@ -121,7 +162,7 @@ const recSave=l=>{try{localStorage.setItem(RBK,JSON.stringify(l))}catch(e){}};
 const recMeus=()=>recAll().filter(x=>eu&&x.u===eu.id);
 function recusar(item,e){
   const a=alvo(item.path),d=e.dados||{};
-  recSave([...recAll(),{...item,id:Date.now()+'-'+Math.random().toString(36).slice(2,7),erro:e.codigo,msg:errMsg(e),servidor:d.atual||null,vs:d.v,data:a?a.data:'',mot:a?a.mot:''}]);
+  recSave([...recAll(),{...item,id:Date.now()+'-'+Math.random().toString(36).slice(2,7),erro:e.codigo,msg:e.codigo==='data_ocupada'&&a?msgOcupada(a.data,a.mot):errMsg(e),servidor:d.atual||null,vs:d.v,data:a?a.data:'',mot:a?a.mot:''}]);
 }
 // depois de um envio aceito, o que ainda está na fila para o mesmo dia passa a partir da versão nova
 function aceito(l,item,r){
@@ -150,13 +191,13 @@ async function flush(){
         }else if(e.tipo==='rede'||e.tipo==='sessao')break;
         else if(PAUSA_FILA.has(e.codigo)){ // acesso/sessão: não é erro do lançamento; a fila pausa e o item continua guardado
           if(typeof showGate==='function'&&(e.codigo==='sem_acesso'||e.codigo==='inativo'))showGate(e.codigo,(e.dados||{}).email);
-          else aviso('Envio pausado: '+errMsg(e)+' O que falta enviar continua guardado neste aparelho.');
+          else avisoErro('Envio pausado: '+errMsg(e)+' O que falta enviar continua guardado neste aparelho.');
           break;
         }
         // recusado: sai da fila e vai para os não aceitos, junto com o que dependia dele
         const a=alvo(item.path);l=obAll();l.splice(i,1);recusar(item,e);
         if(a)l=l.filter(x=>{const b=alvo(x.path);if(x.u!==item.u||!b||b.base!==a.key)return true;recusar(x,e);return false});
-        obSave(l);n++;aviso('Um envio não foi aceito e ficou guardado: '+errMsg(e));
+        obSave(l);n++;avisoErro('Um envio não foi aceito e ficou guardado: '+(e.codigo==='data_ocupada'&&a?msgOcupada(a.data,a.mot):errMsg(e)));
       }
     }
   }finally{flushing=false;setSt()}
@@ -169,8 +210,8 @@ async function enviar(method,path,body,v){
   if(obMeus().length){guardar();if(await flush())await carregar(true);return}
   try{const r=await api(method,comV(item),body),l=obAll();aceito(l,item,r);obSave(l);return r}
   catch(e){
-    if(e.tipo==='rede'||e.tipo==='sessao'){guardar();setSt();if(e.tipo==='sessao')showGate('sessao',null,e.codigo);else aviso(errMsg(e));return}
-    recusar(item,e);setSt();aviso(errMsg(e)+' O lançamento ficou guardado em “não aceitos”.');await carregar(true);
+    if(e.tipo==='rede'||e.tipo==='sessao'){guardar();setSt();if(e.tipo==='sessao')showGate('sessao',null,e.codigo);else avisoErro(errMsg(e));return}
+    recusar(item,e);setSt();avisoErro((e.codigo==='data_ocupada'&&a?msgOcupada(a.data,a.mot):errMsg(e))+' O lançamento ficou guardado em “não aceitos”.');await carregar(true);
   }
 }
 /* ---- tela dos envios não aceitos ---- */
@@ -204,7 +245,7 @@ document.addEventListener('click',async ev=>{
   await flush();await carregar(true);
 });
 // versão do aplicativo web (a mesma do cache em sw.js; um teste confere que as duas andam juntas)
-const WEB_VERSAO='p78';
+const WEB_VERSAO='p79';
 // nova versão do app: o service worker novo assumiu o controle; avisa e deixa recarregar quando não há formulário aberto
 let novaVersaoAvisada=false;
 function avisarNovaVersao(){
