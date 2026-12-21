@@ -89,10 +89,6 @@ function Entrada() {
       {fase === 'abrindo' ? <View style={{ gap: 16 }}><ActivityIndicator color={C.cyan} size="large" />{demora ? <View style={[s.card, { gap: 12 }]}><T>Está demorando mais que o normal.</T><Botao titulo="Cancelar e tentar de novo" tipo="sec" onPress={cancelarEntrada} /></View> : null}</View> : (
         <View style={[s.card, { gap: 12 }]}>
           {ajuda}
-          {diarioLogin().length ? <>
-            <Botao titulo={detalhes ? 'Esconder detalhes do login' : 'Ver detalhes do login'} tipo="sec" onPress={() => setDetalhes((d) => !d)} />
-            {detalhes ? <T v="mut">{diarioLogin().join('\n')}</T> : null}
-          </> : null}
           {fase === 'erro' ? <>
             <T>{erro}</T>
             {msg ? <T cor={C.errText}>{msg}</T> : null}
@@ -113,6 +109,15 @@ function Entrada() {
           </>}
         </View>
       )}
+      <Pressable accessibilityRole="button" accessibilityLabel="Ver dados do login" onPress={() => setDetalhes(true)}
+        style={{ position: 'absolute', left: 16, bottom: 20, width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: '#122647', borderWidth: 1, borderColor: '#2C4470' }}>
+        <Icone n="doc" size={22} cor="#F2F5FA" />
+      </Pressable>
+      <Folha aberta={detalhes} fechar={() => setDetalhes(false)} titulo="Dados do login">
+        <T v="mut">{diarioLogin().length ? diarioLogin().join('\n') : 'Nenhum registro ainda. Toque em entrar e os passos do login aparecem aqui.'}</T>
+        <View style={{ height: 12 }} />
+        <Botao titulo="Fechar" tipo="sec" onPress={() => setDetalhes(false)} />
+      </Folha>
     </SafeAreaView>
   );
 }
