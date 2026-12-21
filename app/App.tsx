@@ -111,7 +111,7 @@ function Entrada() {
       )}
       <Pressable accessibilityRole="button" accessibilityLabel="Ver dados do login" onPress={() => setDetalhes(true)}
         style={{ position: 'absolute', left: 16, bottom: 20, width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: '#122647', borderWidth: 1, borderColor: '#2C4470' }}>
-        <Icone n="doc" size={22} cor="#F2F5FA" />
+        <Icone n="terminal" size={22} cor="#F2F5FA" />
       </Pressable>
       <Folha aberta={detalhes} fechar={() => setDetalhes(false)} titulo="Dados do login">
         <T v="mut">{diarioLogin().length ? diarioLogin().join('\n') : 'Nenhum registro ainda. Toque em entrar e os passos do login aparecem aqui.'}</T>
