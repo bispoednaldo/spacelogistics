@@ -12,7 +12,7 @@ import { C, E, F, aplicarTema, escuro, type Tema } from './src/theme';
 import { TemaCtx, useTema } from './src/tema';
 import { definirTela, sujo } from './src/lembrar';
 import { API_PADRAO } from './src/config';
-import { assinarLogin, estadoLogin, jaAutorizei, reiniciarLogin, cancelarLogin } from './src/auth';
+import { assinarLogin, diarioLogin, estadoLogin, jaAutorizei, reiniciarLogin, cancelarLogin } from './src/auth';
 import { MSG as MSG_LOGIN } from './src/loginLogica';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Botao, Campo, Folha, Icone, Simbolo, T, recriarEstilos, s } from './src/ui';
@@ -59,7 +59,8 @@ function Entrada() {
   const [indo, setIndo] = useState(false);
   const [lg, setLg] = useState(estadoLogin());
   const [aindaSem, setAindaSem] = useState(false);
-  useEffect(() => assinarLogin(() => { setLg(estadoLogin()); setAindaSem(false); }), []);
+  const [detalhes, setDetalhes] = useState(false);
+  useEffect(() => assinarLogin(() => { setLg({ ...estadoLogin() }); }), []);
   // o navegador não devolveu ao app: instruções e saídas, em vez de ficar preso em "Redirecting…"
   const ajuda = lg.aguardando && lg.semRetorno ? (
     <View style={{ gap: 10 }}>
@@ -88,6 +89,10 @@ function Entrada() {
       {fase === 'abrindo' ? <View style={{ gap: 16 }}><ActivityIndicator color={C.cyan} size="large" />{demora ? <View style={[s.card, { gap: 12 }]}><T>Está demorando mais que o normal.</T><Botao titulo="Cancelar e tentar de novo" tipo="sec" onPress={cancelarEntrada} /></View> : null}</View> : (
         <View style={[s.card, { gap: 12 }]}>
           {ajuda}
+          {diarioLogin().length ? <>
+            <Botao titulo={detalhes ? 'Esconder detalhes do login' : 'Ver detalhes do login'} tipo="sec" onPress={() => setDetalhes((d) => !d)} />
+            {detalhes ? <T v="mut">{diarioLogin().join('\n')}</T> : null}
+          </> : null}
           {fase === 'erro' ? <>
             <T>{erro}</T>
             {msg ? <T cor={C.errText}>{msg}</T> : null}

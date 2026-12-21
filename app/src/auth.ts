@@ -7,7 +7,7 @@ import { AppState, Linking, Platform } from 'react-native';
 import { API_PADRAO } from './config';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { ESPERA_AJUDA_MS, MSG, RETORNO_APP, analisarRetorno, escolherRetorno, retornoWeb, type Modo } from './loginLogica';
+import { ESPERA_AJUDA_MS, MSG, RETORNO_APP, analisarRetorno, param, escolherRetorno, retornoWeb, type Modo } from './loginLogica';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -62,6 +62,12 @@ const mudar = (p: Partial<EstadoLogin>) => { estado = { ...estado, ...p }; ouvin
 export const estadoLogin = () => estado;
 export const assinarLogin = (f: () => void) => { ouvintes.add(f); return () => { ouvintes.delete(f); }; };
 
+// Diário curto do login (sem códigos nem tokens): ajuda a entender, por captura de tela, onde o login parou.
+const diario: string[] = [];
+export const registrarLogin = (t: string) => { const d = new Date(); const h = [d.getHours(), d.getMinutes(), d.getSeconds()].map((x) => String(x).padStart(2, '0')).join(':'); diario.push(`${h} ${t}`); if (diario.length > 40) diario.shift(); ouvintes.forEach((f) => f()); };
+export const diarioLogin = () => diario.slice();
+const descreverLink = (u: string | null | undefined, st: string) => !u ? 'sem link' : !u.startsWith(RETORNO_APP) ? 'link de outro tipo' : `link do app (${param(u, 'code') ? 'com código' : 'sem código'}, ${param(u, 'error') ? 'erro ' + param(u, 'error') : 'sem erro'}, estado ${!param(u, 'state') ? 'ausente' : param(u, 'state') === st ? 'ok' : param(u, 'state') === 'logged_out' ? 'logged_out' : 'diferente'})`;
+
 class ErroReinicio extends Error { contaFalha = true; constructor() { super('reiniciar'); } }
 type Espera = { checar(): Promise<boolean>; reiniciar(): void; cancelar(): void };
 let espera: Espera | null = null;
@@ -96,6 +102,7 @@ async function abrirLogin(url: string, estadoEsperado: string): Promise<string> 
     const aceitar = (u: string | null | undefined): boolean => {
       const a = analisarRetorno(u, estadoEsperado, usados);
       if (a.tipo === 'ignorar') return false;
+      registrarLogin('retorno aceito: ' + descreverLink(u, estadoEsperado));
       usados.add(u!);
       finalizar(() => resolve(u!));
       return true;
@@ -121,8 +128,8 @@ async function abrirLogin(url: string, estadoEsperado: string): Promise<string> 
     mudar({ aguardando: true, semRetorno: false });
     poll = setInterval(() => { checar(); }, 1000);
     WebBrowser.openAuthSessionAsync(url, RETORNO_APP).then(
-      (x) => { if (fim) return; if (!(x.type === 'success' && aceitar(x.url))) { checar().then(() => armar()); } },
-      (e) => finalizar(() => reject(new Error(/already open|locked/i.test(String(e?.message)) ? 'O navegador de login já está aberto. Feche-o e tente de novo.' : 'Não foi possível abrir o navegador de login. Tente de novo.'))),
+      (x) => { registrarLogin('navegador: ' + x.type + (x.type === 'success' ? ' (' + descreverLink((x as any).url, estadoEsperado) + ')' : '')); if (fim) return; if (!(x.type === 'success' && aceitar(x.url))) { checar().then(() => armar()); } },
+      (e) => { registrarLogin('navegador falhou: ' + String(e?.message).slice(0, 80)); finalizar(() => reject(new Error(/already open|locked/i.test(String(e?.message)) ? 'O navegador de login já está aberto. Feche-o e tente de novo.' : 'Não foi possível abrir o navegador de login. Tente de novo.'))); },
     );
   });
 }
@@ -142,13 +149,14 @@ export async function entrar(base: string, limpar = false) {
   for (;;) {
     const ok = (await AsyncStorage.getItem(MODO_OK).catch(() => null)) as Modo | null;
     const modo = escolherRetorno(falhasSeguidas, ok);
-    mudar({ modo });
+    mudar({ modo }); registrarLogin(`tentativa ${falhasSeguidas + 1}: retorno pelo ${modo === 'web' ? 'site' : 'aplicativo'}${limpar ? ', com troca de conta' : ''}`);
     try {
       await tentativa(base, meta, limpar, modo);
       falhasSeguidas = 0;
       await AsyncStorage.setItem(MODO_OK, modo).catch(() => {});
       return;
     } catch (e: any) {
+      registrarLogin('falhou: ' + String(e?.message).slice(0, 120));
       if (e?.contaFalha) falhasSeguidas++;
       if (e instanceof ErroReinicio) continue; // "Entrar de novo": cliente novo e o outro caminho de retorno
       throw e;
@@ -163,7 +171,7 @@ async function tentativa(base: string, meta: { authorization_endpoint: string; t
     body: JSON.stringify({ client_name: 'Space Logistics (app)', redirect_uris: [uri], token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'] }),
   }, 'registro do aplicativo');
   if (!reg.ok) throw new Error(`O servidor recusou o acesso do aplicativo (código ${reg.status}). Avise o gestor.`);
-  const { client_id } = await reg.json();
+  const { client_id } = await reg.json(); registrarLogin('aplicativo registrado no Access');
   const req = new AuthSession.AuthRequest({ clientId: client_id, redirectUri: uri, usePKCE: true, scopes: [], extraParams: { resource: base } });
   const url = await req.makeAuthUrlAsync({ authorizationEndpoint: meta.authorization_endpoint });
   let inicio = url;
@@ -176,10 +184,12 @@ async function tentativa(base: string, meta: { authorization_endpoint: string; t
   const r = analisarRetorno(volta, req.state, new Set());
   if (r.tipo === 'erro') throw Object.assign(new Error(r.msg), { contaFalha: true });
   if (r.tipo !== 'codigo') throw Object.assign(new Error(MSG.semCodigo), { contaFalha: true });
+  registrarLogin('trocando o código pelo acesso…');
   const tk = await comPrazo(AuthSession.exchangeCodeAsync(
     { clientId: client_id, code: r.code, redirectUri: uri, extraParams: { code_verifier: req.codeVerifier!, resource: base } },
     { tokenEndpoint: meta.token_endpoint }), 'troca do código');
   await salvar({ base, clientId: client_id, token: tk.getRequestConfig(), tokenEndpoint: meta.token_endpoint });
+  registrarLogin('acesso recebido e guardado');
 }
 const salvar = (s: Sessao) => gravar(K, JSON.stringify(s));
 export async function sair() {
