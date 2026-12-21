@@ -126,3 +126,5 @@ html[data-layout=desk] .an2{grid-template-columns:repeat(2,minmax(0,1fr));align-
 /* p85: indicador sem subtítulo guarda a linha, para os valores ficarem na mesma altura; respiro antes de "4. Exportar" */
 .kb .kq:empty::before{content:'\00a0'}
 html[data-layout=desk] #v-rel .r4{margin-top:14px}
+/* p86: Fechamento da quinzena em janelas de 1100 a 1279 px: menos respiro entre colunas e status em até duas linhas, para a tabela caber inteira */
+@media(min-width:1100px) and (max-width:1279px){html[data-layout=desk] .fq .dt th,html[data-layout=desk] .fq .dt td{padding-left:7px;padding-right:7px}html[data-layout=desk] .fq .fqs{white-space:normal;text-align:right}}
