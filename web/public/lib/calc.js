@@ -134,5 +134,7 @@
       (+d.par ? 'Paradas: ' + n(d.par, 0) + ' · ' : '') + 'Horas: ' + n(d.hr, 2),
       'Ganho bruto: R$ ' + n(d.gan, 2)].join('\n');
   }
-  return { projetarMes: projetarMes, ausencia: ausencia, resumoTexto: resumoTexto, horas: horas, rotaHoras: rotaHoras, valRegra: valRegra, regrasAplicadas: regrasAplicadas, bonusAuto: bonusAuto, montarDia: montarDia };
+  // nome automático da rota sem nome: A, B, C… (depois de Z: AA, AB…)
+  function nomeAuto(i) { var n = i, t = ''; do { t = String.fromCharCode(65 + (n % 26)) + t; n = Math.floor(n / 26) - 1; } while (n >= 0); return 'Rota ' + t; }
+  return { nomeAuto: nomeAuto, projetarMes: projetarMes, ausencia: ausencia, resumoTexto: resumoTexto, horas: horas, rotaHoras: rotaHoras, valRegra: valRegra, regrasAplicadas: regrasAplicadas, bonusAuto: bonusAuto, montarDia: montarDia };
 });

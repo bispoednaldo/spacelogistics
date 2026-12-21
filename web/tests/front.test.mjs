@@ -912,9 +912,9 @@ await T('p78: Registrar dia em tela cheia no celular (voltar, ordem do app, rota
   let pos = -1; for (const id of ordem) { const i = ids.findIndex((x, j) => j > pos && x === id); assert.ok(i > pos, 'ordem: ' + id + ' em ' + ids.join(',')); pos = i; }
   assert.deepEqual([...V.q('#topo').querySelectorAll('.tl')].map((e) => e.textContent), ['Data', 'Empresa'], 'Data e Empresa logo abaixo do título');
   assert.equal(V.q('#rotas').classList.contains('multi'), false, 'rota única: sem cartão');
-  assert.equal(V.q('#rotas .rtit'), null, 'rota única: sem "Rota 1"');
+  assert.equal(V.q('#rotas .rtit'), null, 'rota única: sem "Rota A"');
   V.q('#radd2').click(); assert.equal(V.q('#rotas').classList.contains('multi'), true);
-  assert.deepEqual([...V.d.querySelectorAll('#rotas .rtit')].map((e) => e.textContent), ['Rota 1', 'Rota 2']);
+  assert.deepEqual([...V.d.querySelectorAll('#rotas .rtit')].map((e) => e.textContent), ['Rota A', 'Rota B']);
   assert.ok(V.q('#rotas .rt:nth-child(2) .fxcs'), 'segunda rota escolhe a empresa em botões, como no app');
   assert.equal(V.d.querySelectorAll('#rotas .fxr.rrm').length, 2, 'Remover rota no fim do cartão');
   V.d.querySelectorAll('#rotas .fxr.rrm')[1].click(); assert.equal(V.q('#rotas').classList.contains('multi'), false);
@@ -939,7 +939,7 @@ await T('p79 A: gestor lança dia retroativo e depois mais uma rota na mesma dat
   await novo(20); assert.equal(X.js(`docs['${k}'][${M}].rotas.length`), 1); assert.doesNotMatch(X.q('#toast').textContent, /Rota adicionada/);
   const g1 = X.js(`docs['${k}'][${M}].gan`);
   await novo(30); assert.equal(X.js(`docs['${k}'][${M}].rotas.length`), 2, 'rota nova entra depois da existente');
-  assert.deepEqual(X.js(`docs['${k}'][${M}].rotas.map(r=>+r.ent)`), [20, 30]); assert.equal(X.js(`docs['${k}'][${M}].ent`), 50);
+  assert.deepEqual(X.js(`docs['${k}'][${M}].rotas.map(r=>+r.ent)`), [20, 30]); assert.deepEqual(X.js(`docs['${k}'][${M}].rotas.map(r=>r.nome)`), ['Rota A', 'Rota B'], 'nomes automáticos seguem a sequência'); assert.equal(X.js(`docs['${k}'][${M}].ent`), 50);
   assert.ok(X.js(`docs['${k}'][${M}].gan`) > g1); assert.match(X.q('#toast').textContent, /Rota adicionada ao dia 09\/10/);
   const r = await (await handle(new Request('https://a.com/api/boot', { headers: { 'cf-access-jwt-assertion': em.emitir('chefe@x.com') } }), env)).json();
   const sv = r.dias.find((d) => d.data === k && d.mot === mot); assert.equal(sv.dia.rotas.length, 2, 'o servidor guardou as duas rotas'); assert.equal(sv.dia.ent, 50);

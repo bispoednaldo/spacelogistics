@@ -106,7 +106,7 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
     const novas = rotas.map((r) => ({
       i0: r.i0, nome: r.nome, emp: r.emp, mot: quem, ent: parseBR(r.ent), fal: parseBR(r.fal), par: parseBR(r.par), km: parseBR(r.km), ini: hora(r.ini), fim: hora(r.fim), ...efe(r),
     }));
-    const d = CALC.montarDia(k || app.hoje(), junto ? mesclarRotas(junto.rotas, novas) : novas,
+    const d = CALC.montarDia(k || app.hoje(), junto ? mesclarRotas(junto.rotas, novas).map((r: any, i: number) => ({ ...r, nome: String(r.nome || '').trim() || CALC.nomeAuto(i) })) : novas,
     [...(junto?.desp || []), ...desp.map((x) => ({ cat: x.cat, val: parseBR(x.val), mot: quem }))].map((x: any) => ({ ...x, val: typeof x.val === 'number' ? x.val : parseBR(x.val) })), junto?.obs || '', junto || antigo || null,
     { E, mdef: quem, empNome: (id: string) => E.find((e) => e.id === id)?.nome || 'Empresa', motNome: () => dono?.nome || '' });
     delete d.base;
@@ -261,8 +261,8 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
             </Pressable>
             {calc ? (
               <View style={{ gap: 2 }}>
-                {rotas.map((r, i) => (+r.ent ? <Lc key={'p' + i} a={`${r.nome || `Rota ${i + 1}`}: ${+r.ent} × ${brl(efe(r).un)}`} b={brl((+r.ent || 0) * efe(r).un)} /> : null))}
-                {rotas.map((r, i) => (efe(r).fx ? <Lc key={'f' + i} a={`${r.nome || `Rota ${i + 1}`}: valor fixo`} b={brl(efe(r).fx)} /> : null))}
+                {rotas.map((r, i) => (+r.ent ? <Lc key={'p' + i} a={`${r.nome || CALC.nomeAuto(i)}: ${+r.ent} × ${brl(efe(r).un)}`} b={brl((+r.ent || 0) * efe(r).un)} /> : null))}
+                {rotas.map((r, i) => (efe(r).fx ? <Lc key={'f' + i} a={`${r.nome || CALC.nomeAuto(i)}: valor fixo`} b={brl(efe(r).fx)} /> : null))}
                 {previa.dep ? <Lc a="Despesas" b={'− ' + brl(previa.dep)} /> : null}
                 {previa.bon ? <Lc a="Bônus" b={brl(previa.bon)} /> : null}
                 <Lc a="Horas trabalhadas" b={previa.hr ? `${num(previa.hr, 2)} h` : '— informe início e término'} />

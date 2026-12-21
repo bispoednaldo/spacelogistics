@@ -433,7 +433,7 @@ await T('tetos de plausibilidade no dia: mensagem clara, nada é gravado', async
   const p = `/api/dias/${idMaria}/2026-12-15`, g = (r) => call(G2, 'PUT', p, { rotas: [{ emp: 'eb', ent: 10, fal: 0, ...r }] });
   for (const [r, campo] of [[{ ent: 5001 }, 'ent'], [{ fal: 5001 }, 'fal'], [{ un: 1001 }, 'un'], [{ un: -1 }, 'un'], [{ fx: 1001 }, 'fx'], [{ bex: 50001 }, 'bex'], [{ km: 2001 }, 'km'], [{ ent: 10, fal: 0, par: 11 }, 'par']]) {
     const x = await g(r); assert.equal(x.s, 400, JSON.stringify(r)); assert.equal(x.j.erro, 'valor_implausivel'); assert.equal(x.j.campo, campo);
-    assert.match(x.j.msg, /Rota 1/); assert.ok(x.j.msg.length > 15);
+    assert.match(x.j.msg, /Rota A/); assert.ok(x.j.msg.length > 15);
   }
   assert.match((await g({ par: 11 })).j.msg, /paradas.*pacotes/);
   assert.equal((await call(G2, 'GET', '/api/dias?de=2026-12-15&ate=2026-12-15')).j.dias.filter((d) => d.mot === idMaria).length, 0);

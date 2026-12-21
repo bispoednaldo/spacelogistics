@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import CALC from '../calc';
 import { Text, View } from 'react-native';
 import { C, F } from '../theme';
 import * as Clipboard from 'expo-clipboard';
@@ -91,7 +92,7 @@ export function calcRelatorio(app: ReturnType<typeof useApp>, { mes, per, qz, es
       linhas: det.map((d) => [dd(d.data), ...(comMot ? [app.nome(d.mot)] : []), ...(comEmp ? [d.emp] : []), d.ent, d.fal, Math.round((+d.hr || 0) * 100) / 100, d.gan, ...(liquido ? [d.dep, d.gan - d.dep] : [])]) };
     const rotas = { cab: ['Data', 'Dia', 'Rota', 'Início', 'Término', 'Horas (decimal)', 'Pacotes entregues', 'Insucessos', 'Taxa de sucesso', 'Valor por pacote', 'Ganho dos pacotes', 'Valor fixo', 'Paradas', 'Empresa', 'Motorista'],
       fmt: [undefined, undefined, undefined, undefined, undefined, '0.00', '0', '0', '0.00%', CUR, CUR, CUR, '0', undefined, undefined] as (string | undefined)[],
-      linhas: at.L.flatMap((r) => r.dia.rotas.map((o, i) => [dd(r.data), semana(r.data), o.nome || `Rota ${i + 1}`, o.ini || '', o.fim || '', Math.round((+(o.hr || 0)) * 100) / 100, o.ent, o.fal, o.ent + o.fal ? o.ent / (o.ent + o.fal) : null,
+      linhas: at.L.flatMap((r) => r.dia.rotas.map((o, i) => [dd(r.data), semana(r.data), o.nome || CALC.nomeAuto(i), o.ini || '', o.fim || '', Math.round((+(o.hr || 0)) * 100) / 100, o.ent, o.fal, o.ent + o.fal ? o.ent / (o.ent + o.fal) : null,
         +o.un || 0, o.ent * (+o.un || 0), +o.fx || 0, +o.par || 0, app.empresas.find((e) => e.id === o.emp)?.nome || o.en || '', app.nome(r.mot)])) };
     const resumo: [string, number | string, string?][] = [
       [bruto ? 'Ganho bruto' : 'Ganho líquido', valor, CUR], ...(liquido ? [['Ganho bruto', x.ger, CUR] as [string, number, string]] : []), ['Bônus', x.bon, CUR], ...(liquido ? [['Despesas', x.dep, CUR] as [string, number, string]] : []),

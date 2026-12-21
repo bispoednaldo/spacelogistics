@@ -1,6 +1,6 @@
 /* ---------- formulário ---------- */
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const nomeRota=(r,i)=>((r&&r.nome)||'').trim()||('Rota '+(i+1));
+const nomeRota=(r,i)=>((r&&r.nome)||'').trim()||CALC.nomeAuto(i);
 const nRotas=e=>Array.isArray(e.rotas)&&e.rotas.length?e.rotas.length:1;
 // dia sem rotas (registro antigo) = uma única rota
 const rotasDe=e=>{
@@ -164,7 +164,7 @@ function drawRotas(){
   const E=empresas();
   rotasDraft.forEach((r,i)=>{
     const c=document.createElement('div');c.className='rt';
-    if(rotasDraft.length>1){const t=document.createElement('b');t.className='rtit';t.setAttribute('role','heading');t.setAttribute('aria-level','2');t.textContent='Rota '+(i+1);c.append(t)}
+    if(rotasDraft.length>1){const t=document.createElement('b');t.className='rtit';t.setAttribute('role','heading');t.setAttribute('aria-level','2');t.textContent=CALC.nomeAuto(i);c.append(t)}
     const wrap=(lab,el,cls)=>{const w=document.createElement('div');if(cls)w.className=cls;const l=document.createElement('label');l.textContent=lab+(/^(Entregues|Insucessos|Início|Término)$/.test(lab)?' *':'');w.append(l,el);return w};
     const mk=(f,lab,type,cls)=>{
       const n=document.createElement('input');n.type=type;n.dataset.f=f;
@@ -362,7 +362,7 @@ $('#frm').onsubmit=ev=>{
   const prev=docs[old||k]&&docs[old||k][mot];
   // dia novo numa data que já tem registro deste motorista: as rotas novas entram depois das que já existem (versão atual do dia)
   const junta=!old&&temReg(k,mot);let rotasF=rotasDraft,despF=ddraft;
-  if(junta){const E0=empresas();rotasF=[...rotasDe(prev).map((r,i0)=>rotaEdit(r,i0,mot,E0)),...rotasDraft];despF=[...(isG()?[]:despDe(prev).map(d=>({...d,mot}))),...ddraft]}
+  if(junta){const E0=empresas();rotasF=[...rotasDe(prev).map((r,i0)=>rotaEdit(r,i0,mot,E0)),...rotasDraft];rotasF.forEach((r,i)=>{if(!String(r.nome||'').trim())r.nome=CALC.nomeAuto(i)});despF=[...(isG()?[]:despDe(prev).map(d=>({...d,mot}))),...ddraft]}
   const v=montarDia(k,rotasF,despF,'',prev);
   delete v.base;
   const falha=t=>{$('#ferr').textContent=t;$('#ferr').className='neg'};

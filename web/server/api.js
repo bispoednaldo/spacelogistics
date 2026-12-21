@@ -4,6 +4,7 @@ import CALC from '../public/lib/calc.js'; // o mesmo cálculo do app: o servidor
 import { TABELAS, MIGRAR, VERSAO_ESQUEMA } from './esquema.js';
 import { lerConfig, cmdsConfig, empsDe, mapaEmps, cmdsEmps, cmdsDias, cmdApagarDia, lerDias, lerDiaV, estavel, novaVersao, lerMetaPessoal, cmdMetaPessoal, lerPagamentos, cmdsPagamentos } from './repo.js';
 
+const nomeLetra = (i) => { let n = i, t = ''; do { t = String.fromCharCode(65 + (n % 26)) + t; n = Math.floor(n / 26) - 1; } while (n >= 0); return t; };
 const J = (obj, status = 200) =>
   new Response(JSON.stringify(obj), {
     status,
@@ -224,7 +225,7 @@ export function cleanDia(v, u, ctx) {
   par_.forEach((x, i) => { if (x) return; const y = ant.find((a) => !usadas.has(a) && idc(a.emp) === idc(lista[i] && lista[i].emp)); if (y) { usadas.add(y); par_[i] = y; } });
   const rotas = lista.map((r, i) => {
     r = r || {};
-    const emp = idc(r.emp), em = E.find((x) => x.id === emp), R = `Rota ${i + 1}`;
+    const emp = idc(r.emp), em = E.find((x) => x.id === emp), R = `Rota ${nomeLetra(i)}`;
     // o que vem do pedido é conferido contra tetos; o que o motorista não controla (preço, fixo, extra) vem da empresa/registro
     const ent = lim(r.ent, TETOS.ent, R + ': pacotes entregues', 'ent', 0, true), fal = lim(r.fal, TETOS.fal, R + ': insucessos', 'fal', 0, true), par = lim(r.par, TETOS.par, R + ': paradas', 'par', 0, true);
     const km = lim(r.km, TETOS.km, R + ': km', 'km', 0, true), hr = nn(r.hr); // horas: a soma do dia é limitada a 24 h (jornada_impossivel)
