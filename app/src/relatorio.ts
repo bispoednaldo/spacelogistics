@@ -1,7 +1,7 @@
-import { FOGUETE } from './icones';
+import { FOGUETE_DECOLAGEM } from './icones';
 
 const esc = (t: string) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
-const simbolo = (n: number) => `<svg width="${n}" height="${n}" viewBox="0 0 100 100"><rect x="3" y="3" width="94" height="94" rx="24" fill="#fff"/><g transform="translate(7 0) skewX(-8)"><path d="M71 29H41A10.5 10.5 0 0 0 41 50H59A10.5 10.5 0 0 1 59 71H34" fill="none" stroke="#0B1F3A" stroke-width="11"/><path d="M50 42V58" stroke="#fff" stroke-width="3.6"/></g><circle cx="76.2" cy="27" r="11.5" fill="#FF6A1F"/><circle cx="76.2" cy="27" r="5" fill="#fff"/><g transform="translate(32 68) rotate(45) translate(-8 -8) scale(1.55)">${FOGUETE.map((d) => `<path d="${d}" fill="#18C7D8" stroke="#fff" stroke-width=".6"/>`).join('')}</g></svg>`;
+const simbolo = (n: number) => `<svg width="${n}" height="${n}" viewBox="0 0 100 100"><rect x="3" y="3" width="94" height="94" rx="24" fill="#fff"/><g transform="translate(7 0) skewX(-8)"><path d="M71 29H41A10.5 10.5 0 0 0 41 50H59A10.5 10.5 0 0 1 59 71H34" fill="none" stroke="#0B1F3A" stroke-width="11"/><path d="M50 42V58" stroke="#fff" stroke-width="3.6"/></g><circle cx="76.2" cy="27" r="11.5" fill="#FF6A1F"/><circle cx="76.2" cy="27" r="5" fill="#fff"/><g transform="translate(32 68) rotate(45) translate(-8 -8) scale(1.55)">${FOGUETE_DECOLAGEM.map((d) => `<path d="${d}" fill="#18C7D8" stroke="#fff" stroke-width=".6"/>`).join('')}</g></svg>`;
 
 export type DadosRelatorio = {
   titulo: string; sub: string; escopo?: 'Motorista' | 'Empresa'; faixa: string; ini: string; fim: string;
@@ -69,7 +69,7 @@ tfoot td{font-weight:700;border-top:2px solid #0B1F3A;border-bottom:none;backgro
 <div class="rota"><div class="o"></div><div class="lin"></div><div class="d"></div></div>
 </div>
 <table class="pg"><tbody><tr><td><main>
-${r.escopo && r.sub ? `<div class="nome"><small>${r.escopo}</small><b>${esc(r.sub)}</b><svg width="68" height="68" viewBox="0 0 16 16" fill="#fff">${FOGUETE.map((d) => `<path d="${d}"/>`).join('')}</svg></div>` : ''}
+${r.escopo && r.sub ? `<div class="nome"><small>${r.escopo}</small><b>${esc(r.sub)}</b><svg width="68" height="68" viewBox="0 0 16 16" fill="#fff">${FOGUETE_DECOLAGEM.map((d) => `<path d="${d}"/>`).join('')}</svg></div>` : ''}
 ${r.status ? `<p class="pag${/pago/i.test(r.status) && !/a pagar/i.test(r.status) ? '' : ' ap'}">${esc(r.status)}</p>` : ''}
 <div class="hero">
 <div class="big"><small>${esc(r.heroRotulo)}</small><b>${esc(r.heroValor)}</b><em class="${r.compG.startsWith('Sem') ? 'nd' : r.compGUp ? 'up' : 'dn'}">${esc(r.compG)}</em></div>
