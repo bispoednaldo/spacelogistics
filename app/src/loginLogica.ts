@@ -43,3 +43,52 @@ export const MSG = {
   cancelado: 'Login cancelado.',
   semCodigo: 'O login terminou sem a autorização. Tente de novo.',
 };
+
+// ---- Pedido de login guardado (sobrevive se o Android matar o app com o navegador aberto) ----
+export const VALIDADE_PEDIDO_MS = 10 * 60 * 1000;
+export const VALIDADE_CLIENTE_MS = 24 * 3600 * 1000;
+export type Pedido = { clientId: string; state: string; codeVerifier: string; redirectUri: string; modo: Modo; base: string; tokenEndpoint: string; em: number };
+export type ClienteReg = { clientId: string; redirectUri: string; base: string; em: number };
+
+export const lerPedido = (bruto: string | null | undefined): Pedido | null => {
+  try {
+    const p = JSON.parse(bruto || 'null');
+    const ok = p && ['clientId', 'state', 'codeVerifier', 'redirectUri', 'base', 'tokenEndpoint'].every((k) => typeof p[k] === 'string' && p[k]) && (p.modo === 'app' || p.modo === 'web') && Number.isFinite(p.em);
+    return ok ? (p as Pedido) : null;
+  } catch { return null; }
+};
+export const pedidoVigente = (p: Pedido | null, agora: number) => !!p && agora >= p.em && agora - p.em <= VALIDADE_PEDIDO_MS;
+
+export type Retomada = { acao: 'ignorar' } | { acao: 'expirado' } | { acao: 'codigo'; code: string } | { acao: 'erro'; msg: string };
+// Um link gestaoentregas://oauth?code&state só conclui o login se o state for exatamente o do pedido guardado.
+export function decidirRetomada(p: Pedido | null, url: string | null | undefined, agora: number, usados: ReadonlySet<string> = new Set()): Retomada {
+  if (!p) return { acao: 'ignorar' };
+  if (!pedidoVigente(p, agora)) return { acao: 'expirado' };
+  if (!url || param(url, 'state') !== p.state) return { acao: 'ignorar' };
+  const r = analisarRetorno(url, p.state, usados, false);
+  return r.tipo === 'codigo' ? { acao: 'codigo', code: r.code } : r.tipo === 'erro' ? { acao: 'erro', msg: r.msg } : { acao: 'ignorar' };
+}
+
+// O cliente registrado no Access é reaproveitado se o retorno é o mesmo e o registro tem menos de 24 h.
+export const clienteReaproveitavel = (c: ClienteReg | null | undefined, redirectUri: string, base: string, agora: number) =>
+  !!c && !!c.clientId && c.redirectUri === redirectUri && c.base === base && agora >= c.em && agora - c.em < VALIDADE_CLIENTE_MS;
+export const lerCliente = (bruto: string | null | undefined): ClienteReg | null => {
+  try { const c = JSON.parse(bruto || 'null'); return c && typeof c.clientId === 'string' && typeof c.redirectUri === 'string' && typeof c.base === 'string' && Number.isFinite(c.em) ? c : null; } catch { return null; }
+};
+
+// ---- Endereço do servidor ----
+const norm = (u: string) => u.trim().replace(/\/+$/, '');
+// Com endereço padrão do app, ele manda: o salvo diferente é ignorado e apagado (não prende a troca de domínio).
+export const escolherBase = (padrao: string, salvo: string | null | undefined): { base: string; limparSalvo: boolean } => {
+  const p = norm(padrao || ''), s = norm(salvo || '');
+  if (p) return { base: p, limparSalvo: !!s && s !== p };
+  return { base: s, limparSalvo: false };
+};
+// Sem endereço padrão (desenvolvimento), só vale um host *.pages.dev ou o endereço salvo antes.
+export const baseAceita = (b: string, padrao: string, salvo: string | null | undefined): boolean => {
+  const x = norm(b), p = norm(padrao || ''), s = norm(salvo || '');
+  if (!/^https:\/\/[^\s/]+$/.test(x)) return false;
+  if (p) return x === p;
+  if (s && x === s) return true;
+  return /^https:\/\/([a-z0-9-]+\.)+pages\.dev$/i.test(x);
+};

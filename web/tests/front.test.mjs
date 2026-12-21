@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 { const t0 = Date.now(), real = Date.now; Date.now = () => Date.UTC(2026, 11, 1, 15, 0, 0) + (real() - t0); } // servidor: hoje = 2026-12-01
 
 import fs from 'node:fs';
+import vm from 'node:vm';
 const require = createRequire(import.meta.url);
 const { JSDOM } = require('jsdom');
 import { montarHtml } from './montar.mjs';
@@ -37,6 +38,7 @@ async function abrir(email, { modo = 'ok', storage, session, desk } = {}) {
     w.fetch = async (url, o = {}) => {
       if (w.__modo === 'offline') throw new TypeError('Failed to fetch');
       const resp = (st, o2) => ({ type: 'basic', status: st, ok: st < 400, headers: new Headers({ 'content-type': 'application/json' }), json: async () => o2 });
+      if (w.__resp) return resp(w.__resp[0], w.__resp[1]); // resposta fixa do servidor (testes de códigos de erro)
       if (w.__modo === 'u401') return resp(401, { erro: 'nao_autenticado' });
       if (w.__modo === 'u500') return resp(500, { erro: 'access_nao_configurado' });
       if (w.__modo === 'pendura') return new Promise((_, rej) => o.signal.addEventListener('abort', () => rej(Object.assign(new Error('abort'), { name: 'AbortError' }))));
@@ -275,7 +277,7 @@ await T('acessibilidade: menu, rótulos, abas e lista de dias por teclado', asyn
   const it = G2.q('#dias-list .it'); assert.equal(it.getAttribute('role'), 'button'); assert.equal(it.getAttribute('tabindex'), '0');
   it.dispatchEvent(new G2.w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); assert.equal(G2.q('#dlg').open, true);
   await sleep(20); assert.equal(G2.q('#f_date').getAttribute('aria-label'), 'Data'); G2.q('#x').click();
-  assert.equal(G2.q('#dlg').getAttribute('aria-labelledby'), 'dt'); assert.equal(G2.q('#toast').getAttribute('role'), 'status');
+  assert.equal(G2.q('#dlg').getAttribute('aria-labelledby'), 'dt'); assert.equal(G2.q('#toast').getAttribute('role'), null, 'contêiner do aviso não é região viva (cada aviso se anuncia sozinho)'); assert.equal(G2.q('#toast').getAttribute('aria-live'), null);
 });
 await T('resumo: comparativo com o mês anterior e avisos do gestor', async () => {
   G2.view('res');
@@ -854,7 +856,7 @@ await T('copiar dados: se a área de transferência falhar, mostra texto selecio
 await T('ids únicos nas telas Motorista e Empresas; sw.js guarda a página e corre rede x cache', async () => {
   const g = await abrir('chefe@x.com'); const ids = [...g.d.querySelectorAll('[id]')].map((e) => e.id); assert.equal(ids.length, new Set(ids).size, 'ids duplicados: ' + ids.filter((x, i) => ids.indexOf(x) !== i));
   const sw = fs.readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /const FILES=\['\.\/','\.\/index\.html'/); assert.match(sw, /f==='\.\/'\|\|f==='\.\/index\.html'/); assert.match(sw, /setTimeout\(\(\)=>rej\(new Error\('lento'\)\),4000\)/);
+  assert.match(sw, /const FILES=\['\.\/','\.\/index\.html'/); assert.match(sw, /f==='\.\/'\|\|f==='\.\/index\.html'/); assert.match(sw, /const PRAZO=4000/);
   assert.doesNotMatch(fs.readFileSync(new URL('../public/manifest.json', import.meta.url), 'utf8'), /orientation/);
 });
 
@@ -939,7 +941,7 @@ await T('p79 A: gestor lança dia retroativo e depois mais uma rota na mesma dat
   await novo(20); assert.equal(X.js(`docs['${k}'][${M}].rotas.length`), 1); assert.doesNotMatch(X.q('#toast').textContent, /Rota adicionada/);
   const g1 = X.js(`docs['${k}'][${M}].gan`);
   await novo(30); assert.equal(X.js(`docs['${k}'][${M}].rotas.length`), 2, 'rota nova entra depois da existente');
-  assert.deepEqual(X.js(`docs['${k}'][${M}].rotas.map(r=>+r.ent)`), [20, 30]); assert.deepEqual(X.js(`docs['${k}'][${M}].rotas.map(r=>r.nome)`), ['Rota A', 'Rota B'], 'nomes automáticos seguem a sequência'); assert.equal(X.js(`docs['${k}'][${M}].ent`), 50);
+  assert.deepEqual(X.js(`docs['${k}'][${M}].rotas.map(r=>+r.ent)`), [20, 30]); assert.deepEqual(JSON.parse(X.js(`JSON.stringify(docs['${k}'][${M}].rotas.map(r=>r.nome))`)), ['Rota A', 'Rota B'], 'nomes automáticos seguem a sequência'); assert.equal(X.js(`docs['${k}'][${M}].ent`), 50);
   assert.ok(X.js(`docs['${k}'][${M}].gan`) > g1); assert.match(X.q('#toast').textContent, /Rota adicionada ao dia 09\/10/);
   const r = await (await handle(new Request('https://a.com/api/boot', { headers: { 'cf-access-jwt-assertion': em.emitir('chefe@x.com') } }), env)).json();
   const sv = r.dias.find((d) => d.data === k && d.mot === mot); assert.equal(sv.dia.rotas.length, 2, 'o servidor guardou as duas rotas'); assert.equal(sv.dia.ent, 50);
@@ -1005,6 +1007,143 @@ await T('p79 B: avisos legíveis (mín. 8 s, proporcional, erro fica até fechar
   X.d.dispatchEvent(new X.w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); assert.equal(X.q('#toast').hidden, true);
   X.js(`aviso('Repetida')`); X.js(`aviso('Repetida')`); assert.equal(X.js('AVS.length'), 1);
   X.js('[...AVS].forEach(avFecha)');
+});
+
+// ---------- p82 ----------
+await T('p82 1: nomes automáticos ao somar rotas seguem a primeira letra livre, sem repetir (nem nome digitado)', async () => {
+  const X = await abrir('chefe@x.com'); await sleep(60);
+  const nm = (L) => JSON.parse(X.js(`JSON.stringify(nomeiaRotas(${JSON.stringify(L.map((n) => ({ nome: n })))}).map(r=>r.nome))`));
+  assert.deepEqual(nm(['Rota B', '']), ['Rota B', 'Rota A'], 'Rota B existente: a nova não vira "Rota B" de novo');
+  assert.deepEqual(nm(['Rota A', 'Rota B', '']), ['Rota A', 'Rota B', 'Rota C']);
+  assert.deepEqual(nm(['', '']), ['Rota A', 'Rota B']);
+  assert.deepEqual(nm(['', 'Rota A', '']), ['Rota B', 'Rota A', 'Rota C']);
+  assert.deepEqual(nm(['rota  a', 'ROTA B', '']), ['rota  a', 'ROTA B', 'Rota C'], 'nome digitado igual a "Rota X" (sem diferenciar caixa nem espaços) conta como usado');
+  assert.deepEqual(nm(['Centro', '', '']), ['Centro', 'Rota A', 'Rota B'], 'nomes livres não ocupam letras');
+  assert.deepEqual(nm(Array.from({ length: 27 }, (_, i) => i < 26 ? 'Rota ' + String.fromCharCode(65 + i) : '')), [...Array.from({ length: 26 }, (_, i) => 'Rota ' + String.fromCharCode(65 + i)), 'Rota AA'], 'depois do Z, AA');
+  // fluxo completo: dia já tem "Rota B" (digitada) e entra uma nova no índice 1
+  const mot = X.js(`meta.motoristas[1].id`), M = JSON.stringify(mot), k = '2026-10-12';
+  const novo = async (ent) => { X.js(`openForm(undefined,${M})`); X.type(X.q('#f_date'), k); X.type(X.lab('Entregues'), String(ent)); preenche(X); un(X);
+    X.q('#frm').dispatchEvent(new X.w.Event('submit', { cancelable: true })); await sleep(150); assert.equal(X.q('#dlg').open, false); };
+  await novo(10); X.js(`docs['${k}'][${M}].rotas[0].nome='Rota B'`);
+  await novo(11); assert.deepEqual(JSON.parse(X.js(`JSON.stringify(docs['${k}'][${M}].rotas.map(r=>r.nome))`)), ['Rota B', 'Rota A']);
+  await novo(12); assert.deepEqual(JSON.parse(X.js(`JSON.stringify(docs['${k}'][${M}].rotas.map(r=>r.nome))`)), ['Rota B', 'Rota A', 'Rota C']);
+});
+
+// service worker: comportamento real com fetch/caches/timers simulados
+const swSrc = fs.readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
+const swV = swSrc.match(/const V='([^']+)'/)[1];
+function novoSW({ outros = {} } = {}) {
+  const BASE = 'https://app.exemplo.com/sw.js', L = {}, store = new Map(), timers = [];
+  const chave = (r, ignora) => { const u = new URL(typeof r === 'string' ? r : r.url, BASE); if (ignora) u.search = ''; return u.href; };
+  const abre = (n) => { if (!store.has(n)) store.set(n, new Map()); const m = store.get(n); return { put: async (r, v) => { m.set(chave(r, true), v) }, match: async (r, o = {}) => m.get(chave(r, o.ignoreSearch)) } };
+  const caches = { open: async (n) => abre(n), keys: async () => [...store.keys()], delete: async (n) => store.delete(n) };
+  const ctx = { self: { addEventListener: (t, f) => { L[t] = f }, skipWaiting: () => { ctx.__skip = true }, clients: { claim: async () => {} } }, caches, location: new URL(BASE), URL, Response, Promise, Error,
+    setTimeout: (f, ms) => { const t = { f, ms, vivo: true }; timers.push(t); return t }, clearTimeout: (t) => { if (t) t.vivo = false }, fetch: null };
+  const rede = { modo: 'ok', status: 200, pend: [] };
+  const mk = (url, corpo, status = 200) => ({ ok: status < 400, status, url, redirected: false, body: corpo, clone() { return this } });
+  ctx.fetch = (r) => { const url = chave(r); if (rede.modo === 'off') return Promise.reject(new TypeError('Failed to fetch')); if (rede.modo === 'lento') return new Promise((res) => rede.pend.push(() => res(mk(url, 'rede:' + url)))); if (rede.modo === 'falta' && /js\/base\.js/.test(url)) return Promise.resolve(mk(url, '', 500)); return Promise.resolve(mk(url, 'rede:' + url, rede.status)) };
+  vm.createContext(ctx); vm.runInContext(swSrc, ctx);
+  for (const [n, arqs] of Object.entries(outros)) { if (!store.has(n)) store.set(n, new Map()); for (const [u, c] of Object.entries(arqs)) store.get(n).set(new URL(u, BASE).href, mk(new URL(u, BASE).href, c)); }
+  const evento = (t, extra = {}) => { const e = { waitUntil: (p) => { e.ps.push(p) }, ps: [], ...extra }; L[t](e); return e };
+  const buscar = (u, mode = 'no-cors') => { const h = {}; evento('fetch', { request: { url: new URL(u, BASE).href, method: 'GET', mode }, respondWith: (p) => { h.resp = p } }); return h.resp };
+  const dispara = () => timers.filter((t) => t.vivo).forEach((t) => { t.vivo = false; t.f() });
+  return { ctx, rede, store, evento, buscar, dispara, timers };
+}
+const lido = async (p) => { const r = await p; return r && r.body !== undefined ? r.body : r && r.text ? await r.text() : r };
+await T('p82 2: sw.js instala de forma atômica e usa só o cache da própria versão; rede lenta/offline cai para a cópia em 4 s', async () => {
+  // instalação completa: todos os arquivos na versão e marca de pronto
+  const S = novoSW(); const inst = S.evento('install'); await Promise.all(inst.ps); assert.ok(S.ctx.__skip, 'ativa a versão nova só depois de tudo guardado');
+  const c = S.store.get(swV); for (const f of ['./index.html', './js/base.js', './js/form.js', './app.css', './desk.css', './lib/calc.js']) assert.ok(c.has(new URL(f, 'https://app.exemplo.com/sw.js').href), 'guardou ' + f);
+  assert.ok(c.has('https://app.exemplo.com/__pronto__'));
+  // instalação com arquivo crítico faltando: falha e não sobra meia versão
+  const F = novoSW(); F.rede.modo = 'falta'; const inst2 = F.evento('install'); await assert.rejects(Promise.all(inst2.ps)); assert.ok(!F.store.has(swV), 'cache parcial descartado'); assert.ok(!F.ctx.__skip);
+  // cópia da versão atual (tag "V:") e de uma versão antiga ("VELHA:") convivem; nunca mistura
+  const mkS = () => novoSW({ outros: { [swV]: { './': 'V:html', './index.html': 'V:html', './js/base.js': 'V:base', './app.css': 'V:css', './lib/calc.js': 'V:calc' }, 'spacelogistics-p01': { './': 'VELHA:html', './js/base.js': 'VELHA:base' } } });
+  // rede lenta: JS, CSS e página saem da mesma versão depois de 4 s
+  { const S2 = mkS(); S2.rede.modo = 'lento'; const pj = S2.buscar('/js/base.js?v=3'), pc = S2.buscar('/app.css'), pn = S2.buscar('/', 'navigate'), pk = S2.buscar('/lib/calc.js');
+    let pronto = 0; [pj, pc, pn, pk].forEach((p) => p.then(() => pronto++)); await sleep(20); assert.equal(pronto, 0, 'antes de 4 s ainda espera a rede');
+    assert.ok(S2.timers.some((t) => t.ms === 4000), 'prazo de 4 s'); S2.dispara();
+    assert.deepEqual([await lido(pj), await lido(pc), await lido(pn), await lido(pk)], ['V:base', 'V:css', 'V:html', 'V:calc']); }
+  // offline: cópia imediata, também da própria versão
+  { const S2 = mkS(); S2.rede.modo = 'off'; assert.equal(await lido(S2.buscar('/js/base.js')), 'V:base'); assert.equal(await lido(S2.buscar('/', 'navigate')), 'V:html'); assert.equal(await lido(S2.buscar('/qualquer-rota', 'navigate')), 'V:html', 'rota interna offline abre a página guardada'); }
+  // rede boa: usa a rede e NÃO regrava o cache (página, código e estilos não se misturam)
+  { const S2 = mkS(); const r = await lido(S2.buscar('/js/base.js')); assert.match(r, /^rede:/); assert.equal((await S2.ctx.caches.open(swV).then((x) => x.match('/js/base.js'))).body, 'V:base'); assert.equal(S2.timers.filter((t) => t.vivo).length, 0, 'prazo cancelado quando a rede respondeu'); }
+  // resposta de erro do servidor no JS: usa a cópia
+  { const S2 = mkS(); S2.rede.status = 502; assert.equal(await lido(S2.buscar('/js/base.js')), 'V:base'); }
+  // sem cópia e rede lenta: continua esperando a rede (não devolve nada vazio)
+  { const S2 = novoSW(); S2.rede.modo = 'lento'; const p = S2.buscar('/js/base.js'); let ok2 = false; p.then(() => ok2 = true); S2.dispara(); await sleep(20); assert.equal(ok2, false); S2.rede.pend.forEach((f) => f()); assert.match(await lido(p), /^rede:/); }
+  // navegação sem rede e sem cópia: mensagem 503 clara
+  { const S2 = novoSW(); S2.rede.modo = 'off'; const r = await S2.buscar('/', 'navigate'); assert.equal(r.status, 503); }
+  // /api e login nunca passam pelo cache
+  { const S2 = mkS(); assert.equal(S2.buscar('/api/boot'), undefined); assert.equal(S2.buscar('/oauth-retorno'), undefined); assert.equal(S2.buscar('/cdn-cgi/access/logout'), undefined); }
+  // ativação apaga versões antigas
+  { const S2 = mkS(); const a = S2.evento('activate'); await Promise.all(a.ps); assert.ok(!S2.store.has('spacelogistics-p01') && S2.store.has(swV)); }
+});
+
+await T('p82 3: aviso aparece acima de janela modal aberta (mora dentro dela), sem leitura dupla', async () => {
+  const X = await abrir('chefe@x.com'); await sleep(60);
+  const t = X.q('#toast'); assert.equal(t.parentNode, X.d.body);
+  assert.equal(t.getAttribute('role'), null); assert.equal(t.getAttribute('aria-live'), null);
+  X.q('#dlg').showModal(); assert.equal(X.q('#dlg').open, true);
+  X.js(`avisoErro('Falhou com a janela aberta')`);
+  assert.equal(X.q('#toast').parentNode, X.q('#dlg'), 'dentro do <dialog> modal (camada superior): não fica atrás nem inerte');
+  assert.equal(X.q('#toast').hidden, false); assert.match(X.q('#dlg #toast').textContent, /Falhou com a janela aberta/);
+  const alerta = X.q('#dlg #toast .tm.erro'); assert.equal(alerta.getAttribute('role'), 'alert');
+  assert.equal(X.d.querySelectorAll('#toast [aria-live], [aria-live] #toast, [role=status] #toast, [role=alert] #toast').length, 0, 'sem região viva dentro de região viva');
+  alerta.querySelector('.tx').click(); assert.equal(X.q('#toast').hidden, true);
+  // outra janela por cima: o aviso acompanha a mais recente; fechada, volta
+  X.q('#dlg-rec').showModal(); assert.equal(X.q('#toast').parentNode, X.q('#dlg-rec'));
+  X.q('#dlg-rec').close(); assert.equal(X.q('#toast').parentNode, X.q('#dlg'));
+  // fechou sozinha (Esc/formulário): o evento close devolve o aviso ao <body>
+  X.q('#dlg').open = false; X.q('#dlg').dispatchEvent(new X.w.Event('close')); assert.equal(X.q('#toast').parentNode, X.d.body);
+  X.js(`aviso('Tudo certo')`); assert.equal(X.q('#toast .tm:not(.erro)').getAttribute('role'), 'status'); X.js('[...AVS].forEach(avFecha)');
+});
+
+await T('p82 4: CSV da web neutraliza fórmulas como app/src/csv.ts', async () => {
+  const X = await abrir('chefe@x.com'); await sleep(60);
+  const cel = (v) => X.js(`dkCel(${JSON.stringify(v)})`);
+  for (const c of ['=1+1', '+SOMA(A1)', '-2+3', '@cmd', '\tx', '\rx', '=HYPERLINK("http://a")']) assert.ok(cel(c).replace(/^"/, '').startsWith("'"), 'neutraliza ' + JSON.stringify(c));
+  assert.equal(cel('=1+1'), "'=1+1"); assert.equal(cel('-12,50'), '-12,50', 'número negativo continua número'); assert.equal(cel('-1.234,5'), '-1.234,5'); assert.equal(cel('Ana'), 'Ana'); assert.equal(cel(12), '12'); assert.equal(cel(null), '');
+  assert.equal(cel('a;b'), '"a;b"'); assert.equal(cel('diz "oi"'), '"diz ""oi"""');
+  const appSrc = fs.readFileSync(new URL('../../app/src/csv.ts', import.meta.url), 'utf8');
+  const appCel = new Function('v', appSrc.match(/const cel = [^]*?\n};/)[0].replace('(v: string | number)', '(v)') + '; return cel(v)');
+  for (const v of ['=1+1', '+1', '-3', '@x', '\tx', '\rx', '-5,5', 'Ana', '"q"', 'a;b', 'x\ny', '=A;"b"', 0, 12.5]) assert.equal(cel(v), appCel(v), 'igual ao app: ' + JSON.stringify(v));
+  const t = X.js(`dkCsvTexto([['Nome','Ganho'],['=cmd|x',-12.5],['Ana','10,00']])`);
+  assert.equal(t, "\ufeffNome;Ganho\r\n'=cmd|x;-12.5\r\nAna;10,00\r\n");
+  X.js(`dkCsvDados.t={nome:'t.csv',cab:['A'],linhas:[['=1+1']]}`); X.js(`(()=>{window.__csv=null;salvar=(n,txt)=>{window.__csv=txt};dkCsv('t');return 1})()`); assert.equal(X.w.__csv, "\ufeffA\r\n'=1+1\r\n");
+});
+
+await T('p82 6: novos códigos do servidor, 503 sem sessão expirada e 409 guardado em não aceitos', async () => {
+  const X = await abrir('chefe@x.com'); await sleep(60);
+  const MS = { empresas_vazias: 'Não é possível salvar sem nenhuma empresa. Mantenha ao menos uma.', empresa_repetida: 'Há duas empresas com o mesmo identificador. Revise o cadastro.', caminho_invalido: 'Endereço inválido.', muitos_pedidos: 'Você já tem muitos pedidos abertos. Aguarde o gestor responder.' };
+  const mot = X.js(`meta.motoristas[0].id`), p = `/dias/${mot}/2026-11-30`;
+  for (const [c, m] of Object.entries(MS)) {
+    assert.equal(X.js(`errMsg(new ApiErr('http','${c}',{}))`), m);
+    X.w.__resp = [400, { erro: c }]; X.js('localStorage.removeItem(RBK);localStorage.removeItem(OBK)');
+    await X.js(`enviar('PUT','${p}',{ent:1,fal:0,rotas:[]})`); X.w.__resp = null;
+    assert.ok(X.q('#toast').textContent.includes(m), 'aviso de ' + c); assert.equal(X.js('recAll()[0].msg'), m); X.js('[...AVS].forEach(avFecha)');
+  }
+  X.js('hideGate()'); // (o recarregamento depois de cada recusa também recebeu o erro simulado)
+  // 503 acesso_indisponivel: indisponibilidade temporária, nunca sessão expirada nem envio recusado
+  X.js('localStorage.removeItem(RBK);localStorage.removeItem(OBK);[...AVS].forEach(avFecha)');
+  X.w.__resp = [503, { erro: 'acesso_indisponivel' }];
+  await X.js(`enviar('PUT','${p}',{ent:4,fal:0,rotas:[]})`);
+  assert.equal(X.js('obAll().length'), 1, 'continua na fila'); assert.equal(X.js('recAll().length'), 0, 'não foi recusado'); assert.equal(X.q('#gate').hidden, true, 'não mostra "sessão expirada": ' + X.q('#gate').textContent);
+  assert.match(X.q('#toast').textContent, /temporariamente indisponível/); assert.doesNotMatch(X.q('#toast').textContent + X.q('#gate').textContent, /sessão expirou|Sessão expirada|não foi aceito/);
+  assert.equal(await X.js(`(async()=>{try{await api('GET','/boot')}catch(e){return e.tipo+'|'+e.codigo}})()`), 'rede|acesso_indisponivel');
+  assert.equal(await X.js('flush()'), 0); assert.equal(X.js('obAll().length'), 1); assert.equal(X.js('recAll().length'), 0, 'continua tentando, sem recusar');
+  X.w.__resp = null; X.js('[...AVS].forEach(avFecha)'); X.js('localStorage.removeItem(OBK)');
+  // 409 no PUT do dia: mensagem clara e lançamento guardado em "não aceitos" sem perder dados
+  X.w.__resp = [409, { erro: 'conflito', atual: { ent: 3, fal: 0, gan: 10, rotas: [] }, v: '7' }];
+  await X.js(`enviar('PUT','${p}',{ent:9,fal:1,gan:55,rotas:[]})`); X.w.__resp = null;
+  const rec = X.js('recAll()'); assert.equal(rec.length, 1); assert.equal(rec[0].erro, 'conflito'); assert.equal(rec[0].body.ent, 9, 'o lançamento da pessoa fica guardado inteiro'); assert.equal(rec[0].body.gan, 55); assert.equal(rec[0].servidor.ent, 3, 'guarda a versão do servidor para comparar'); assert.equal(rec[0].method, 'PUT');
+  assert.equal(X.js('obAll().length'), 0, 'não fica repetindo na fila');
+  assert.match(X.q('#toast').textContent, /Este dia foi alterado em outro lugar\..*não aceitos/);
+  X.q('#rec').click(); assert.match(X.q('#rec-l').textContent, /alterado em outro lugar depois que você o abriu/); assert.match(X.q('#rec-l').textContent, /Usar o meu/); X.js('localStorage.removeItem(RBK)');
+  // pela fila (flush): 503 mantém o item; 409 vira "não aceito"
+  X.js(`obSave([{u:eu.id,method:'PUT',path:'${p}',body:{ent:7,fal:0,rotas:[]},v:'1'}])`); X.w.__resp = [503, { erro: 'acesso_indisponivel' }]; await X.js('flush()'); assert.equal(X.js('obAll().length'), 1); assert.equal(X.js('recAll().length'), 0);
+  X.w.__resp = [409, { erro: 'conflito', atual: null, v: '2' }]; await X.js('flush()'); X.w.__resp = null; assert.equal(X.js('obAll().length'), 0); assert.equal(X.js('recAll()[0].body.ent'), 7);
+  X.js('localStorage.removeItem(RBK);[...AVS].forEach(avFecha)');
 });
 console.log(`\n${ok} testes de front-end OK`);
 process.exit(0);

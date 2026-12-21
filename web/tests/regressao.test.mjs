@@ -2,7 +2,7 @@
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 import { handle, _limpaLimite } from '../server/api.js';
-import { novoD1 } from './d1shim.mjs';
+import { novoD1, comVersao } from './d1shim.mjs';
 import { criarEmissor } from './jwt.mjs';
 import { montarHtml } from './montar.mjs';
 
@@ -15,7 +15,7 @@ globalThis.fetch = async (u, ...r) => String(u).includes('/cdn-cgi/access/certs'
 const env = { DB: novoD1(new URL('../schema.sql', import.meta.url).pathname), TEAM_DOMAIN: TEAM, POLICY_AUD: AUD, GESTOR_INICIAL: 'chefe@x.com' };
 const call = async (email, method, path, body) => {
   _limpaLimite();
-  const r = await handle(new Request('https://app.exemplo.com' + path, { method, headers: { 'x-app': '1', 'content-type': 'application/json', 'cf-access-jwt-assertion': em.emitir(email) }, body: body ? JSON.stringify(body) : undefined }), env);
+  const r = await handle(new Request('https://app.exemplo.com' + comVersao(env.DB, method, path), { method, headers: { 'x-app': '1', 'content-type': 'application/json', 'cf-access-jwt-assertion': em.emitir(email) }, body: body ? JSON.stringify(body) : undefined }), env);
   return { s: r.status, j: await r.json() };
 };
 let ok = 0; const T = async (n, f) => { await f(); ok++; console.log('✓', n); };

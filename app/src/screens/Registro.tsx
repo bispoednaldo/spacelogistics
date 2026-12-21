@@ -9,7 +9,7 @@ import { Botao, Campo, Card, Chips, Icone, MesEstado, Par, Seletor, T, s } from 
 import { C, E, F } from '../theme';
 import { brl, dataBR, dbr, deBR, horaValida, mascaraData, mascaraHora, num, parseBR } from '../format';
 import { api, errMsg } from '../api';
-import { diaExistente, mesclarRotas, travaSalvar } from '../registroLogica';
+import { mesclarComNomes, travaSalvar } from '../registroLogica';
 
 const CATS = ['Combustível', 'Alimentação', 'Manutenção', 'Pedágio / Estacionamento', 'Lavagem', 'Multa', 'Outros'];
 type R = { i0?: number; nome: string; emp: string; ent: string; fal: string; par: string; km: string; ini: string; fim: string; un: string; fx: string; bex: string };
@@ -100,19 +100,23 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
   };
   const muda = (i: number, p: Partial<R>) => setRotas((L) => L.map((r, j) => (j === i ? { ...r, ...p } : r)));
   // dia novo numa data que já tem registro: as rotas novas são acrescentadas às existentes
-  const jaDia = !data ? diaExistente(app.registros, quem, k) : undefined;
+  // o dia somado e a versão dele são lidos juntos, no mesmo instante: o envio parte da versão do dia que foi somado
+  const snap = !data ? app.diaEVersao(quem, k) : undefined;
+  const jaDia = snap?.dia, vSnap = snap?.v;
   const montar = (junto?: any) => {
     const E = app.empresas;
     const novas = rotas.map((r) => ({
       i0: r.i0, nome: r.nome, emp: r.emp, mot: quem, ent: parseBR(r.ent), fal: parseBR(r.fal), par: parseBR(r.par), km: parseBR(r.km), ini: hora(r.ini), fim: hora(r.fim), ...efe(r),
     }));
-    const d = CALC.montarDia(k || app.hoje(), junto ? mesclarRotas(junto.rotas, novas).map((r: any, i: number) => ({ ...r, nome: String(r.nome || '').trim() || CALC.nomeAuto(i) })) : novas,
+    const d = CALC.montarDia(k || app.hoje(), junto ? mesclarComNomes(junto.rotas, novas) : novas,
     [...(junto?.desp || []), ...desp.map((x) => ({ cat: x.cat, val: parseBR(x.val), mot: quem }))].map((x: any) => ({ ...x, val: typeof x.val === 'number' ? x.val : parseBR(x.val) })), junto?.obs || '', junto || antigo || null,
     { E, mdef: quem, empNome: (id: string) => E.find((e) => e.id === id)?.nome || 'Empresa', motNome: () => dono?.nome || '' });
     delete d.base;
     return d;
   };
-  const previa = montar();
+  // com dia já existente, a prévia é a do dia somado (rotas existentes + novas)
+  const previa = montar(jaDia);
+  const ganhoNovas = jaDia ? previa.gan - (+jaDia.gan || 0) : previa.gan;
   const travaData = k && app.travado(k, quem) ? k : data && app.travado(data, quem) ? data : null;
   const pedido = travaData ? app.boot!.pedidos.find((p) => p.data === travaData && p.mot === app.eu.id) : null;
 
@@ -128,8 +132,8 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
       // só deixa de ser "alterado" depois que o envio terminou bem; se falhar o formulário continua como está
       let ok = false;
       try {
-        const dia = jaDia ? montar(jaDia) : previa;
-        await app.salvarDia(quem, k, dia, dia.desp.map((x: any) => ({ cat: x.cat, val: x.val })), data, vAberto);
+        const dia = previa;
+        await app.salvarDia(quem, k, dia, dia.desp.map((x: any) => ({ cat: x.cat, val: x.val })), data, data ? vAberto : vSnap);
         ok = true;
         if (jaDia) avisar('Rota adicionada', `Rota adicionada ao dia ${dbr(k)}.`);
       } catch (e) {
@@ -244,8 +248,9 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
       <View style={{ backgroundColor: C.okBg, borderRadius: 14, padding: E.s4, gap: E.s1 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
           <View>
-            <Text style={{ fontFamily: F.t, fontSize: 14, color: C.okText }}>{G ? 'Ganho do dia' : 'Ganho estimado'}</Text>
+            <Text style={{ fontFamily: F.t, fontSize: 14, color: C.okText }}>{jaDia ? 'Total do dia' : G ? 'Ganho do dia' : 'Ganho estimado'}</Text>
             <Text style={{ fontFamily: F.h, fontSize: previa.gan >= 10000 ? 24 : 28, color: C.okText }}>{brl(previa.gan)}</Text>
+            {jaDia ? <Text style={{ fontFamily: F.t, fontSize: 13, color: C.okText }}>{`Novas rotas: ${brl(ganhoNovas)} · já registrado: ${brl(+jaDia.gan || 0)}`}</Text> : null}
           </View>
           {!G ? (
             <View style={{ alignItems: 'flex-end' }}>

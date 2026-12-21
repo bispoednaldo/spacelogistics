@@ -1,39 +1,65 @@
-const V='spacelogistics-p81';
+const V='spacelogistics-p82';
 const FILES=['./','./index.html','./manifest.json','./icon-192.png','./icon-512.png','./icon-maskable-512.png','./icon-monochrome-512.png','./apple-touch-icon.png','./favicon-48.png','./fonts/inter-latin-wght-normal.woff2','./fonts/inter-latin-ext-wght-normal.woff2','./fonts/space-grotesk-latin-700-normal.woff2','./fonts/space-grotesk-latin-ext-700-normal.woff2','./fonts/space-grotesk-latin-500-normal.woff2','./fonts/space-grotesk-latin-ext-500-normal.woff2','./fonts/ibm-plex-mono-latin-500-normal.woff2','./app.css','./desk.css','./js/tema.js','./js/base.js','./js/dados.js','./js/telas.js','./js/form.js','./js/config.js','./js/desktop.js','./js/analises.js','./js/relatorios.js','./js/sw-registro.js','./lib/calc.js','./lib/jspdf.umd.min.js','./lib/xlsx.full.min.js'];
+const PRAZO=4000; // rede primeiro, mas com sinal fraco não espera mais que isso: usa a cópia desta mesma versão
 const critico=f=>/\.(css|js)$/.test(f)&&!/\/lib\/(jspdf|xlsx)/.test(f)||f==='./manifest.json'||f==='./'||f==='./index.html'; // a própria página também é crítica: sem ela o app não abre offline logo após instalar
 // só guarda respostas que realmente vieram deste site (nunca a tela de login do Access)
 const boa=r=>r&&r.ok&&new URL(r.url).origin===location.origin&&!/cloudflareaccess\.com/.test(r.url);
 const clean=r=>r.redirected?new Response(r.body,{status:r.status,statusText:r.statusText,headers:r.headers}):r;
+// SEMPRE o cache desta versão (nunca caches.match, que olharia também versões antigas): página, código e estilos saem do mesmo conjunto
+const daVersao=(req,opc)=>caches.open(V).then(c=>c.match(req,opc||{ignoreSearch:true}));
+const PRONTO='./__pronto__';
 self.addEventListener('install',e=>{
-  // arquivo crítico (código, estilos, cálculo) que não veio: a instalação falha e a versão antiga continua valendo; fontes, ícones e bibliotecas pesadas são opcionais
-  e.waitUntil(caches.open(V).then(c=>Promise.all(FILES.map(f=>fetch(f,{cache:'reload',credentials:'include'}).then(r=>{if(boa(r))return c.put(f,clean(r));if(critico(f))throw new Error('falta '+f)},err=>{if(critico(f))throw err})))).then(()=>self.skipWaiting()));
+  // instalação atômica por versão: ou todos os arquivos críticos entram neste cache e a versão passa a valer, ou nada vale (a versão antiga continua)
+  // fontes, ícones e bibliotecas pesadas são opcionais
+  e.waitUntil((async()=>{
+    const c=await caches.open(V);
+    try{
+      await Promise.all(FILES.map(f=>fetch(f,{cache:'reload',credentials:'include'}).then(r=>{if(boa(r))return c.put(f,clean(r));if(critico(f))throw new Error('falta '+f)},err=>{if(critico(f))throw err})));
+      await c.put(PRONTO,new Response(V));
+    }catch(err){
+      try{if(!await c.match(PRONTO))await caches.delete(V)}catch(x){} // sobra pela metade: descarta
+      throw err;
+    }
+    await self.skipWaiting();
+  })());
 });
 self.addEventListener('activate',e=>{
   e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==V).map(x=>caches.delete(x)))).then(()=>self.clients.claim()));
 });
+// rede primeiro com prazo: resposta aceita da rede vence; rede falhando, resposta ruim ou passando do prazo, vale a cópia desta versão.
+// Sem cópia, continua esperando a rede. As respostas da rede NÃO são gravadas no cache (ele só muda na instalação de uma versão nova), para a página, o código e os estilos nunca virem de versões diferentes.
+function redeOuCopia(e,req,aceita,semRede,copia){
+  copia=copia||(()=>daVersao(req));
+  const net=fetch(req);net.catch(()=>{});e.waitUntil(net.then(()=>{},()=>{}));
+  return new Promise(resolve=>{
+    let fim=false;const fecha=r=>{if(!fim){fim=true;clearTimeout(t);resolve(r)}};
+    const t=setTimeout(()=>{copia().then(c=>{if(c)fecha(c)},()=>{})},PRAZO);
+    net.then(async res=>{
+      if(fim)return;
+      if(aceita(res))return fecha(res);
+      let c=null;try{c=await copia()}catch(x){}
+      fecha(c||res);
+    },async()=>{
+      if(fim)return;
+      let c=null;try{c=await copia()}catch(x){}
+      fecha(c||semRede());
+    });
+  });
+}
 self.addEventListener('fetch',e=>{
   const req=e.request,u=new URL(req.url);
   if(req.method!=='GET'||u.origin!==location.origin)return;
   if(u.pathname.startsWith('/api/')||u.pathname.startsWith('/cdn-cgi/')||u.pathname.startsWith('/oauth-retorno'))return; // dados e login: sempre direto da rede
   if(req.mode==='navigate'){
-    // rede primeiro (o Access precisa poder pedir login); se a rede demorar mais de 4 s ou falhar, usa a cópia guardada (e a rede segue atualizando a cópia)
-    const net=fetch(req).then(res=>{
-      if(boa(res)&&!res.redirected){const c=res.clone(),c2=res.clone();caches.open(V).then(x=>{x.put('./',c);x.put('./index.html',c2)})}
-      return res;
-    });
-    net.catch(()=>{});e.waitUntil(net.catch(()=>{}));
-    const copia=()=>caches.match('./').then(r=>r||caches.match('./index.html'));
-    e.respondWith(Promise.race([net,new Promise((_,rej)=>setTimeout(()=>rej(new Error('lento')),4000))]).catch(async()=>{
-      const c=await copia();if(c)return c;
-      try{return await net}catch(err){return new Response('Sem conexão e sem cópia guardada. Abra o app uma vez com internet.',{status:503,headers:{'content-type':'text/plain; charset=utf-8'}})}
-    }));
+    // rede primeiro (o Access precisa poder pedir login); se a rede demorar mais de 4 s ou falhar, usa a página guardada desta versão
+    e.respondWith(redeOuCopia(e,req,()=>true,()=>new Response('Sem conexão e sem cópia guardada. Abra o app uma vez com internet.',{status:503,headers:{'content-type':'text/plain; charset=utf-8'}}),()=>daVersao('./').then(r=>r||daVersao('./index.html'))));
     return;
   }
-  if(u.pathname.endsWith('/lib/calc.js')||/\/(app|desk)\.css$/.test(u.pathname)||/\/js\/[^/]+\.js$/.test(u.pathname)){ // código do app e cálculo: rede primeiro (nunca fica diferente do servidor); sem rede, usa a cópia guardada
-    e.respondWith(fetch(req).then(res=>{if(boa(res)){const c=clean(res.clone());caches.open(V).then(x=>x.put(req,c))}return res}).catch(()=>caches.match(req,{ignoreSearch:true})));
+  if(u.pathname.endsWith('/lib/calc.js')||/\/(app|desk)\.css$/.test(u.pathname)||/\/js\/[^/]+\.js$/.test(u.pathname)){ // código do app e cálculo: rede primeiro com prazo de 4 s; sem rede (ou lenta), a cópia desta versão
+    e.respondWith(redeOuCopia(e,req,boa,()=>Response.error()));
     return;
   }
-  e.respondWith(caches.match(req,{ignoreSearch:true}).then(r=>r||fetch(req).then(res=>{
+  e.respondWith(daVersao(req).then(r=>r||fetch(req).then(res=>{
     if(boa(res)){const c=clean(res.clone());caches.open(V).then(x=>x.put(req,c))}
     return res;
   })));

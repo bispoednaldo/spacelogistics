@@ -61,9 +61,30 @@ export const TABELAS = [
   `CREATE TABLE IF NOT EXISTS pagamentos (usuario_id TEXT NOT NULL, mes TEXT NOT NULL, q INTEGER NOT NULL, valor REAL,
      pago_em TEXT NOT NULL DEFAULT (datetime('now')), por_id TEXT, PRIMARY KEY (usuario_id, mes, q))`,
   'CREATE INDEX IF NOT EXISTS ix_pag_mes ON pagamentos(mes)',
+  // limites de plausibilidade no banco (mesmos da migração 0003): recusam valores negativos/absurdos em linhas NOVAS ou ALTERADAS;
+  // dados antigos não são revalidados. Idempotentes (IF NOT EXISTS); SQLite não permite acrescentar CHECK a tabela existente.
+  `CREATE TRIGGER IF NOT EXISTS trg_dias_limites_i BEFORE INSERT ON dias
+   WHEN NEW.ent < 0 OR NEW.fal < 0 OR NEW.par < 0 OR NEW.hr < 0 OR NEW.un < 0
+   BEGIN SELECT RAISE(ABORT, 'dias: valor negativo'); END`,
+  `CREATE TRIGGER IF NOT EXISTS trg_dias_limites_u BEFORE UPDATE ON dias
+   WHEN NEW.ent < 0 OR NEW.fal < 0 OR NEW.par < 0 OR NEW.hr < 0 OR NEW.un < 0
+   BEGIN SELECT RAISE(ABORT, 'dias: valor negativo'); END`,
+  `CREATE TRIGGER IF NOT EXISTS trg_rotas_limites_i BEFORE INSERT ON dia_rotas
+   WHEN NEW.un < 0 OR NEW.fx < 0 OR NEW.ent < 0 OR NEW.fal < 0 OR NEW.par < 0 OR NEW.km < 0 OR NEW.hr < 0
+   BEGIN SELECT RAISE(ABORT, 'dia_rotas: valor negativo'); END`,
+  `CREATE TRIGGER IF NOT EXISTS trg_rotas_limites_u BEFORE UPDATE ON dia_rotas
+   WHEN NEW.un < 0 OR NEW.fx < 0 OR NEW.ent < 0 OR NEW.fal < 0 OR NEW.par < 0 OR NEW.km < 0 OR NEW.hr < 0
+   BEGIN SELECT RAISE(ABORT, 'dia_rotas: valor negativo'); END`,
+  `CREATE TRIGGER IF NOT EXISTS trg_empresas_limites_i BEFORE INSERT ON empresas
+   WHEN NEW.un < 0 OR NEW.fx < 0 OR NEW.meta_ganho < 0 OR NEW.meta_suc < 0 OR NEW.meta_suc > 100
+   BEGIN SELECT RAISE(ABORT, 'empresas: valor fora do limite'); END`,
+  `CREATE TRIGGER IF NOT EXISTS trg_empresas_limites_u BEFORE UPDATE ON empresas
+   WHEN NEW.un < 0 OR NEW.fx < 0 OR NEW.meta_ganho < 0 OR NEW.meta_suc < 0 OR NEW.meta_suc > 100
+   BEGIN SELECT RAISE(ABORT, 'empresas: valor fora do limite'); END`,
 ];
 // sobe quando TABELAS/MIGRAR mudarem de forma que exija rodar o DDL de novo
-export const VERSAO_ESQUEMA = 3;
+// 4 = gatilhos de limites também em bancos criados pela API (v3 -> v4 só acrescenta os gatilhos, sem tocar nos dados)
+export const VERSAO_ESQUEMA = 4;
 
 const N = (c, p, d = 0) => `COALESCE(json_extract(${c},'${p}'),${d})`;
 const T = (c, p) => `COALESCE(json_extract(${c},'${p}'),'')`;

@@ -4,10 +4,10 @@ import * as AuthSession from 'expo-auth-session';
 import * as SecureStore from 'expo-secure-store';
 import * as WebBrowser from 'expo-web-browser';
 import { AppState, Linking, Platform } from 'react-native';
-import { API_PADRAO } from './config';
+import { API_PADRAO, EQUIPE } from './config';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { ESPERA_AJUDA_MS, MSG, RETORNO_APP, analisarRetorno, param, escolherRetorno, retornoWeb, type Modo } from './loginLogica';
+import { ESPERA_AJUDA_MS, MSG, RETORNO_APP, analisarRetorno, param, escolherRetorno, retornoWeb, decidirRetomada, clienteReaproveitavel, lerCliente, lerPedido, pedidoVigente, type Modo, type Pedido } from './loginLogica';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -77,8 +77,11 @@ const usados = new Set<string>();
 let falhasSeguidas = 0;
 function ouvirLinks() { // um só ouvinte para o app todo: não duplica e não perde links que chegam fora de uma espera
   if (ouvindo) return; ouvindo = true;
-  Linking.addEventListener('url', (e) => { if (e.url) { ultimoLink = e.url; espera?.checar(); } });
+  Linking.addEventListener('url', (e) => { if (e.url) { ultimoLink = e.url; if (espera) espera.checar(); else aoLinkSolto?.(); } });
 }
+// Link do app que chega sem uma espera em andamento (o Android matou o app com o navegador aberto): quem assina tenta retomar.
+let aoLinkSolto: (() => void) | null = null;
+export const assinarLinkSolto = (f: () => void) => { aoLinkSolto = f; ouvirLinks(); return () => { if (aoLinkSolto === f) aoLinkSolto = null; }; };
 // "Já autorizei, continuar": lê o link de novo. Devolve false se nada chegou.
 export const jaAutorizei = async () => (espera ? espera.checar() : false);
 export const reiniciarLogin = () => espera?.reiniciar();
@@ -142,8 +145,9 @@ async function descobrir(base: string) {
 
 // limpar: encerra antes o login guardado no navegador (Access), para pedir o e-mail de novo. O encerramento e o
 // pedido de acesso seguem numa só aba (logout → logout do app → autorização): sem tela intermediária do Access.
-const EQUIPE = 'https://space-logistics.cloudflareaccess.com';
 const MODO_OK = 'login_modo_ok';
+const PEDIDO = 'pedido_login', CLIENTE = 'cliente_access';
+const apagarPedido = () => apagar(PEDIDO).catch(() => {});
 export async function entrar(base: string, limpar = false) {
   const meta = await descobrir(base);
   for (;;) {
@@ -157,22 +161,33 @@ export async function entrar(base: string, limpar = false) {
       return;
     } catch (e: any) {
       registrarLogin('falhou: ' + String(e?.message).slice(0, 120));
+      await AsyncStorage.removeItem(CLIENTE).catch(() => {}); // após qualquer falha, o próximo pedido registra um cliente novo
       if (e?.contaFalha) falhasSeguidas++;
       if (e instanceof ErroReinicio) continue; // "Entrar de novo": cliente novo e o outro caminho de retorno
       throw e;
     }
   }
 }
-// Cada tentativa registra um cliente NOVO e um pedido novo (state/PKCE): nada de uma tentativa falha é reaproveitado.
-async function tentativa(base: string, meta: { authorization_endpoint: string; token_endpoint: string; registration_endpoint: string }, limpar: boolean, modo: Modo) {
+// O pedido (state/PKCE) é novo a cada tentativa e fica guardado no SecureStore até terminar, para o login poder
+// ser retomado se o Android matar o app enquanto o navegador está aberto. O cliente do Access é reaproveitado
+// (mesmo retorno, menos de 24 h) para não acumular clientes; após qualquer falha, um novo é registrado.
+type Meta = { authorization_endpoint: string; token_endpoint: string; registration_endpoint: string };
+async function tentativa(base: string, meta: Meta, limpar: boolean, modo: Modo) {
   const uri = modo === 'web' ? retornoWeb(base) : redirectUri();
-  const reg = await buscar(meta.registration_endpoint, {
-    method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ client_name: 'Space Logistics (app)', redirect_uris: [uri], token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'] }),
-  }, 'registro do aplicativo');
-  if (!reg.ok && modo === 'web') { registrarLogin(`Access recusou o retorno pelo site (código ${reg.status}): usando o link do app`); throw new ErroReinicio(); }
-  if (!reg.ok) throw new Error(`O servidor recusou o acesso do aplicativo (código ${reg.status}). Avise o gestor.`);
-  const { client_id } = await reg.json(); registrarLogin('aplicativo registrado no Access');
+  const agora = Date.now();
+  const antigo = lerCliente(await AsyncStorage.getItem(CLIENTE).catch(() => null));
+  let client_id: string;
+  if (clienteReaproveitavel(antigo, uri, base, agora)) { client_id = antigo!.clientId; registrarLogin('aplicativo já registrado no Access: reaproveitando'); }
+  else {
+    const reg = await buscar(meta.registration_endpoint, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ client_name: 'Space Logistics (app)', redirect_uris: [uri], token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'] }),
+    }, 'registro do aplicativo');
+    if (!reg.ok && modo === 'web') { registrarLogin(`Access recusou o retorno pelo site (código ${reg.status}): usando o link do app`); throw new ErroReinicio(); }
+    if (!reg.ok) throw new Error(`O servidor recusou o acesso do aplicativo (código ${reg.status}). Avise o gestor.`);
+    client_id = (await reg.json()).client_id; registrarLogin('aplicativo registrado no Access');
+    await AsyncStorage.setItem(CLIENTE, JSON.stringify({ clientId: client_id, redirectUri: uri, base, em: agora })).catch(() => {});
+  }
   const req = new AuthSession.AuthRequest({ clientId: client_id, redirectUri: uri, usePKCE: true, scopes: [], extraParams: { resource: base } });
   const url = await req.makeAuthUrlAsync({ authorizationEndpoint: meta.authorization_endpoint });
   let inicio = url;
@@ -181,17 +196,53 @@ async function tentativa(base: string, meta: { authorization_endpoint: string; t
     const noApp = `${base}/cdn-cgi/access/logout?returnTo=${encodeURIComponent(url)}`;
     inicio = `${EQUIPE}/cdn-cgi/access/logout?returnTo=${encodeURIComponent(noApp)}`;
   }
-  const volta = await abrirLogin(inicio, req.state);
-  const r = analisarRetorno(volta, req.state, new Set());
-  if (r.tipo === 'erro') throw Object.assign(new Error(r.msg), { contaFalha: true });
-  if (r.tipo !== 'codigo') throw Object.assign(new Error(MSG.semCodigo), { contaFalha: true });
-  registrarLogin('trocando o código pelo acesso…');
+  try {
+    await gravar(PEDIDO, JSON.stringify({ clientId: client_id, state: req.state, codeVerifier: req.codeVerifier!, redirectUri: uri, modo, base, tokenEndpoint: meta.token_endpoint, em: Date.now() } satisfies Pedido)).catch(() => registrarLogin('não foi possível guardar o pedido de login'));
+    const volta = await abrirLogin(inicio, req.state);
+    const r = analisarRetorno(volta, req.state, new Set());
+    if (r.tipo === 'erro') throw Object.assign(new Error(r.msg), { contaFalha: true });
+    if (r.tipo !== 'codigo') throw Object.assign(new Error(MSG.semCodigo), { contaFalha: true });
+    registrarLogin('trocando o código pelo acesso…');
+    await trocarCodigo({ clientId: client_id, redirectUri: uri, codeVerifier: req.codeVerifier!, base, tokenEndpoint: meta.token_endpoint }, r.code);
+  } finally { await apagarPedido(); }
+}
+async function trocarCodigo(p: { clientId: string; redirectUri: string; codeVerifier: string; base: string; tokenEndpoint: string }, code: string) {
   const tk = await comPrazo(AuthSession.exchangeCodeAsync(
-    { clientId: client_id, code: r.code, redirectUri: uri, extraParams: { code_verifier: req.codeVerifier!, resource: base } },
-    { tokenEndpoint: meta.token_endpoint }), 'troca do código');
-  await salvar({ base, clientId: client_id, token: tk.getRequestConfig(), tokenEndpoint: meta.token_endpoint });
+    { clientId: p.clientId, code, redirectUri: p.redirectUri, extraParams: { code_verifier: p.codeVerifier, resource: p.base } },
+    { tokenEndpoint: p.tokenEndpoint }), 'troca do código');
+  await salvar({ base: p.base, clientId: p.clientId, token: tk.getRequestConfig(), tokenEndpoint: p.tokenEndpoint });
   registrarLogin('acesso recebido e guardado');
 }
+
+// Retoma o login guardado: ao abrir o app ou voltar ao primeiro plano com um link do app cujo state bate com o pedido
+// guardado. Devolve o endereço do servidor se concluiu; null se não há o que retomar; lança erro se o login falhou.
+let retomando: Promise<string | null> | null = null;
+export const retomarLogin = (): Promise<string | null> => {
+  if (espera) return Promise.resolve(null); // há uma espera em andamento neste processo: ela cuida do retorno
+  retomando ??= (async () => {
+    const p = lerPedido(await ler(PEDIDO).catch(() => null));
+    if (!p) return null;
+    if (!pedidoVigente(p, Date.now())) { registrarLogin('pedido de login guardado venceu: descartado'); await apagarPedido(); return null; }
+    ouvirLinks();
+    for (const u of [ultimoLink, await Linking.getInitialURL().catch(() => null)]) {
+      const d = decidirRetomada(p, u, Date.now(), usados);
+      if (d.acao === 'ignorar' || d.acao === 'expirado') continue;
+      usados.add(u!);
+      registrarLogin('retomando o login guardado: ' + descreverLink(u, p.state));
+      try {
+        if (d.acao === 'erro') throw new Error(d.msg);
+        await trocarCodigo(p, d.code);
+        return p.base;
+      } catch (e: any) {
+        registrarLogin('retomada falhou: ' + String(e?.message).slice(0, 120));
+        await AsyncStorage.removeItem(CLIENTE).catch(() => {});
+        throw e;
+      } finally { await apagarPedido(); }
+    }
+    return null;
+  })().finally(() => { retomando = null; });
+  return retomando;
+};
 const salvar = (s: Sessao) => gravar(K, JSON.stringify(s));
 export async function sair() {
   await renovando?.catch(() => null); // senão uma renovação em curso regravaria a sessão apagada

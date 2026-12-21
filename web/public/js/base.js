@@ -87,8 +87,9 @@ const MSG={email_invalido:'E-mail inválido.',sem_perfil:'Marque pelo menos um p
   erro_interno:'O servidor não conseguiu gravar este envio.',config_invalida:'Configuração inválida. Recarregue a página.',
   motivo_obrigatorio:'Informe o motivo do pedido.',mes_fechado:'Este mês está fechado. Peça ao gestor para liberar a edição.',retroativo:'Lançamento retroativo: peça ao gestor para liberar este dia.',periodo_invalido:'Período inválido.',mes_invalido:'Mês inválido.',escopo_invalido:'Escolha dia, semana ou mês.',data_invalida:'Data inválida.',conflito:'Este dia foi alterado em outro lugar.',data_ocupada:'Já existe um registro na nova data. Abra-o para editar.',
   csrf:'Requisição recusada. Atualize a página.',grande:'Arquivo grande demais.',
-  meta_invalida:'Meta inválida. Confira os valores.',quinzena_invalida:'Quinzena inválida.',pago_invalido:'Pedido de pagamento inválido.',mes_futuro:'Esse mês ainda não chegou.',valor_invalido:'Valor pago inválido.',valor_implausivel:'Valor fora do permitido.'};
-const errMsg=e=>e.tipo==='rede'?'Sem conexão. A alteração fica pendente e é enviada quando a conexão voltar.':e.tipo==='sessao'?'Sua sessão expirou. Recarregue a página para entrar de novo.':(MSG[e.codigo]||(e.dados&&typeof e.dados.msg==='string'&&e.dados.msg)||'Não foi possível concluir ('+(e.codigo||'erro')+').');
+  meta_invalida:'Meta inválida. Confira os valores.',quinzena_invalida:'Quinzena inválida.',pago_invalido:'Pedido de pagamento inválido.',mes_futuro:'Esse mês ainda não chegou.',valor_invalido:'Valor pago inválido.',valor_implausivel:'Valor fora do permitido.',
+  empresas_vazias:'Não é possível salvar sem nenhuma empresa. Mantenha ao menos uma.',empresa_repetida:'Há duas empresas com o mesmo identificador. Revise o cadastro.',caminho_invalido:'Endereço inválido.',muitos_pedidos:'Você já tem muitos pedidos abertos. Aguarde o gestor responder.',acesso_indisponivel:'Servidor temporariamente indisponível. O que falta enviar continua guardado e será enviado de novo.'};
+const errMsg=e=>e.tipo==='rede'&&e.codigo==='acesso_indisponivel'?MSG.acesso_indisponivel:e.tipo==='rede'?'Sem conexão. A alteração fica pendente e é enviada quando a conexão voltar.':e.tipo==='sessao'?'Sua sessão expirou. Recarregue a página para entrar de novo.':(MSG[e.codigo]||(e.dados&&typeof e.dados.msg==='string'&&e.dados.msg)||'Não foi possível concluir ('+(e.codigo||'erro')+').');
 // anuncia mudanças de tela/mês para leitores de tela
 function anunciar(t){const l=document.getElementById('live');if(!l)return;l.textContent='';setTimeout(()=>{l.textContent=t},30)}
 /* ---------- avisos (toasts) ----------
@@ -99,7 +100,27 @@ const AV_MIN=8000,AV_MAX_MS=30000,AV_POR_CHAR=60,AV_DESFAZER=10000,AV_PILHA=3,AV
 let AVS=[];
 const avMs=t=>Math.min(AV_MAX_MS,Math.max(AV_MIN,String(t).length*AV_POR_CHAR));
 function avSalva(){try{const L=AVS.filter(a=>a.erro&&!a.acao).map(a=>({t:a.texto,c:a.criado}));if(L.length)sessionStorage.setItem(AV_SK,JSON.stringify(L));else sessionStorage.removeItem(AV_SK)}catch(e){}}
-function avPinta(){const x=$('#toast');if(x)x.hidden=!AVS.length;avSalva()}
+function avPinta(){const x=$('#toast');if(x)x.hidden=!AVS.length;avAncora();avSalva()}
+/* o <dialog> modal vai para a camada superior do navegador e deixa o resto da página inerte: um aviso fora dele ficaria escondido e sem toque.
+   Por isso, com janela modal aberta, o próprio #toast passa a morar dentro da última janela aberta (e volta ao <body> quando ela fecha). */
+const avPilhaDlg=[];
+function avAncora(){
+  const x=$('#toast');if(!x)return;
+  for(let i=avPilhaDlg.length-1;i>=0;i--)if(!avPilhaDlg[i].open||!avPilhaDlg[i].isConnected)avPilhaDlg.splice(i,1);
+  const alvo=avPilhaDlg.length?avPilhaDlg[avPilhaDlg.length-1]:document.body;
+  if(x.parentNode!==alvo)alvo.append(x);
+}
+try{
+  const P=window.HTMLDialogElement&&window.HTMLDialogElement.prototype;
+  if(P&&!P.__avAncora){
+    P.__avAncora=true;
+    const sm=P.showModal,cl=P.close;
+    if(sm)P.showModal=function(...a){const r=sm.apply(this,a);const i=avPilhaDlg.indexOf(this);if(i>=0)avPilhaDlg.splice(i,1);if(this.open)avPilhaDlg.push(this);avAncora();return r};
+    if(cl)P.close=function(...a){const r=cl.apply(this,a);avAncora();return r};
+  }
+  document.addEventListener('close',avAncora,true); // fechou sozinha (Esc, formulário)
+  document.addEventListener('cancel',()=>setTimeout(avAncora,0),true);
+}catch(e){}
 function avFecha(a){clearTimeout(a.timer);if(a.el.parentNode)a.el.remove();AVS=AVS.filter(y=>y!==a);avPinta()}
 function avArma(a){clearTimeout(a.timer);if(a.erro||a.hold.size)return;a.ini=Date.now();a.timer=setTimeout(()=>avFecha(a),a.rest)}
 function avSegura(a,fonte,on){
@@ -113,7 +134,7 @@ function avNovo(texto,{erro=false,rotulo='',fn=null,ms=0}={}){
   const dup=AVS.find(a=>a.texto===texto&&a.erro===erro&&!a.acao&&!rotulo);
   if(dup){dup.criado=Date.now();dup.rest=ms||avMs(texto);avArma(dup);return dup}
   const el=document.createElement('div');el.className='tm'+(erro?' erro':'');
-  el.setAttribute('role',erro?'alert':'status');
+  el.setAttribute('role',erro?'alert':'status'); // o contêiner #toast não é região viva: cada aviso se anuncia sozinho (sem leitura dupla)
   const sp=document.createElement('span');sp.className='tt';sp.textContent=texto;el.append(sp);
   const a={el,texto,erro,acao:!!rotulo,criado:Date.now(),rest:ms||avMs(texto),hold:new Set(),timer:0,ini:0};
   if(rotulo){const bt=document.createElement('button');bt.type='button';bt.className='ta';bt.textContent=rotulo;bt.onclick=()=>{avFecha(a);fn&&fn()};el.append(bt)}
@@ -245,7 +266,7 @@ document.addEventListener('click',async ev=>{
   await flush();await carregar(true);
 });
 // versão do aplicativo web (a mesma do cache em sw.js; um teste confere que as duas andam juntas)
-const WEB_VERSAO='p81';
+const WEB_VERSAO='p82';
 // nova versão do app: o service worker novo assumiu o controle; avisa e deixa recarregar quando não há formulário aberto
 let novaVersaoAvisada=false;
 function avisarNovaVersao(){

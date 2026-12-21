@@ -1,7 +1,7 @@
 -- Tabela interna de versões + limites de plausibilidade no banco.
 -- Segura e aditiva: só cria a tabela `meta` e gatilhos (SQLite não permite acrescentar CHECK a tabela existente).
 -- Os gatilhos só olham linhas novas ou alteradas; dados antigos não são tocados nem revalidados.
--- Aplicar: npx wrangler d1 migrations apply entregas --remote
+-- Aplicar: npx wrangler d1 migrations apply spacelogistics --remote
 CREATE TABLE IF NOT EXISTS meta (chave TEXT PRIMARY KEY, valor TEXT NOT NULL);
 
 CREATE TRIGGER IF NOT EXISTS trg_dias_limites_i BEFORE INSERT ON dias

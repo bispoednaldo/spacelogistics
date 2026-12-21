@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { handle, _manutencao, _limpaLimite } from '../server/api.js';
-import { novoD1 } from './d1shim.mjs';
+import { novoD1, comVersao } from './d1shim.mjs';
 import { criarEmissor } from './jwt.mjs';
 
 // relógio fixo: "hoje" (Brasília) = 2026-12-01; dias anteriores são retroativos para o motorista
@@ -8,15 +8,26 @@ const _t0 = Date.now(), _agora = Date.now; Date.now = () => Date.UTC(2026, 11, 1
 const TEAM = 'equipe.cloudflareaccess.com', AUD = 'aud123';
 const em = criarEmissor(TEAM, AUD);
 const realFetch = globalThis.fetch; let jwksHits = 0;
-globalThis.fetch = async (u, ...r) => String(u).includes('/cdn-cgi/access/certs') ? (jwksHits++, new Response(JSON.stringify(em.jwks))) : realFetch(u, ...r);
+// jwksFalha = host cujo /certs falha (rede fora do ar); emissores extras por host em emPorHost
+const emPorHost = {}; let jwksFalha = '';
+globalThis.fetch = async (u, ...r) => {
+  if (!String(u).includes('/cdn-cgi/access/certs')) return realFetch(u, ...r);
+  jwksHits++; const host = new URL(String(u)).hostname;
+  if (jwksFalha && host === jwksFalha) throw new TypeError('fetch failed');
+  return new Response(JSON.stringify((emPorHost[host] || em).jwks));
+};
 
 const env = { DB: novoD1(new URL('../schema.sql', import.meta.url).pathname), TEAM_DOMAIN: TEAM, POLICY_AUD: AUD, GESTOR_INICIAL: 'chefe@x.com', PERMITIR_DATA_FUTURA: '1' };
 const call = async (email, method, path, body, hdr = {}) => {
+  if (!hdr['x-sem-v']) path = comVersao(env.DB, method, path);
+  delete hdr['x-sem-v'];
   const h = { 'x-app': '1', 'content-type': 'application/json', ...hdr };
   if (email) h['cf-access-jwt-assertion'] = em.emitir(email);
   const r = await handle(new Request('https://app.exemplo.com' + path, { method, headers: h, body: body ? JSON.stringify(body) : undefined }), env);
   return { s: r.status, j: await r.json() };
 };
+const semGatilhos = (d) => { for (const r of d._db.prepare("SELECT name FROM sqlite_master WHERE type='trigger'").all()) d._db.exec('DROP TRIGGER ' + r.name); };
+const nomesGatilhos = (d) => d._db.prepare("SELECT name FROM sqlite_master WHERE type='trigger' ORDER BY name").all().map((x) => x.name);
 let ok = 0; const T = async (nome, f) => { _limpaLimite(); await f(); ok++; console.log('✓', nome); };
 
 await T('sem token → 401', async () => assert.equal((await call(null, 'GET', '/api/boot')).s, 401));
@@ -76,7 +87,7 @@ await T('conflito de versão: 409 sem sobrescrever; reenvio igual e cliente anti
   r = await call('chefe@x.com', 'PUT', p + '?v=' + encodeURIComponent(v1), c(99)); assert.equal(r.s, 409); assert.equal(r.j.erro, 'conflito'); assert.equal(r.j.atual.ent, 20);
   assert.equal((await call('chefe@x.com', 'PUT', p + '?v=' + encodeURIComponent(v1), c(20))).s, 200, 'mesmo conteúdo já gravado');
   assert.equal((await call('chefe@x.com', 'DELETE', p + '?v=' + encodeURIComponent(v1))).s, 409);
-  assert.equal((await call('chefe@x.com', 'PUT', p, c(30))).s, 200, 'sem v (app antigo)');
+  r = await call('chefe@x.com', 'PUT', p, c(30), { 'x-sem-v': 1 }); assert.equal(r.s, 409, 'sem v em dia existente'); assert.equal(r.j.erro, 'conflito'); assert.equal(r.j.atual.ent, 20);
   assert.equal((await call('chefe@x.com', 'DELETE', p)).s, 200);
 });
 await T('boot do motorista: só os dele, sem metas, sem e-mails alheios', async () => {
@@ -380,7 +391,7 @@ await T('índice por empresa existe (migrations e esquema em runtime)', async ()
   const ix = (await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name='idx_rotas_emp'").all()).results;
   assert.equal(ix.length, 1);
   const fs = await import('node:fs'); const mig = fs.readdirSync(new URL('../migrations/', import.meta.url)).sort();
-  assert.deepEqual(mig, ['0001_esquema_base.sql', '0002_indice_rotas_empresa.sql', '0003_meta_e_limites.sql', '0004_meta_pessoal_e_pagamentos.sql']);
+  assert.deepEqual(mig, ['0001_esquema_base.sql', '0002_indice_rotas_empresa.sql', '0003_meta_e_limites.sql', '0004_meta_pessoal_e_pagamentos.sql', '0005_gatilhos_limites_idempotente.sql']);
 });
 await T('limite de escritas: 121ª em 1 min → 429 com retry-after; leitura não conta', async () => {
   let ultimo;
@@ -423,7 +434,7 @@ await T('JWKS: busca lenta estoura em 3 s (não prende a requisição)', async (
   globalThis.fetch = (u, o) => String(u).includes('lento.cloudflareaccess.com') ? new Promise((_, rej) => o.signal.addEventListener('abort', () => rej(new Error('abort')))) : f(u, o);
   try {
     const t0 = performance.now();
-    assert.equal(await comToken(em.emitir('g2@x.com'), { ...env, TEAM_DOMAIN: 'lento.cloudflareaccess.com' }), 401);
+    assert.equal(await comToken(em.emitir('g2@x.com'), { ...env, TEAM_DOMAIN: 'lento.cloudflareaccess.com' }), 503); // lentidão das chaves não é token inválido
     const ms = performance.now() - t0; assert.ok(ms >= 2900 && ms < 6000, 'demorou ' + ms);
   } finally { globalThis.fetch = f; }
 });
@@ -592,17 +603,18 @@ await T('retenção da auditoria: uma só regra, 730 dias, na manutenção (grav
   assert.equal((await env.DB.prepare("SELECT COUNT(*) c FROM auditoria WHERE resumo IN ('meio','nova')").first()).c, 2, '600 dias fica (730)');
 });
 await T('esquema: versão já aplicada não roda DDL por requisição; versão antiga reaplica', async () => {
-  assert.equal((await env.DB.prepare("SELECT valor FROM meta WHERE chave='esquema'").first()).valor, '3');
+  assert.equal((await env.DB.prepare("SELECT valor FROM meta WHERE chave='esquema'").first()).valor, '4');
   const sqls = []; const novoWrap = () => ({ _db: env.DB._db, batch: (l) => env.DB.batch(l), prepare: (q) => (sqls.push(q), env.DB.prepare(q)) });
   const r = await handle(new Request('https://app.exemplo.com/api/boot', { headers: { 'cf-access-jwt-assertion': em.emitir(G2) } }), { ...env, DB: novoWrap() });
   assert.equal(r.status, 200); assert.equal(sqls.filter((q) => /^\s*(CREATE|DROP|ALTER|PRAGMA)/i.test(q)).length, 0, 'nenhum DDL/PRAGMA');
   await env.DB.prepare("UPDATE meta SET valor='1' WHERE chave='esquema'").run(); sqls.length = 0;
   await handle(new Request('https://app.exemplo.com/api/boot', { headers: { 'cf-access-jwt-assertion': em.emitir(G2) } }), { ...env, DB: novoWrap() });
   assert.ok(sqls.some((q) => /CREATE TABLE IF NOT EXISTS/i.test(q)), 'refez o esquema');
-  assert.equal((await env.DB.prepare("SELECT valor FROM meta WHERE chave='esquema'").first()).valor, '3');
+  assert.equal((await env.DB.prepare("SELECT valor FROM meta WHERE chave='esquema'").first()).valor, '4');
 });
 await T('migração 0003: CHECKs seguros (gatilhos) recusam negativos e deixam dados antigos em paz', async () => {
   const fs = await import('node:fs'), d = novoD1(new URL('../schema.sql', import.meta.url).pathname);
+  semGatilhos(d); // banco "antigo": ainda sem os gatilhos
   d._db.exec("INSERT INTO usuarios (id,email) VALUES ('u','u@x.com'); INSERT INTO dias (usuario_id,data,ent) VALUES ('u','2026-01-01',-5); INSERT INTO empresas (id,nome) VALUES ('e','E');"); // dado antigo ruim
   const sql = fs.readFileSync(new URL('../migrations/0003_meta_e_limites.sql', import.meta.url), 'utf8');
   d._db.exec(sql); d._db.exec(sql); // idempotente
@@ -739,5 +751,178 @@ await T('Access configurado pelos nomes em português (DOMINIO_EQUIPE/POLITICA_A
   assert.equal(r.status, 200);
   const r2 = await handle(new Request('https://a.com/api/boot', { headers: { 'cf-access-jwt-assertion': em.emitir('chefe@x.com') } }), { ...e2, POLITICA_AUD: 'outra' });
   assert.equal(r2.status, 401);
+});
+
+/* ===================== revisão independente: achados 1 a 9 ===================== */
+const novoEnv = (extra = {}) => ({ DB: novoD1(new URL('../schema.sql', import.meta.url).pathname), TEAM_DOMAIN: TEAM, POLICY_AUD: AUD, GESTOR_INICIAL: 'chefe@x.com', PERMITIR_DATA_FUTURA: '1', ...extra });
+const callE = async (e, email, method, path, body, hdr = {}, emissor = em) => {
+  const h = { 'x-app': '1', 'content-type': 'application/json', ...hdr };
+  if (email && !h['cf-access-jwt-assertion']) h['cf-access-jwt-assertion'] = emissor.emitir(email);
+  const r = await handle(new Request('https://app.exemplo.com' + path, { method, headers: h, body: body ? JSON.stringify(body) : undefined }), e);
+  return { s: r.status, j: await r.json(), h: r.headers };
+};
+
+await T('1) PUT /config com empresas:[] não apaga nada quando já há empresas (400 empresas_vazias)', async () => {
+  const e = novoEnv(), c = (m, p, b) => callE(e, 'chefe@x.com', m, p, b);
+  assert.equal((await c('PUT', '/api/config', { empresas: [{ id: 'ea', nome: 'A', un: 4, regras: [{ dia: -1, min: 1, tipo: 'fixo', val: 5 }] }] })).s, 200);
+  const u = await c('POST', '/api/usuarios', { email: 'm@x.com', motorista: true, emps: ['ea'] }); assert.equal(u.s, 200);
+  const r = await c('PUT', '/api/config', { empresas: [] }); assert.equal(r.s, 400); assert.equal(r.j.erro, 'empresas_vazias');
+  const q = async (t) => (await e.DB.prepare(`SELECT COUNT(*) c FROM ${t}`).first()).c;
+  assert.deepEqual([await q('empresas'), await q('empresa_regras'), await q('usuario_empresas')], [1, 1, 1], 'nada foi apagado');
+  assert.equal((await c('PUT', '/api/config', { empresas: [{ id: 'ea', nome: 'A2', un: 5 }] })).s, 200, 'lista não vazia continua valendo');
+});
+await T('1) empresas:[] é aceito só enquanto o banco não tem empresas', async () => {
+  const e = novoEnv(); const r = await callE(e, 'chefe@x.com', 'PUT', '/api/config', { empresas: [] });
+  assert.equal(r.s, 200); assert.deepEqual(r.j.config.empresas, []);
+});
+await T('2) ids de empresa repetidos no PUT /config: 400 empresa_repetida (não 500) e nada muda', async () => {
+  const e = novoEnv(), c = (m, p, b) => callE(e, 'chefe@x.com', m, p, b);
+  await c('PUT', '/api/config', { empresas: [{ id: 'ea', nome: 'A', un: 4 }] });
+  for (const emps of [[{ id: 'ea', nome: 'A', regras: [{ dia: -1, min: 1, val: 1 }] }, { id: 'ea', nome: 'B', regras: [{ dia: -1, min: 2, val: 2 }] }], [{ id: 'x y', nome: 'A' }, { id: 'xy', nome: 'B' }], [{ nome: 'A' }, { id: 'e0', nome: 'B' }]]) {
+    const r = await c('PUT', '/api/config', { empresas: emps }); assert.equal(r.s, 400, JSON.stringify(emps)); assert.equal(r.j.erro, 'empresa_repetida');
+  }
+  const cfg = (await c('GET', '/api/boot')).j.config; assert.deepEqual(cfg.empresas.map((x) => [x.id, x.nome]), [['ea', 'A']]);
+  const b = await c('POST', '/api/backup', { v: 3, config: { empresas: [{ id: 'z', nome: 'Z' }, { id: 'z', nome: 'Z2' }] }, dias: [] }); assert.equal(b.j.erro, 'empresa_repetida', 'restauração também');
+});
+await T('3) falha da busca de chaves do Access vira 503 acesso_indisponivel (Retry-After 5); token inválido continua 401', async () => {
+  const H = 'falha.cloudflareaccess.com', em3 = criarEmissor(H, AUD); emPorHost[H] = em3;
+  const e = novoEnv({ TEAM_DOMAIN: H }), c = (email, tok) => callE(e, email, 'GET', '/api/boot', null, tok ? { 'cf-access-jwt-assertion': tok } : {}, em3);
+  jwksFalha = H;
+  let r = await c('chefe@x.com'); assert.equal(r.s, 503); assert.equal(r.j.erro, 'acesso_indisponivel'); assert.equal(r.h.get('retry-after'), '5');
+  assert.equal((await c('chefe@x.com', 'lixo.lixo.lixo')).s, 401, 'token malformado não depende das chaves');
+  assert.equal((await callE(e, null, 'GET', '/api/boot')).s, 401, 'sem token');
+  jwksFalha = '';
+  r = await c('chefe@x.com', em3.emitir('chefe@x.com', {}, 'k1', em3.outra)); assert.equal(r.s, 401); assert.equal(r.j.erro, 'nao_autenticado', 'assinatura de outra chave');
+  r = await c('chefe@x.com'); assert.equal(r.s, 200, 'voltou ao normal sem derrubar nada');
+  jwksFalha = H; // já há chaves em cache: token conhecido segue válido; kid desconhecido não consegue atualizar -> indisponível, não inválido
+  assert.equal((await c('chefe@x.com')).s, 200, 'cache cobre a queda');
+  r = await c('chefe@x.com', em3.emitir('chefe@x.com', {}, 'k9')); assert.equal(r.s, 503); assert.equal(r.h.get('retry-after'), '5');
+  jwksFalha = '';
+});
+await T('4) caminho malformado (%zz) é 400 caminho_invalido, antes de qualquer outra coisa', async () => {
+  const e = novoEnv();
+  for (const [m, p] of [['GET', '/api/%zz'], ['GET', '/api/dias/%E0%A4%A/2026-01-01'], ['PUT', '/api/config/%']]) {
+    const r = await callE(e, null, m, p); assert.equal(r.s, 400, p); assert.equal(r.j.erro, 'caminho_invalido');
+  }
+  assert.equal((await callE(novoEnv({ DB: undefined }), null, 'GET', '/api/%zz')).s, 400, 'nem o banco é consultado');
+  assert.equal((await callE(e, 'chefe@x.com', 'GET', '/api/bo%6Ft')).s, 200, 'escape válido continua funcionando');
+});
+await T('5) PUT de dia que já existe sem ?v: 409 conflito com o dia atual; dia novo sem ?v, exclusão, ?de= e desfazer seguem', async () => {
+  const e = novoEnv(), g = (m, p, b, h) => callE(e, 'chefe@x.com', m, p, b, h);
+  await g('PUT', '/api/config', { empresas: [{ id: 'ea', nome: 'A', un: 4 }] });
+  const id = (await g('POST', '/api/usuarios', { email: 'm@x.com', nome: 'M', motorista: true, emps: ['ea'] })).j.id;
+  const rota = (ent, ini = '08:00', fim = '10:00') => ({ rotas: [{ emp: 'ea', ent, fal: 0, ini, fim }] }), P = (d) => `/api/dias/${id}/${d}`;
+  let r = await g('PUT', P('2026-12-01'), rota(10)); assert.equal(r.s, 200, 'dia novo sem v'); const v1 = r.j.v;
+  r = await g('PUT', P('2026-12-01'), rota(99)); assert.equal(r.s, 409); assert.equal(r.j.erro, 'conflito'); assert.equal(r.j.atual.ent, 10); assert.equal(r.j.v, v1);
+  assert.equal((await g('GET', `/api/dias?de=2026-12-01&ate=2026-12-01`)).j.dias[0].dia.ent, 10, 'nada foi sobrescrito');
+  assert.equal((await g('PUT', P('2026-12-01') + '?v=' + encodeURIComponent(v1), rota(11))).s, 200, 'com v segue normal');
+  // mudança de data: origem existe e v ausente -> conflito; com v, move
+  const vo = (await g('GET', `/api/dias?de=2026-12-01&ate=2026-12-01`)).j.dias[0].v;
+  r = await g('PUT', P('2026-12-02') + '?de=2026-12-01', rota(12)); assert.equal(r.s, 409); assert.equal(r.j.erro, 'conflito');
+  assert.equal((await g('PUT', P('2026-12-02') + '?de=2026-12-01&v=' + encodeURIComponent(vo), rota(12))).s, 200);
+  assert.deepEqual((await g('GET', '/api/boot')).j.dias.map((d) => d.data), ['2026-12-02']);
+  // exclusão sem v continua permitida; depois o dia é novo de novo
+  assert.equal((await g('DELETE', P('2026-12-02'))).s, 200); assert.equal((await g('PUT', P('2026-12-02'), rota(13))).s, 200, 'recriar sem v');
+  // dois "dias novos" sem v ao mesmo tempo: só um vale (guarda na transação)
+  const dois = await Promise.all([14, 15].map((n) => g('PUT', P('2026-12-03'), rota(n)))); assert.deepEqual(dois.map((x) => x.s).sort(), [200, 409]);
+  // desfazer exclusão do motorista (sem v, dia inexistente) mantém o preço salvo
+  const mot = (m, p, b) => callE(e, 'm@x.com', m, p, b);
+  await g('PUT', '/api/config', { empresas: [{ id: 'ea', nome: 'A', un: 7 }] });
+  const dm = await mot('PUT', P('2026-12-01'), rota(20)); assert.equal(dm.s, 200, JSON.stringify(dm.j));
+  assert.equal((await mot('DELETE', P('2026-12-01'))).s, 200);
+  r = await mot('PUT', P('2026-12-01'), rota(20)); assert.equal(r.s, 200); assert.equal(r.j.dia.rotas[0].un, 7);
+  assert.equal((await mot('PUT', P('2026-12-01'), rota(21))).s, 409, 'motorista também precisa de v');
+});
+await T('6) TEAM_DOMAIN/DOMINIO_EQUIPE com "https://" e "/" no fim funcionam', async () => {
+  for (const v of ['https://' + TEAM, 'https://' + TEAM + '/', ' HTTPS://' + TEAM + '// ', TEAM + '/']) {
+    const e = novoEnv({ TEAM_DOMAIN: undefined, DOMINIO_EQUIPE: v });
+    assert.equal((await callE(e, 'chefe@x.com', 'GET', '/api/boot')).s, 200, JSON.stringify(v));
+    assert.equal((await callE({ ...e, TEAM_DOMAIN: v, DOMINIO_EQUIPE: undefined }, 'chefe@x.com', 'GET', '/api/boot')).s, 200);
+  }
+  assert.equal((await callE(novoEnv({ TEAM_DOMAIN: 'https://outra.com/' }), 'chefe@x.com', 'GET', '/api/boot')).s, 401, 'host errado continua recusado');
+});
+await T('7) pedidos de liberação: no máximo 20 abertos por motorista (429 muitos_pedidos); boot do gestor devolve os 200 mais recentes', async () => {
+  const e = novoEnv(), g = (m, p, b) => callE(e, 'chefe@x.com', m, p, b), mot = (m, p, b) => callE(e, 'm@x.com', m, p, b);
+  await g('PUT', '/api/config', { empresas: [{ id: 'ea', nome: 'A', un: 4 }] });
+  await g('POST', '/api/usuarios', { email: 'm@x.com', nome: 'M', motorista: true, emps: ['ea'] });
+  for (let d = 1; d <= 20; d++) { const r = await mot('POST', '/api/pedidos', { data: '2026-11-' + String(d).padStart(2, '0'), motivo: 'esqueci' }); assert.equal(r.s, 200, d + JSON.stringify(r.j)); }
+  let r = await mot('POST', '/api/pedidos', { data: '2026-11-21', motivo: 'esqueci' }); assert.equal(r.s, 429); assert.equal(r.j.erro, 'muitos_pedidos');
+  r = await mot('POST', '/api/pedidos', { data: '2026-11-05', motivo: 'esqueci' }); assert.equal(r.s, 200); assert.equal(r.j.repetido, true, 'repetir um pedido aberto não conta');
+  const abertos = (await e.DB.prepare("SELECT COUNT(*) c FROM pedidos_liberacao WHERE status='aberto'").first()).c; assert.equal(abertos, 20);
+  // resolver um libera vaga
+  const pid = (await g('GET', '/api/boot')).j.pedidos[0].id; assert.equal((await g('POST', '/api/pedidos/' + pid, { acao: 'recusar' })).s, 200);
+  assert.equal((await mot('POST', '/api/pedidos', { data: '2026-11-21', motivo: 'esqueci' })).s, 200);
+  // 250 pedidos abertos (de motoristas diferentes, direto no banco): o gestor recebe só os 200 mais recentes, em ordem cronológica
+  await e.DB.prepare('DELETE FROM pedidos_liberacao').run();
+  for (let i = 0; i < 250; i++) await e.DB.prepare("INSERT INTO pedidos_liberacao (id,mot_id,data,motivo,criado) VALUES (?,?,?,?,?)").bind('p' + i, 'x' + i, '2026-11-01', 'm', '2026-11-02 10:' + String(Math.floor(i / 60)).padStart(2, '0') + ':' + String(i % 60).padStart(2, '0')).run();
+  const ped = (await g('GET', '/api/boot')).j.pedidos;
+  assert.equal(ped.length, 200); assert.equal(ped[0].id, 'p50'); assert.equal(ped[199].id, 'p249');
+});
+await T('8) gatilhos de limites existem em banco criado pela API e o esquema v3 migra para v4 sem perder dados', async () => {
+  const fs = await import('node:fs'), { TABELAS } = await import('../server/esquema.js');
+  const doEsquema = TABELAS.filter((q) => /CREATE TRIGGER/.test(q)).map((q) => /TRIGGER IF NOT EXISTS (\w+)/.exec(q)[1]).sort();
+  assert.equal(doEsquema.length, 6);
+  const nomesDe = (arq) => [...fs.readFileSync(new URL('../' + arq, import.meta.url), 'utf8').matchAll(/CREATE TRIGGER IF NOT EXISTS (\w+)/g)].map((x) => x[1]).sort();
+  for (const arq of ['schema.sql', 'migrations/0003_meta_e_limites.sql', 'migrations/0005_gatilhos_limites_idempotente.sql']) assert.deepEqual(nomesDe(arq), doEsquema, arq);
+  // banco v3 de produção: criado pela API, sem gatilhos, com dados (inclusive um valor antigo ruim)
+  const e = novoEnv(); semGatilhos(e.DB); assert.deepEqual(nomesGatilhos(e.DB), []);
+  e.DB._db.exec("INSERT INTO meta (chave,valor) VALUES ('esquema','3')");
+  e.DB._db.exec("INSERT INTO usuarios (id,email,motorista) VALUES ('ux','mx@x.com',1); INSERT INTO empresas (id,nome,un) VALUES ('ea','A',4); INSERT INTO usuario_empresas VALUES ('ux','ea');"
+    + "INSERT INTO dias (usuario_id,data,ent,gan) VALUES ('ux','2026-10-01',-5,10),('ux','2026-10-02',7,30); INSERT INTO dia_rotas (usuario_id,data,ord,emp_id,ent) VALUES ('ux','2026-10-02',0,'ea',7)");
+  const antes = e.DB._db.prepare('SELECT * FROM dias ORDER BY data').all();
+  const r = await callE(e, 'chefe@x.com', 'GET', '/api/boot'); assert.equal(r.s, 200);
+  assert.deepEqual(nomesGatilhos(e.DB), doEsquema, 'gatilhos criados na 1ª requisição');
+  assert.equal(e.DB._db.prepare("SELECT valor FROM meta WHERE chave='esquema'").get().valor, '4');
+  assert.deepEqual(e.DB._db.prepare('SELECT * FROM dias ORDER BY data').all(), antes, 'dados intactos (inclusive o antigo ruim)');
+  assert.equal(e.DB._db.prepare('SELECT COUNT(*) c FROM dia_rotas').get().c, 1);
+  // 2ª requisição não refaz DDL; reaplicar é idempotente
+  for (const q of TABELAS) e.DB._db.exec(q);
+  assert.deepEqual(nomesGatilhos(e.DB), doEsquema);
+  // limites valem para o que é novo; gravação legítima passa
+  assert.throws(() => e.DB._db.exec("INSERT INTO dias (usuario_id,data,ent) VALUES ('ux','2026-10-03',-1)"), /negativo/);
+  assert.throws(() => e.DB._db.exec("UPDATE empresas SET meta_suc=101 WHERE id='ea'"), /fora do limite/);
+  const w = await callE(e, 'chefe@x.com', 'PUT', '/api/dias/ux/2026-10-04', { rotas: [{ emp: 'ea', ent: 0, fal: 0, par: 0, km: 0, hr: 0, bex: -3 }] }); assert.equal(w.s, 200, JSON.stringify(w.j));
+  assert.equal((await callE(e, 'chefe@x.com', 'PUT', '/api/config', { empresas: [{ id: 'ea', nome: 'A', un: 0, fx: 0, metaGanho: 0, metaSuc: 100 }] })).s, 200, 'limites legítimos (0 e 100) passam');
+  // reverter: DROP TRIGGER dos 6 gatilhos e (opcional) meta esquema=3; o código v3 funciona igual com os gatilhos presentes ou não
+  for (const n of doEsquema) e.DB._db.exec('DROP TRIGGER ' + n); assert.deepEqual(nomesGatilhos(e.DB), []);
+});
+await T('8) migração 0005 é idempotente, aditiva e não toca em dados antigos nem na tabela meta', async () => {
+  const fs = await import('node:fs'), d = novoD1(new URL('../schema.sql', import.meta.url).pathname); semGatilhos(d);
+  d._db.exec("INSERT INTO usuarios (id,email) VALUES ('u','u@x.com'); INSERT INTO dias (usuario_id,data,ent) VALUES ('u','2026-01-01',-5)");
+  const sql = fs.readFileSync(new URL('../migrations/0005_gatilhos_limites_idempotente.sql', import.meta.url), 'utf8');
+  d._db.exec(sql); d._db.exec(sql);
+  assert.equal(nomesGatilhos(d).length, 6); assert.equal(d._db.prepare('SELECT ent FROM dias').get().ent, -5);
+  assert.equal(d._db.prepare('SELECT COUNT(*) c FROM meta').get().c, 0, 'não grava a versão do esquema');
+  assert.doesNotMatch(sql + fs.readFileSync(new URL('../migrations/0003_meta_e_limites.sql', import.meta.url), 'utf8') + fs.readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'), /entregas/i, 'comentários citam Space Logistics');
+});
+await T('8) banco antigo (JSON) migrado também ganha os gatilhos', async () => {
+  const old = novoD1(new URL('./schema_legado.sql', import.meta.url).pathname);
+  await old.prepare("INSERT INTO usuarios (id,email,nome,gestor,motorista,emps,ativo) VALUES ('uc','chefe@x.com','Chefe',1,0,'[]',1)").run();
+  assert.equal((await callE({ ...env, DB: old }, 'chefe@x.com', 'GET', '/api/boot')).s, 200);
+  assert.equal(nomesGatilhos(old).length, 6);
+});
+await T('9) restauração de backup: horário "99:99" é recusado (v3 e v2); corpo grande pelo content-length; config só muda se mudou', async () => {
+  const e = novoEnv(), g = (m, p, b, h) => callE(e, 'chefe@x.com', m, p, b, h);
+  await g('PUT', '/api/config', { empresas: [{ id: 'ea', nome: 'A', un: 4 }] });
+  const id = (await g('POST', '/api/usuarios', { email: 'm@x.com', nome: 'M', motorista: true, emps: ['ea'] })).j.id;
+  const rota = (ini, fim, ent = 10) => ({ emp: 'ea', ent, fal: 0, ini, fim });
+  const bk = { v: 3, dias: [{ email: 'm@x.com', data: '2026-11-01', dia: { rotas: [rota('99:99', '10:00')] } }, { email: 'm@x.com', data: '2026-11-02', dia: { rotas: [rota('08:00', '24:00')] } },
+    { email: 'm@x.com', data: '2026-11-03', dia: { rotas: [rota('08:00', '10:30')] } }] };
+  let r = await g('POST', '/api/backup', bk); assert.equal(r.s, 200, JSON.stringify(r.j));
+  assert.equal(r.j.ignorados, 2); assert.deepEqual(r.j.invalidos.map((x) => [x.data, x.erro]), [['2026-11-01', 'horario_invalido'], ['2026-11-02', 'horario_invalido']]);
+  assert.deepEqual(e.DB._db.prepare('SELECT data FROM dias ORDER BY data').all().map((x) => x.data), ['2026-11-03']);
+  assert.equal(e.DB._db.prepare("SELECT COUNT(*) c FROM dia_rotas WHERE ini='99:99'").get().c, 0);
+  r = await g('POST', '/api/backup', { modo: 'v2', motorista: id, e: { '2026-11-10': { ent: 5, ini: '08:00', fim: '99:99' }, '2026-11-11': { ent: 5, ini: '08:00', fim: '09:00' } } });
+  assert.equal(r.s, 200, JSON.stringify(r.j)); assert.deepEqual(r.j.invalidos.map((x) => [x.data, x.erro]), [['2026-11-10', 'horario_invalido']]);
+  assert.deepEqual(e.DB._db.prepare("SELECT data FROM dias WHERE data>='2026-11-10'").all().map((x) => x.data), ['2026-11-11']);
+  // content-length declarado acima do limite: 413 sem ler o corpo
+  r = await g('POST', '/api/backup', { v: 3, dias: [] }, { 'content-length': String(3 * 1024 * 1024) }); assert.equal(r.s, 413);
+  // cfgMudou: restaurar o próprio backup não mexe na versão da config; mudar uma empresa mexe
+  const cv = async () => (await g('GET', '/api/boot')).j.cv, backup = (await g('GET', '/api/backup')).j;
+  const v0 = await cv(); assert.equal((await g('POST', '/api/backup', backup)).s, 200); assert.equal(await cv(), v0, 'config igual: versão intacta');
+  const n0 = e.DB._db.prepare("SELECT COUNT(*) c FROM auditoria WHERE acao='config'").get().c;
+  await new Promise((ok) => setTimeout(ok, 5));
+  backup.config.empresas[0].un = 5; assert.equal((await g('POST', '/api/backup', backup)).s, 200); assert.notEqual(await cv(), v0, 'config mudou: versão nova');
+  assert.equal(e.DB._db.prepare('SELECT un FROM empresas WHERE id=?').get('ea').un, 5); assert.ok(n0 >= 0);
 });
 console.log(`\n${ok} testes de servidor OK`);

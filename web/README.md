@@ -183,7 +183,7 @@ A migração `0002_indice_rotas_empresa.sql` cria o índice usado pelas telas de
 
 A migração `0003_meta_e_limites.sql` cria a tabela interna `meta` e **gatilhos** que recusam valores negativos em `dias`, `dia_rotas` e `empresas` (o SQLite não permite acrescentar `CHECK` a uma tabela existente; gatilhos são aditivos, idempotentes e não revalidam dados antigos). A API continua funcionando sem ela, mas os limites ficam só na API.
 
-A migração `0004_meta_pessoal_e_pagamentos.sql` cria `metas_pessoais` e `pagamentos` (aditiva e idempotente). A API também cria as duas tabelas sozinha na primeira requisição (`VERSAO_ESQUEMA = 3`), então aplicar a migração é opcional.
+A migração `0004_meta_pessoal_e_pagamentos.sql` cria `metas_pessoais` e `pagamentos`, e a `0005_gatilhos_limites_idempotente.sql` cria os gatilhos de limites (ambas aditivas e idempotentes). A API faz tudo sozinha na primeira requisição (`VERSAO_ESQUEMA = 4`), então aplicar as migrações à mão é opcional. Para reverter os gatilhos: `DROP TRIGGER IF EXISTS` em `trg_dias_limites_i`, `trg_dias_limites_u`, `trg_rotas_limites_i`, `trg_rotas_limites_u`, `trg_empresas_limites_i` e `trg_empresas_limites_u`.
 
 ## Meta pessoal e pagamentos por quinzena
 

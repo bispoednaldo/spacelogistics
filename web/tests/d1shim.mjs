@@ -19,3 +19,12 @@ export function novoD1(schemaPath) {
     try { const r = []; for (const x of l) r.push(await x.run()); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; }
   }, _db: db };
 }
+
+// Os clientes sempre enviam ?v ao gravar um dia (o servidor recusa PUT sem versão em dia que já existe).
+// Nos testes que não tratam de versão, este atalho acrescenta a versão atual do banco ao caminho.
+export function comVersao(d1, metodo, caminho) {
+  const m = metodo === 'PUT' && /^\/api\/dias\/([^/?]+)\/(\d{4}-\d{2}-\d{2})(?:\?de=(\d{4}-\d{2}-\d{2}))?$/.exec(caminho);
+  if (!m) return caminho;
+  const r = d1._db.prepare('SELECT atualizado a FROM dias WHERE usuario_id=? AND data=?').get(m[1], m[3] || m[2]);
+  return caminho + (caminho.includes('?') ? '&' : '?') + 'v=' + encodeURIComponent(r ? r.a : '0');
+}

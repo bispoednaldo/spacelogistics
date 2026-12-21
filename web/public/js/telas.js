@@ -537,10 +537,10 @@ function renderDias(semCarga){
     +`<button type="button" class="dmais" id="dm-csv">Compartilhar CSV</button>`
     :(todas.length?'<div class="card vazio"><b>Nenhum registro com esses filtros.</b><button type="button" class="dmais" data-dm-x>Limpar filtros</button></div>':'<div class="card"><div class="mut">Nenhum registro neste mês.</div></div>'));
   { const mb=$('#dm-mais');if(mb)mb.onclick=()=>{diasLimM+=50;renderDias(true)};
-    const cb=$('#dm-csv');if(cb)cb.onclick=()=>{const q=v=>'"'+String(v).replace(/"/g,'""')+'"';
+    const cb=$('#dm-csv');if(cb)cb.onclick=()=>{
       const cab=['Data',...(isG()?['Motorista']:[]),'Empresas','Entregues','Insucessos','Taxa de sucesso','Horas','Paradas','Bônus',isG()?'Ganho':'Líquido'];
       const lin=rows.map(([k,mot,e])=>{const t=(+e.ent||0)+(+e.fal||0);return [k,...(isG()?[motNome(mot,(e.rotas||[])[0])]:[]),[...new Set(rotasDe(e).map(r=>empNome(r.emp,r)))].join(', '),e.ent||0,e.fal||0,t?((e.ent/t*100).toFixed(2)).replace('.',','):'',e.hr||0,e.par||0,((+e.bon||0)+(+e.bex||0)).toFixed(2).replace('.',','),(((+e.gan||0)-(isG()?0:(+e.dep||0))).toFixed(2)).replace('.',',')]});
-      const txt='\ufeff'+[cab,...lin].map(r=>r.map(q).join(';')).join('\r\n');
+      const txt=dkCsvTexto([cab,...lin]);
       try{const b=new Blob([txt],{type:'text/csv;charset=utf-8'}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download='dias-'+month+'.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);aviso('Arquivo dias-'+month+'.csv gerado.')}catch(e){avisoErro('Não foi possível gerar o CSV.')}}}
   document.querySelectorAll('#dias-list [data-dm-x]').forEach(b=>b.onclick=diasLimpa);
   document.querySelectorAll('#dias-list .it').forEach(b=>{const abre=()=>{if(travado(b.dataset.k,b.dataset.m)){bloqueioAcao(b.dataset.k);return}openForm(b.dataset.k,b.dataset.m)};b.onclick=abre;b.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();abre()}}});

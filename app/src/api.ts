@@ -24,7 +24,8 @@ export async function api(method: string, path: string, body?: unknown, repetiu 
     });
   } catch { throw new ApiErr('rede'); } finally { clearTimeout(timer); }
   if (r.status === 401) { if (!repetiu && !SEM_LOGIN) return api(method, path, body, true); throw new ApiErr('sessao'); }
-  // limite de envios ou falha do servidor: tratados como falta de rede, para nada sair da fila
+  // limite de envios ou falha do servidor (503 acesso_indisponivel quando o servidor não obtém as chaves do Access, e qualquer 5xx):
+  // é falta de rede/servidor, nunca sessão vencida: não renova o acesso, não sai da conta e a fila continua
   if (r.status === 429 || r.status >= 500) throw new ApiErr('rede', (await r.json().catch(() => ({}))).erro || `http_${r.status}`);
   if (!(r.headers.get('content-type') || '').includes('json')) throw new ApiErr('sessao');
   const j = await r.json().catch(() => ({}));
@@ -32,14 +33,16 @@ export async function api(method: string, path: string, body?: unknown, repetiu 
   return j;
 }
 
-const MSG: Record<string, string> = {
+export const MSG: Record<string, string> = {
   email_invalido: 'E-mail inválido.', sem_perfil: 'Marque pelo menos um perfil.', motorista_sem_empresa: 'Associe pelo menos uma empresa ao motorista.',
   email_ja_cadastrado: 'Já existe um usuário com esse e-mail.', nao_remover_proprio_gestor: 'Você não pode tirar o seu próprio acesso de gestor.',
   ultimo_gestor: 'É preciso manter pelo menos um gestor ativo.', tem_registros: 'Este usuário tem registros. Desative-o em vez de excluir.',
   empresa_nao_liberada: 'Empresa não liberada para o motorista.', empresa_invalida: 'Empresa inexistente. Atualize os dados.', so_gestor: 'Apenas gestores podem fazer isso.',
   mes_fechado: 'Mês fechado. Peça ao gestor para liberar.', retroativo: 'Lançamento retroativo: peça ao gestor para liberar este dia.',
   motivo_obrigatorio: 'Informe o motivo.',
-  conflito: 'Este dia foi alterado em outro lugar depois que você o abriu.',
+  conflito: 'Este dia foi alterado em outro aparelho. Abra-o de novo e confira.',
+  empresas_vazias: 'Não é possível salvar sem nenhuma empresa. Mantenha ao menos uma.', empresa_repetida: 'Há duas empresas com o mesmo identificador. Revise o cadastro.',
+  caminho_invalido: 'Endereço inválido.', muitos_pedidos: 'Você já tem muitos pedidos abertos. Aguarde o gestor responder.',
   horario_invalido: 'Horário inválido. Use de 00:00 a 23:59.', jornada_impossivel: 'As rotas somam mais de 24 horas. Confira início e término.', data_futura: 'Essa data ainda não chegou.',
   erro_interno: 'O servidor não conseguiu gravar este envio.', config_invalida: 'Configuração inválida. Atualize os dados.',
   mes_futuro: 'Esse mês ainda não começou.', motorista_inexistente: 'Motorista não encontrado. Atualize os dados.', meta_invalida: 'Meta inválida. Confira os valores.', periodo_invalido: 'Período da meta inválido.',
@@ -79,6 +82,7 @@ export const reenviar = (id: string) => emOrdem(async () => {
 
 export const esvaziar = (u: string) => emOrdem(async () => {
   let enviados = 0, naoAceitos = 0, sessaoVencida = false;
+  const motivos: string[] = []; // mensagem de cada envio recusado, para avisar com clareza
   let pausa: '' | 'sessao' | 'sem_acesso' | 'inativo' = '';
   const feitos: { method: string; path: string; body?: any; v?: string }[] = [];
   for (;;) {
@@ -118,9 +122,9 @@ export const esvaziar = (u: string) => emOrdem(async () => {
       const fora = [guardado(item)];
       if (a) l = l.filter((x) => { const b = alvo(x.path); if (x.u !== u || !b || b.base !== a.key) return true; fora.push(guardado(x)); return false; });
       await gravar(RBK, [...(await recusados()), ...fora]);
-      naoAceitos += fora.length;
+      naoAceitos += fora.length; motivos.push(errMsg(erro));
     }
     await gravar(OBK, l);
   }
-  return { enviados, naoAceitos, sessaoVencida, feitos, pausa };
+  return { enviados, naoAceitos, sessaoVencida, feitos, pausa, motivos };
 });

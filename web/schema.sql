@@ -81,3 +81,28 @@ CREATE TABLE IF NOT EXISTS pagamentos (usuario_id TEXT NOT NULL, mes TEXT NOT NU
   pago_em TEXT NOT NULL DEFAULT (datetime('now')), por_id TEXT, PRIMARY KEY (usuario_id, mes, q));
 
 CREATE INDEX IF NOT EXISTS ix_pag_mes ON pagamentos(mes);
+
+-- Gatilhos de limites (mesmos da migração 0003 e de server/esquema.js; só olham linhas novas ou alteradas).
+CREATE TRIGGER IF NOT EXISTS trg_dias_limites_i BEFORE INSERT ON dias
+WHEN NEW.ent < 0 OR NEW.fal < 0 OR NEW.par < 0 OR NEW.hr < 0 OR NEW.un < 0
+BEGIN SELECT RAISE(ABORT, 'dias: valor negativo'); END;
+
+CREATE TRIGGER IF NOT EXISTS trg_dias_limites_u BEFORE UPDATE ON dias
+WHEN NEW.ent < 0 OR NEW.fal < 0 OR NEW.par < 0 OR NEW.hr < 0 OR NEW.un < 0
+BEGIN SELECT RAISE(ABORT, 'dias: valor negativo'); END;
+
+CREATE TRIGGER IF NOT EXISTS trg_rotas_limites_i BEFORE INSERT ON dia_rotas
+WHEN NEW.un < 0 OR NEW.fx < 0 OR NEW.ent < 0 OR NEW.fal < 0 OR NEW.par < 0 OR NEW.km < 0 OR NEW.hr < 0
+BEGIN SELECT RAISE(ABORT, 'dia_rotas: valor negativo'); END;
+
+CREATE TRIGGER IF NOT EXISTS trg_rotas_limites_u BEFORE UPDATE ON dia_rotas
+WHEN NEW.un < 0 OR NEW.fx < 0 OR NEW.ent < 0 OR NEW.fal < 0 OR NEW.par < 0 OR NEW.km < 0 OR NEW.hr < 0
+BEGIN SELECT RAISE(ABORT, 'dia_rotas: valor negativo'); END;
+
+CREATE TRIGGER IF NOT EXISTS trg_empresas_limites_i BEFORE INSERT ON empresas
+WHEN NEW.un < 0 OR NEW.fx < 0 OR NEW.meta_ganho < 0 OR NEW.meta_suc < 0 OR NEW.meta_suc > 100
+BEGIN SELECT RAISE(ABORT, 'empresas: valor fora do limite'); END;
+
+CREATE TRIGGER IF NOT EXISTS trg_empresas_limites_u BEFORE UPDATE ON empresas
+WHEN NEW.un < 0 OR NEW.fx < 0 OR NEW.meta_ganho < 0 OR NEW.meta_suc < 0 OR NEW.meta_suc > 100
+BEGIN SELECT RAISE(ABORT, 'empresas: valor fora do limite'); END;

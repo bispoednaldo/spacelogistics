@@ -45,7 +45,28 @@ for (const q of ['', '?foo=1', '?state=s1', '?code=' + 'a'.repeat(2049) + '&stat
   assert.match(txt(d), /Link inválido, volte ao app e tente entrar de novo\./);
   assert.equal(d.getElementById('or-voltar').getAttribute('href'), '#');
 }
+// código válido com + / = e % (vindo codificado ou não): aceito e repassado codificado
+{
+  const { abertos } = abrir('?code=ab+cd/ef==&state=s%2Bt');
+  assert.deepEqual(abertos, ['gestaoentregas://oauth?code=ab%2Bcd%2Fef%3D%3D&state=s%2Bt'], '"+" no código não vira espaço');
+  assert.deepEqual(abrir('?code=a%2Bb%2Fc%3D&state=x').abertos, ['gestaoentregas://oauth?code=a%2Bb%2Fc%3D&state=x']);
+  assert.deepEqual(abrir('?code=a%25b&state=x').abertos, ['gestaoentregas://oauth?code=a%25b&state=x'], '% literal');
+  assert.equal(abrir('?code=4%2F0AbC-d_e.f~g&state=x').abertos.length, 1);
+}
+// continuam rejeitados: controle, espaço, < > " ' e outros símbolos
+for (const c of ['a%20b', 'a%09b', 'a%00b', 'a%7Fb', 'a%3Cb', 'a%3Eb', 'a%22b', 'a%27b', 'a%26b', 'a%3Bb', 'a%5Cb', 'a%0D%0Ab', '%3Cscript%3E', 'a%C3%A9b']) {
+  const { abertos, d } = abrir('?code=' + c + '&state=s'); assert.deepEqual(abertos, [], 'rejeita code=' + c); assert.equal(d.getElementById('or-acoes').hidden, true);
+  assert.deepEqual(abrir('?code=ok&state=' + c).abertos, [], 'rejeita state=' + c);
+}
+assert.equal(abrir('?code=' + '%2B'.repeat(2048) + '&state=s').abertos.length, 1, '2048 caracteres decodificados: no limite');
+assert.deepEqual(abrir('?code=' + '%2B'.repeat(2049) + '&state=s').abertos, [], '2049: acima do limite');
 // limite exato aceito
+// code/state somem da barra de endereço (e do histórico) logo depois de lidos
+{
+  const { w, abertos } = abrir('?code=SEGREDO123&state=s9&x=1#frag');
+  assert.equal(abertos.length, 1); assert.equal(w.location.search, ''); assert.ok(!w.location.href.includes('SEGREDO123') && !w.location.href.includes('s9'), w.location.href); assert.equal(w.location.pathname, '/oauth-retorno');
+  const e = abrir('?code=%3Cx%3E&state=s9'); assert.equal(e.w.location.search, '', 'também apaga quando o link é inválido');
+}
 assert.equal(abrir('?code=' + 'a'.repeat(2048) + '&state=s').abertos.length, 1);
 
 // sem vazamento: console, storage, cookies, rede e fontes externas

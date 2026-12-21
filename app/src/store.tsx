@@ -4,6 +4,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { alvo, api, ApiErr, descartar, enfileirar, errMsg, esvaziar, fila, recusados, reenviar, setBase, type Recusado } from './api';
 import * as auth from './auth';
 import { API_PADRAO, SEM_LOGIN } from './config';
+import { baseAceita, escolherBase } from './loginLogica';
+import { versaoDoDia } from './registroLogica';
 import type { Boot, Desp, Dia, MetaPessoal, Pagamento, Registro } from './types';
 import { somaDia, ultimoDia } from './format';
 import { esquecer, sujo } from './lembrar';
@@ -119,7 +121,7 @@ function useStore() {
       const r = await esvaziar(b.eu.id);
       if (r.sessaoVencida) { setPausa('sessao'); setFase('login'); return 'sessao'; }
       setPausa(r.pausa);
-      if (r.naoAceitos) avisar('Um envio não foi aceito', 'Ele ficou guardado. Resolva na tela Início.');
+      if (r.naoAceitos) avisar('Um envio não foi aceito', `${r.motivos[0] ? r.motivos[0] + ' ' : ''}Ele ficou guardado em "não aceitos". Resolva na tela Início.`);
       // se a segunda leitura falhar, o que acabou de ser enviado não pode sumir da tela
       if (r.enviados) b = await api('GET', '/boot').catch(() => ({ ...b, dias: aplicarEnvios(b.dias, r.feitos) }));
       if (saiu()) return;
@@ -146,11 +148,44 @@ function useStore() {
     } finally { carregando.current--; }
   }, [aplicar]);
 
+  // fim do login (também quando retomado após o app ter sido fechado pelo Android): guarda o endereço e carrega os dados
+  const concluirLogin = async (b: string) => {
+    await AsyncStorage.removeItem('boot'); // nunca mostrar os dados de outra pessoa
+    uid.current = '';
+    await AsyncStorage.setItem('base', b); setBase(b); setBaseState(b);
+    setFase('abrindo');
+    if ((await carregar()) === 'sessao') throw new Error(MSG_SESSAO);
+  };
+  const retomandoRef = useRef(false);
+  const tentarRetomar = async (): Promise<boolean> => {
+    if (retomandoRef.current) return false;
+    retomandoRef.current = true;
+    try {
+      const b = await auth.retomarLogin();
+      if (!b) return false;
+      await concluirLogin(b);
+      return true;
+    } catch (e: any) { setFase('login'); avisar('Login não concluído', String(e?.message || e)); return true; }
+    finally { retomandoRef.current = false; }
+  };
+  useEffect(() => {
+    const f = () => { if (fase === 'login' || fase === 'erro') tentarRetomar(); };
+    const un = auth.assinarLinkSolto(f);
+    const s = AppState.addEventListener('change', (st) => { if (st === 'active') f(); });
+    return () => { un(); s.remove(); };
+  }, [fase]);
+
   useEffect(() => {
     (async () => {
-      const b = (await AsyncStorage.getItem('base')) || API_PADRAO;
+      // com endereço padrão do app, ele manda: o endereço salvo diferente é ignorado e apagado (e a sessão do domínio antigo também)
+      const salvo = await AsyncStorage.getItem('base');
+      const esc = escolherBase(API_PADRAO, salvo);
+      if (esc.limparSalvo) { await AsyncStorage.removeItem('base'); await auth.sair().catch(() => {}); await AsyncStorage.removeItem('boot'); }
+      const b = esc.base;
       setBase(b); setBaseState(b);
       setUltimo((await AsyncStorage.getItem('ultimo_email')) || '');
+      // login que ficou em andamento no navegador (o Android pode ter matado o app): conclui se o link de retorno chegou
+      if (await tentarRetomar()) return;
       const saiu = await AsyncStorage.getItem('saiu'); // quem saiu volta pela tela de entrada
       if (SEM_LOGIN || (!saiu && b && (await auth.accessToken().catch(() => 'offline')))) await carregar(); else setFase('login');
     })();
@@ -168,15 +203,12 @@ function useStore() {
   }, [fase, pend.length, metaPend, carregar]);
 
   const login = async (url: string, limpar = false) => {
-    const b = url.trim().replace(/\/+$/, '');
+    const b = (API_PADRAO || url).trim().replace(/\/+$/, '');
     if (!/^https:\/\/[^\s/]+$/.test(b)) throw new Error('Informe o endereço completo, começando com https://');
+    if (!baseAceita(b, API_PADRAO, await AsyncStorage.getItem('base'))) throw new Error('Endereço não reconhecido. Use o endereço do aplicativo no Cloudflare Pages (termina em .pages.dev).');
     try { await auth.entrar(b, limpar); }
     catch (e: any) { throw /network|fetch/i.test(String(e?.message)) ? new Error('Sem conexão. Verifique a internet e tente de novo.') : e; }
-    await AsyncStorage.removeItem('boot'); // nunca mostrar os dados de outra pessoa
-    uid.current = '';
-    await AsyncStorage.setItem('base', b); setBase(b); setBaseState(b);
-    setFase('abrindo');
-    if ((await carregar()) === 'sessao') throw new Error(MSG_SESSAO);
+    await concluirLogin(b);
   };
   const sair = async () => {
     epoca.current++;
@@ -279,18 +311,15 @@ function useStore() {
 
   // envio de dia: entra na fila antes de tentar a rede, para não se perder se o app fechar
   // versão do dia que está na tela: a do servidor ou, se ainda há envio na fila, a base dele
-  const versao = (mot: string, k: string) => {
-    const p = [...pend].reverse().find((x) => alvo(x.path)?.key === `${mot}|${k}`);
-    if (p) return p.v;
-    const r = [...extras, ...(boot?.dias || [])].find((x) => x.mot === mot && x.data === k);
-    return r ? r.v : '0';
-  };
+  const versao = (mot: string, k: string) => versaoDoDia(pend, [...extras, ...(boot?.dias || [])], mot, k);
+  // o dia e a versão dele lidos no mesmo instante (mesma tela): o envio sempre parte da versão do dia que foi somado
+  const diaEVersao = (mot: string, k: string | null): { dia?: Dia; v?: string } => k ? { dia: registros.find((r) => r.data === k && r.mot === mot)?.dia, v: versao(mot, k) } : {};
   const mandar = async (method: string, path: string, body?: unknown, v?: string) => {
     await enfileirar({ u: eu!.id, method, path, body, v });
     await lerPend(eu!.id);
     const r = await esvaziar(eu!.id);
     setPausa(r.pausa);
-    if (r.naoAceitos) avisar('O servidor não aceitou o envio', 'Ele ficou guardado. Resolva na tela Início.');
+    if (r.naoAceitos) avisar('O servidor não aceitou o envio', `${r.motivos[0] ? r.motivos[0] + ' ' : ''}Nada foi perdido: o lançamento ficou guardado em "não aceitos". Resolva na tela Início.`);
     if ((await fila()).some((x) => x.u === eu!.id)) {
       await lerPend(eu!.id);
       if (r.pausa === 'sessao') avisar('Sessão expirada', 'O envio ficou guardado neste aparelho. Entre de novo para enviá-lo.');
@@ -368,7 +397,7 @@ function useStore() {
   const trocarModo = async (mot: boolean) => { await AsyncStorage.setItem('modo_' + eu!.id, mot ? 'motorista' : 'gestor'); setModoMot(mot); };
 
   return { fase, erro, boot, eu: eu!, gestor, modoMot, trocarModo, empresas, registros, desp, restaurarDesp, copiaDesp, pend, recus, pausa, enviarAgora, mesEstado, resolver, versao, offline, base, ultimo, login, sair, acessarDeNovo, trocarConta, cancelarEntrada, carregar,
-    hoje, garantirMes, nome, meta, metaPend, salvarMeta, pagamentos, marcarPagamento, salvarDia, excluirDia, travado, acao, ontem: () => somaDia(hoje(), -1) };
+    hoje, garantirMes, nome, diaEVersao, meta, metaPend, salvarMeta, pagamentos, marcarPagamento, salvarDia, excluirDia, travado, acao, ontem: () => somaDia(hoje(), -1) };
 }
 const Ctx = createContext<ReturnType<typeof useStore>>(null as any);
 export const StoreProvider = ({ children }: { children: React.ReactNode }) => <Ctx.Provider value={useStore()}>{children}</Ctx.Provider>;

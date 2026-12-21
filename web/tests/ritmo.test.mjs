@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import CALC from '../public/lib/calc.js';
 import { handle, _limpaLimite } from '../server/api.js';
-import { novoD1 } from './d1shim.mjs';
+import { novoD1, comVersao } from './d1shim.mjs';
 import { criarEmissor } from './jwt.mjs';
 
 let ok = 0; const T = async (nome, f) => { await f(); ok++; console.log('✓', nome); };
@@ -35,7 +35,7 @@ globalThis.fetch = async () => new Response(JSON.stringify(em.jwks));
 const env = { DB: novoD1(new URL('../schema.sql', import.meta.url).pathname), TEAM_DOMAIN: TEAM, POLICY_AUD: AUD, GESTOR_INICIAL: 'g@x.com' };
 const call = async (email, method, path, body) => {
   _limpaLimite();
-  const r = await handle(new Request('https://a.com' + path, { method, headers: { 'x-app': '1', 'cf-access-jwt-assertion': em.emitir(email) }, body: body ? JSON.stringify(body) : undefined }), env);
+  const r = await handle(new Request('https://a.com' + comVersao(env.DB, method, path), { method, headers: { 'x-app': '1', 'cf-access-jwt-assertion': em.emitir(email) }, body: body ? JSON.stringify(body) : undefined }), env);
   return { s: r.status, j: await r.json() };
 };
 await call('g@x.com', 'PUT', '/api/config', { empresas: [{ id: 'ea', nome: 'A', un: 2.5 }] });

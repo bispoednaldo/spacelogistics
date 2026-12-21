@@ -54,7 +54,7 @@ async function carregar(quieto){
   }catch(e){
     if(e.tipo==='http'&&(e.codigo==='sem_acesso'||e.codigo==='inativo')){showGate(e.codigo,e.dados.email);return false}
     if(e.tipo==='sessao'){showGate('sessao',null,e.codigo);return false}
-    if(e.tipo==='rede'){const c=lerCache();if(c){aplicarBoot(c);hideGate();setSt(true);render();aviso('Sem conexão: mostrando os últimos dados salvos neste aparelho.');return true}if(e.codigo&&e.codigo!=='tempo_esgotado')showGate('erro',null,'O servidor respondeu com erro ('+e.codigo+') e não há uma cópia dos dados neste aparelho. Avise o gestor e tente de novo em instantes.');else showGate('rede');return false}
+    if(e.tipo==='rede'){const c=lerCache();if(c){aplicarBoot(c);hideGate();setSt(true);render();aviso('Sem conexão: mostrando os últimos dados salvos neste aparelho.');return true}if(e.codigo==='acesso_indisponivel')showGate('erro',null,MSG.acesso_indisponivel+' Não há uma cópia dos dados neste aparelho: tente de novo em instantes.');else if(e.codigo&&e.codigo!=='tempo_esgotado')showGate('erro',null,'O servidor respondeu com erro ('+e.codigo+') e não há uma cópia dos dados neste aparelho. Avise o gestor e tente de novo em instantes.');else showGate('rede');return false}
     showGate('erro',null,errMsg(e));return false;
   }
 }

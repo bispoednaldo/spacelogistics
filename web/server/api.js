@@ -1,4 +1,4 @@
-// API do Entregas Gerencial (Cloudflare Pages Functions + D1).
+// API do Space Logistics (Cloudflare Pages Functions + D1).
 // Autenticação: Cloudflare Access (JWT). Autorização: tabela `usuarios`, gerida pelo gestor no app.
 import CALC from '../public/lib/calc.js'; // o mesmo cálculo do app: o servidor refaz a conta ao salvar
 import { TABELAS, MIGRAR, VERSAO_ESQUEMA } from './esquema.js';
@@ -6,7 +6,8 @@ import { lerConfig, cmdsConfig, empsDe, mapaEmps, cmdsEmps, cmdsDias, cmdApagarD
 
 // Configuração do Access: aceita os nomes TEAM_DOMAIN/POLICY_AUD ou os equivalentes em português (DOMINIO_EQUIPE/POLITICA_AUD,
 // como o painel do Cloudflare traduzido pode ter sido preenchido); espaços sobrando no valor colado são ignorados.
-const teamDe = (env) => String(env.TEAM_DOMAIN || env.DOMINIO_EQUIPE || '').trim();
+// TEAM_DOMAIN aceita o valor colado com "https://" e/ou "/" no fim (o painel mostra a URL inteira): fica só o host.
+const teamDe = (env) => String(env.TEAM_DOMAIN || env.DOMINIO_EQUIPE || '').trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '').trim();
 const audDe = (env) => String(env.POLICY_AUD || env.POLITICA_AUD || '').trim();
 const nomeLetra = (i) => { let n = i, t = ''; do { t = String.fromCharCode(65 + (n % 26)) + t; n = Math.floor(n / 26) - 1; } while (n >= 0); return t; };
 const J = (obj, status = 200) =>
@@ -43,9 +44,11 @@ async function chaves(team, forcar) {
     jwksCache[team] = { at: Date.now(), keys: Array.isArray(j.keys) ? j.keys : [], forcadoEm: c && c.forcadoEm };
     return jwksCache[team].keys;
   } catch (e) {
-    // falha ou lentidão da Cloudflare: segue com as chaves que já temos e tenta de novo em ~30 s
-    if (c) { c.at = Date.now() - JWKS_TTL + 30e3; return c.keys; }
-    throw e;
+    // falha ou lentidão da Cloudflare: não é culpa do token. Com chaves em cache segue com elas e tenta de novo em ~30 s;
+    // se a busca era para um kid desconhecido (ou não há cache), o resultado é "indisponível" (503), nunca "token inválido" (401)
+    if (c) c.at = Date.now() - JWKS_TTL + 30e3;
+    if (c && !forcar) return c.keys;
+    const x = new Error('jwks_indisponivel'); x.indisponivel = true; throw x;
   } finally { clearTimeout(t); }
 }
 
@@ -145,6 +148,9 @@ const n = (x) => (isFinite(+x) ? +x : 0);
 const n0 = (x) => Math.max(0, n(x));
 const idc = (x) => String(x == null ? '' : x).replace(/[^\w-]/g, '').slice(0, 40);
 const tm = (x) => (/^\d{1,2}:\d{2}$/.test(x || '') ? x : '');
+// horário válido (ou vazio): 00:00 a 23:59. Usado ao gravar o dia e ao restaurar backup
+const horaOk = (t) => !t || /^([01]?\d|2[0-3]):[0-5]\d$/.test(t);
+const horarioRuim = (rotas, topo) => (Array.isArray(rotas) ? rotas : []).some((r) => r && !(horaOk(r.ini) && horaOk(r.fim))) || (topo && !(horaOk(topo.ini) && horaOk(topo.fim)));
 const DATA = /^\d{4}-\d{2}-\d{2}$/;
 // Despesas são do motorista: ficam só no aparelho dele e NUNCA são gravadas nem devolvidas pelo servidor.
 // `semDesp` também limpa registros antigos que ainda tenham o campo.
@@ -179,10 +185,15 @@ export function cleanRegra(r, rotulo = 'Regra') {
 }
 export function cleanConfig(c) {
   c = c || {};
+  const vistos = new Set();
   const emps = (Array.isArray(c.empresas) ? c.empresas : []).slice(0, 40).map((e, i) => {
     const nome = String((e && e.nome) || 'Empresa ' + (i + 1)).slice(0, 40), R = nome + ': ';
+    const id = idc(e && e.id) || 'e' + i;
+    // dois itens com o mesmo id violariam a chave única de empresa_regras (500): recusa com 400 em vez de escolher um deles em silêncio
+    if (vistos.has(id)) throw Object.assign(new Error('empresa_repetida'), { http: 400, extra: { id } });
+    vistos.add(id);
     return {
-      id: idc(e && e.id) || 'e' + i, nome,
+      id, nome,
       un: lim(e && e.un, TETOS.un, R + 'valor por pacote', 'un'), fx: lim(e && e.fx, TETOS.fx, R + 'valor fixo', 'fx'),
       metaGanho: lim(e && e.metaGanho, TETOS.metaGanho, R + 'meta de ganhos', 'metaGanho'), metaSuc: lim(e && e.metaSuc, 100, R + 'meta de sucesso (%)', 'metaSuc'),
       regras: (Array.isArray(e && e.regras) ? e.regras : []).slice(0, 40).map((r, j) => cleanRegra(r, R + 'regra ' + (j + 1))),
@@ -380,8 +391,12 @@ async function gravarGuardado(env, itens, tam = 25) {
   return { gravados, conflitos };
 }
 
+const MAX_PEDIDOS_ABERTOS = 20; // pedidos de liberação abertos por motorista
 const MAXBODY = 2 * 1024 * 1024;
 async function corpo(request) {
+  // tamanho declarado: recusa antes de ler o corpo (o texto lido continua conferido, pois o cabeçalho pode faltar ou mentir)
+  const cl = +request.headers.get('content-length');
+  if (isFinite(cl) && cl > MAXBODY) { const e = new Error('grande'); e.http = 413; throw e; }
   const t = await request.text();
   if (t.length > MAXBODY) { const e = new Error('grande'); e.http = 413; throw e; }
   try { return JSON.parse(t || '{}'); } catch { const e = new Error('json'); e.http = 400; throw e; }
@@ -467,10 +482,13 @@ async function restaurarDias(env, eu, lista) {
 /* ---------------- roteador ---------------- */
 export async function handle(request, env) {
   try {
+    const url = new URL(request.url);
+    // %zz e afins: caminho malformado é 400, antes de qualquer outra coisa (banco, esquema, autenticação)
+    let seg;
+    try { seg = url.pathname.replace(/^\/api\/?/, '').split('/').filter(Boolean).map(decodeURIComponent); }
+    catch { return erro(400, 'caminho_invalido'); }
     if (!env.DB) return erro(500, 'sem_banco');
     await garantirEsquema(env);
-    const url = new URL(request.url);
-    const seg = url.pathname.replace(/^\/api\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
     const m = request.method;
 
     // proteção contra CSRF: escrita exige cabeçalho próprio (navegador não o envia entre sites sem CORS)
@@ -478,7 +496,11 @@ export async function handle(request, env) {
 
     let email;
     try { email = await emailDaRequisicao(request, env); }
-    catch (e) { return e.config ? erro(500, 'access_nao_configurado') : erro(401, 'nao_autenticado'); }
+    catch (e) {
+      if (e.config) return erro(500, 'access_nao_configurado');
+      if (e.indisponivel) { const r = erro(503, 'acesso_indisponivel'); r.headers.set('retry-after', '5'); return r; } // chaves do Access fora do ar: o app tenta de novo, sem derrubar a sessão
+      return erro(401, 'nao_autenticado');
+    }
 
     if (m !== 'GET' && estourou(email)) {
       const r = erro(429, 'muitas_requisicoes'); r.headers.set('retry-after', '30'); return r;
@@ -504,7 +526,8 @@ export async function handle(request, env) {
           lerDias(env, { de: cut }),
           env.DB.prepare('SELECT DISTINCT substr(data,1,7) m FROM dias ORDER BY m').all(),
           env.DB.prepare("SELECT * FROM liberacoes WHERE expira>datetime('now') ORDER BY criada DESC").all(),
-          env.DB.prepare("SELECT id,mot_id,data,motivo,criado FROM pedidos_liberacao WHERE status='aberto' ORDER BY criado").all(),
+          // os 200 abertos mais recentes (em ordem cronológica): um motorista não enche a tela do gestor
+          env.DB.prepare("SELECT id,mot_id,data,motivo,criado FROM (SELECT id,mot_id,data,motivo,criado FROM pedidos_liberacao WHERE status='aberto' ORDER BY criado DESC, id DESC LIMIT 200) ORDER BY criado, id").all(),
         ]);
       } else {
         const me = all.find((x) => x.id === eu.id);
@@ -545,6 +568,8 @@ export async function handle(request, env) {
       // corpo vazio ou incompleto não pode apagar todas as empresas
       if (!Array.isArray(pedido.empresas)) return erro(400, 'config_invalida');
       const c = cleanConfig(pedido), [antes, atual] = await Promise.all([cfgGeral(env), cfgVersao(env)]);
+      // lista vazia só é aceita enquanto o banco ainda não tem empresas (apagaria empresas, regras e vínculos de todos os motoristas)
+      if (!c.empresas.length && antes.empresas.length) return erro(400, 'empresas_vazias');
       // If-Match (opcional): versão da config que o cliente tinha (campo `cv` do boot ou `v` da última gravação). Sem o cabeçalho, grava como sempre.
       const im = String(request.headers.get('if-match') || '').trim().replace(/^W\//, '').replace(/^"|"$/g, '');
       const guarda = im && im !== '*';
@@ -660,14 +685,18 @@ export async function handle(request, env) {
       const origem = O ? O.dia : null;
       if (origem && antigo) return erro(409, 'data_ocupada', { data });
       // ?v=: versão do dia em que o aparelho se baseou ('0' = não existia). Sem ?v (app antigo) segue como antes.
+      // Em PUT, dia que já existe exige ?v (web e app sempre enviam): sem ele não dá para saber se o aparelho viu a última versão, então é conflito.
+      // Dia novo sem ?v continua permitido (restaurar uma exclusão, importação). Em DELETE, ?v continua opcional.
       const base = url.searchParams.get('v');
-      const atual = base === null ? null : (de ? O.v : A.v);
-      const mudou = base !== null && base !== atual;
+      const existe = !!(origem || antigo);
+      const atual = de ? (origem || base !== null ? O.v : A.v) : A.v;
+      const mudou = base === null ? (m === 'PUT' && existe) : base !== atual;
       const conflito = () => erro(409, 'conflito', { data: de || data, atual: origem || antigo, v: atual });
       if (origem) antigo = origem;
       // a versão é conferida de novo dentro da transação: duas gravações ao mesmo tempo não passam as duas
       const guarda = (k, v) => guardaDia(env, mid, k, v);
-      const guardas = base === null ? [] : de ? [guarda(de, base), guarda(data, '0')] : [guarda(data, base)];
+      // sem ?v o dia não existia (senão já seria conflito): a guarda garante que ninguém o criou entre a leitura e a gravação
+      const guardas = base === null ? (m === 'PUT' ? [guarda(data, '0')] : []) : de ? [guarda(de, base), guarda(data, '0')] : [guarda(data, base)];
       const gravar = async (cmds) => {
         try { await env.DB.batch([...guardas, ...cmds]); return true; }
         catch (e) { if (ehGuarda(e)) return false; throw e; }
@@ -699,8 +728,7 @@ export async function handle(request, env) {
       }
       const referencia = antigo || apagado;
       const pedido = await corpo(request);
-      const hora = (t) => !t || /^([01]?\d|2[0-3]):[0-5]\d$/.test(t);
-      if ((Array.isArray(pedido.rotas) ? pedido.rotas : []).some((r) => r && !(hora(r.ini) && hora(r.fim)))) return erro(400, 'horario_invalido');
+      if (horarioRuim(pedido.rotas)) return erro(400, 'horario_invalido');
       const dia = cleanDia(pedido, dono, { data, E: cfg.empresas, antigo: referencia, restringe: !souG });
       if (!dia.rotas.length) return erro(400, 'sem_rotas');
       if (dia.hr > 24) return erro(400, 'jornada_impossivel');
@@ -794,6 +822,7 @@ export async function handle(request, env) {
       if (motivo.length < 3) return erro(400, 'motivo_obrigatorio');
       const jaTem = await env.DB.prepare("SELECT id FROM pedidos_liberacao WHERE mot_id=? AND data=? AND status='aberto'").bind(eu.id, data).first();
       if (jaTem) return J({ ok: true, id: jaTem.id, repetido: true });
+      if ((await env.DB.prepare("SELECT COUNT(*) c FROM pedidos_liberacao WHERE mot_id=? AND status='aberto'").bind(eu.id).first()).c >= MAX_PEDIDOS_ABERTOS) return erro(429, 'muitos_pedidos', { max: MAX_PEDIDOS_ABERTOS });
       const id = novoId();
       try {
         await env.DB.batch([env.DB.prepare('INSERT INTO pedidos_liberacao (id,mot_id,data,motivo) VALUES (?,?,?,?)').bind(id, eu.id, data, motivo),
@@ -926,15 +955,18 @@ export async function handle(request, env) {
             emp = cfgAtual.empresas.length;
           }
           const d0 = cfgAtual.empresas[0] || { id: 'padrao', nome: 'Padrão' };
-          const lista = [];
+          const lista = [], invalidosV2 = [];
           for (const [data, v] of Object.entries(E)) {
             if (!dataReal(data) || !v || typeof v !== 'object') continue;
-            const dia = cleanDiaBackup(legado(v, d0.id, d0.nome), dono);
+            const lv = legado(v, d0.id, d0.nome);
+            // mesma regra da gravação ao vivo: horário só de 00:00 a 23:59 ("99:99" não vira dia gravado)
+            if (horarioRuim(lv.rotas, lv)) { if (invalidosV2.length < 20) invalidosV2.push({ data, erro: 'horario_invalido', msg: 'horário inválido (use 00:00 a 23:59)' }); continue; }
+            const dia = cleanDiaBackup(lv, dono);
             if (dia.rotas.length) lista.push({ id: dono.id, data, dia });
           }
           const R = await restaurarDias(env, eu, lista);
           await lote(env, [audCmd(env, eu, { acao: 'backup', alvo: dono.id, resumo: `Importou ${R.dias} dia(s) de um backup antigo para ${dono.nome}${R.dias_fechados ? ` (${R.dias_fechados} em mês fechado, ignorados)` : ''}` })]);
-          return J({ ok: true, empresas: emp, ...R });
+          return J({ ok: true, empresas: emp, ...R, invalidos: invalidosV2 });
         }
         // modo v3: restaura dias por e-mail (usuários já devem existir). Os dias passam pelo mesmo cálculo da gravação ao vivo (cleanDia).
         // Empresas do arquivo são ADICIONADAS/ATUALIZADAS; as que não estão no arquivo (e os vínculos usuário-empresa) não são tocadas.
@@ -952,6 +984,7 @@ export async function handle(request, env) {
           for (const d of Array.isArray(b.dias) ? b.dias : []) {
             const dono = d && porEmail[String(d.email || '').toLowerCase()];
             if (!dono || !dataReal(d.data) || !d.dia || typeof d.dia !== 'object') { ign++; continue; }
+            if (horarioRuim(d.dia.rotas)) { ign++; if (invalidos.length < 20) invalidos.push({ email: dono.email, data: d.data, erro: 'horario_invalido', msg: 'horário inválido (use 00:00 a 23:59)' }); continue; }
             // bônus de empresas que não existem mais seguem como estavam no arquivo (o cálculo os mantém)
             const pre = { bonL: (Array.isArray(d.dia.bonL) ? d.dia.bonL : []).filter((x) => x && typeof x === 'object').map((x) => ({ m: dono.id, e: idc(x.e), v: n(x.v) })) };
             let dia;
@@ -972,7 +1005,7 @@ export async function handle(request, env) {
             pagMapa.set(dono.id + '|' + mes + '|' + p.q, { mot: dono.id, mes, q: p.q, valor: vp.v, em: emOk, por: idPorEmail[String(p.por || '').toLowerCase()] || eu.id });
           }
           const pagLinhas = [...pagMapa.values()];
-          const cfgMudou = cfgFinal !== atualCfg;
+          const cfgMudou = estavel(cfgFinal) !== estavel(atualCfg); // só quando o arquivo mudou mesmo alguma empresa (restaurar o mesmo backup não mexe na config nem na versão dela)
           await lote(env, [...cmdsPagamentos(env, pagLinhas), ...(cfgMudou ? [...cmdsConfig(env, cfgFinal), cmdCfgVersao(env, novaVersao())] : []),
             audCmd(env, eu, { acao: 'backup', resumo: `Restaurou ${R.dias} dia(s) de um backup${R.dias_fechados ? `; ${R.dias_fechados} em mês fechado, ignorados` : ''}${R.conflitos.length ? `; ${R.conflitos.length} alterados durante a restauração, mantidos` : ''}` })]);
           return J({ ok: true, ignorados: ign, invalidos, ...R, pagamentos: { restaurados: pagLinhas.length, ignorados: pagIgn } });
@@ -984,6 +1017,8 @@ export async function handle(request, env) {
     return erro(404, 'rota_inexistente');
   } catch (e) {
     if (e && e.http) return erro(e.http, e.message, e.extra || {});
+    // gatilho de limites do banco (esquema v4) recusou um valor negativo/absurdo que passou pela API: é entrada inválida, não falha nossa
+    if (/(valor negativo|valor fora do limite)/.test(String(e && e.message))) return erro(400, 'valor_implausivel', { msg: 'Valor fora do permitido.' });
     const id = 'e' + crypto.randomUUID().replace(/-/g, '').slice(0, 10);
     console.error(JSON.stringify({ nivel: 'erro', id, metodo: request.method, rota: new URL(request.url).pathname, msg: e && e.message, pilha: e && e.stack }));
     return erro(500, 'erro_interno', { id });

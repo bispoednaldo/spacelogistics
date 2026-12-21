@@ -298,10 +298,16 @@ function dkEmpPg(box,m){const R=dkEmpHtml(m);box.innerHTML=R.h;if(R.evo)dkFitEvo
 let dkDEmp='',dkDPer='',dkDQ='',dkDLim=100;
 const dkSemAcento=t=>String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
 const dkCsvDados={};
+// igual a app/src/csv.ts: texto que começa com = + - @ tab ou CR ganha um apóstrofo (não vira fórmula no Excel); números e valores como -12,50 ficam como estão
+function dkCel(v){
+  let t=String(v==null?'':v);
+  if(/^[=+\-@\t\r]/.test(t)&&!/^-?[\d.,]+$/.test(t))t="'"+t;
+  return /[";\r\n]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t;
+}
+const dkCsvTexto=linhas=>'\ufeff'+linhas.map(l=>l.map(dkCel).join(';')).join('\r\n')+'\r\n';
 function dkCsv(chave){
   const d=dkCsvDados[chave];if(!d)return;
-  const q=v=>{v=String(v==null?'':v);return /[";\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
-  const txt='﻿'+[d.cab,...d.linhas].map(r=>r.map(q).join(';')).join('\r\n');
+  const txt=dkCsvTexto([d.cab,...d.linhas]);
   salvar(d.nome,txt,aviso);
 }
 const slug=t=>dkSemAcento(t).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'x';

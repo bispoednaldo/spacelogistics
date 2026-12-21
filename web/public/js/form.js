@@ -1,5 +1,12 @@
 /* ---------- formulário ---------- */
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// nomes automáticos ("Rota A", "Rota B"…): só rotas sem nome recebem um, sempre a primeira letra livre, sem repetir nenhum nome já existente (nem um "Rota X" digitado pela pessoa; sem diferenciar maiúsculas)
+const nomeChave=t=>String(t||'').trim().replace(/\s+/g,' ').toLowerCase();
+function nomeiaRotas(L){
+  const usados=new Set(L.map(r=>nomeChave(r.nome)).filter(Boolean));let j=0;
+  L.forEach(r=>{if(String(r.nome||'').trim())return;let n;do{n=CALC.nomeAuto(j++)}while(usados.has(nomeChave(n)));usados.add(nomeChave(n));r.nome=n});
+  return L;
+}
 const nomeRota=(r,i)=>((r&&r.nome)||'').trim()||CALC.nomeAuto(i);
 const nRotas=e=>Array.isArray(e.rotas)&&e.rotas.length?e.rotas.length:1;
 // dia sem rotas (registro antigo) = uma única rota
@@ -362,7 +369,7 @@ $('#frm').onsubmit=ev=>{
   const prev=docs[old||k]&&docs[old||k][mot];
   // dia novo numa data que já tem registro deste motorista: as rotas novas entram depois das que já existem (versão atual do dia)
   const junta=!old&&temReg(k,mot);let rotasF=rotasDraft,despF=ddraft;
-  if(junta){const E0=empresas();rotasF=[...rotasDe(prev).map((r,i0)=>rotaEdit(r,i0,mot,E0)),...rotasDraft];rotasF.forEach((r,i)=>{if(!String(r.nome||'').trim())r.nome=CALC.nomeAuto(i)});despF=[...(isG()?[]:despDe(prev).map(d=>({...d,mot}))),...ddraft]}
+  if(junta){const E0=empresas();rotasF=[...rotasDe(prev).map((r,i0)=>rotaEdit(r,i0,mot,E0)),...rotasDraft];nomeiaRotas(rotasF);despF=[...(isG()?[]:despDe(prev).map(d=>({...d,mot}))),...ddraft]}
   const v=montarDia(k,rotasF,despF,'',prev);
   delete v.base;
   const falha=t=>{$('#ferr').textContent=t;$('#ferr').className='neg'};
