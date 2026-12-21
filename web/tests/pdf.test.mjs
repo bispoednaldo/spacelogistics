@@ -1,4 +1,6 @@
 // gera PDF/XLSX como motorista e como gestor a partir do app real (checa páginas e abas)
+// relógio fixo em 20/12/2026: os dados semeados vão até o dia 20 e o teste não pode depender do dia em que roda
+{ const R = Date, off = R.UTC(2026, 11, 20, 15) - R.now(); globalThis.Date = class extends R { constructor(...a) { a.length ? super(...a) : super(R.now() + off); } static now() { return R.now() + off; } }; }
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

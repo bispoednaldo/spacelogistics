@@ -12,6 +12,8 @@ import { C, E, F, aplicarTema, escuro, type Tema } from './src/theme';
 import { TemaCtx, useTema } from './src/tema';
 import { definirTela, sujo } from './src/lembrar';
 import { API_PADRAO } from './src/config';
+import { assinarLogin, estadoLogin, jaAutorizei, reiniciarLogin, cancelarLogin } from './src/auth';
+import { MSG as MSG_LOGIN } from './src/loginLogica';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Botao, Campo, Folha, Icone, Simbolo, T, recriarEstilos, s } from './src/ui';
 import { nomeMes, somaMes } from './src/format';
@@ -55,6 +57,19 @@ function Entrada() {
   const [url, setUrl] = useState(API_PADRAO || base || 'https://');
   const [msg, setMsg] = useState('');
   const [indo, setIndo] = useState(false);
+  const [lg, setLg] = useState(estadoLogin());
+  const [aindaSem, setAindaSem] = useState(false);
+  useEffect(() => assinarLogin(() => { setLg(estadoLogin()); setAindaSem(false); }), []);
+  // o navegador não devolveu ao app: instruções e saídas, em vez de ficar preso em "Redirecting…"
+  const ajuda = lg.aguardando && lg.semRetorno ? (
+    <View style={{ gap: 10 }}>
+      <T>{MSG_LOGIN.semRetorno}</T>
+      {aindaSem ? <T cor={C.errText}>{MSG_LOGIN.aindaSem}</T> : null}
+      <Botao titulo="Já autorizei, continuar" onPress={async () => { if (!(await jaAutorizei())) setAindaSem(true); }} />
+      <Botao titulo="Entrar de novo" tipo="sec" onPress={() => reiniciarLogin()} />
+      <Botao titulo="Cancelar" tipo="sec" onPress={() => cancelarLogin()} />
+    </View>
+  ) : null;
   useEffect(() => { if (base && !API_PADRAO) setUrl(base); }, [base]);
   const tentar = async (f: (u: string) => Promise<unknown>) => {
     setMsg(''); setIndo(true);
@@ -72,6 +87,7 @@ function Entrada() {
       </View>
       {fase === 'abrindo' ? <View style={{ gap: 16 }}><ActivityIndicator color={C.cyan} size="large" />{demora ? <View style={[s.card, { gap: 12 }]}><T>Está demorando mais que o normal.</T><Botao titulo="Cancelar e tentar de novo" tipo="sec" onPress={cancelarEntrada} /></View> : null}</View> : (
         <View style={[s.card, { gap: 12 }]}>
+          {ajuda}
           {fase === 'erro' ? <>
             <T>{erro}</T>
             {msg ? <T cor={C.errText}>{msg}</T> : null}

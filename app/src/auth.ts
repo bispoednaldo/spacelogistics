@@ -3,8 +3,11 @@
 import * as AuthSession from 'expo-auth-session';
 import * as SecureStore from 'expo-secure-store';
 import * as WebBrowser from 'expo-web-browser';
-import { Linking, Platform } from 'react-native';
+import { AppState, Linking, Platform } from 'react-native';
+import { API_PADRAO } from './config';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+
+import { ESPERA_AJUDA_MS, MSG, RETORNO_APP, analisarRetorno, escolherRetorno, retornoWeb, type Modo } from './loginLogica';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -35,6 +38,8 @@ async function gravar(k: string, v: string) {
   await SecureStore.setItemAsync(k + '_n', String(n));
 }
 
+// Endereço https do retorno (página estática que repassa para gestaoentregas://oauth). Usa o servidor informado.
+export const RETORNO_WEB = retornoWeb(API_PADRAO);
 export const redirectUri = () => AuthSession.makeRedirectUri({ scheme: 'gestaoentregas', path: 'oauth' });
 
 // Toda chamada de rede do login tem prazo: sem ele, uma conexão parada deixava a tela "Abrindo…" para sempre.
@@ -47,32 +52,79 @@ const buscar = (url: string, init: RequestInit | undefined, etapa: string) => {
   const ctl = new AbortController();
   return comPrazo(fetch(url, { ...init, signal: ctl.signal }).catch((e) => { throw ctl.signal.aborted ? e : new Error(`Sem conexão (${etapa}). Verifique a internet e tente de novo.`); }), etapa).catch((e) => { ctl.abort(); throw e; });
 };
-// Abre o navegador de login e devolve o endereço de retorno. Além do retorno normal do navegador, escuta o link do
-// aplicativo: em alguns aparelhos o Android reabre o app com o link e o navegador nunca "termina", deixando o login preso.
-let inicialUsado = '';
-async function abrirLogin(url: string, retorno: string): Promise<string | null> {
-  let sub: { remove(): void } | undefined;
-  const link = new Promise<string>((res) => {
-    sub = Linking.addEventListener('url', (e) => { if (e.url && e.url.startsWith(retorno)) res(e.url); });
+// ---- Espera pelo retorno do navegador ----
+// O retorno pode chegar de três jeitos: resultado do navegador, evento 'url' do Linking ou link inicial do Android.
+// Todos são conferidos; links antigos ou de outro pedido são ignorados (analisarRetorno).
+export type EstadoLogin = { aguardando: boolean; semRetorno: boolean; modo: Modo };
+let estado: EstadoLogin = { aguardando: false, semRetorno: false, modo: 'app' };
+const ouvintes = new Set<() => void>();
+const mudar = (p: Partial<EstadoLogin>) => { estado = { ...estado, ...p }; ouvintes.forEach((f) => f()); };
+export const estadoLogin = () => estado;
+export const assinarLogin = (f: () => void) => { ouvintes.add(f); return () => { ouvintes.delete(f); }; };
+
+class ErroReinicio extends Error { contaFalha = true; constructor() { super('reiniciar'); } }
+type Espera = { checar(): Promise<boolean>; reiniciar(): void; cancelar(): void };
+let espera: Espera | null = null;
+let ultimoLink = '';
+let ouvindo = false;
+const usados = new Set<string>();
+let falhasSeguidas = 0;
+function ouvirLinks() { // um só ouvinte para o app todo: não duplica e não perde links que chegam fora de uma espera
+  if (ouvindo) return; ouvindo = true;
+  Linking.addEventListener('url', (e) => { if (e.url) { ultimoLink = e.url; espera?.checar(); } });
+}
+// "Já autorizei, continuar": lê o link de novo. Devolve false se nada chegou.
+export const jaAutorizei = async () => (espera ? espera.checar() : false);
+export const reiniciarLogin = () => espera?.reiniciar();
+export const cancelarLogin = () => espera?.cancelar();
+
+async function abrirLogin(url: string, estadoEsperado: string): Promise<string> {
+  ouvirLinks();
+  // links de logins anteriores não valem para este
+  usados.add(ultimoLink);
+  const ini0 = await Linking.getInitialURL().catch(() => null);
+  if (ini0) usados.add(ini0);
+  return new Promise<string>((resolve, reject) => {
+    let fim = false; let timer: any; let poll: any;
+    const finalizar = (f: () => void) => {
+      if (fim) return; fim = true;
+      clearTimeout(timer); clearInterval(poll); app.remove(); espera = null;
+      mudar({ aguardando: false, semRetorno: false });
+      try { WebBrowser.dismissBrowser(); } catch { /* já fechado */ }
+      f();
+    };
+    const aceitar = (u: string | null | undefined): boolean => {
+      const a = analisarRetorno(u, estadoEsperado, usados);
+      if (a.tipo === 'ignorar') return false;
+      usados.add(u!);
+      finalizar(() => resolve(u!));
+      return true;
+    };
+    const checar = async () => {
+      if (fim) return true;
+      if (aceitar(ultimoLink)) return true;
+      return aceitar(await Linking.getInitialURL().catch(() => null));
+    };
+    // conta só o tempo com o aplicativo à vista; passado o prazo, mostra a ajuda na tela de entrada
+    const armar = () => {
+      if (fim || timer || AppState.currentState !== 'active') return;
+      timer = setTimeout(() => { timer = null; if (!fim) mudar({ semRetorno: true }); }, ESPERA_AJUDA_MS);
+    };
+    const app = AppState.addEventListener('change', (st) => {
+      if (st === 'active') { checar(); armar(); } else { clearTimeout(timer); timer = null; }
+    });
+    espera = {
+      checar,
+      reiniciar: () => finalizar(() => reject(new ErroReinicio())),
+      cancelar: () => finalizar(() => reject(Object.assign(new Error(MSG.cancelado), { contaFalha: true }))),
+    };
+    mudar({ aguardando: true, semRetorno: false });
+    poll = setInterval(() => { checar(); }, 1000);
+    WebBrowser.openAuthSessionAsync(url, RETORNO_APP).then(
+      (x) => { if (fim) return; if (!(x.type === 'success' && aceitar(x.url))) { checar().then(() => armar()); } },
+      (e) => finalizar(() => reject(new Error(/already open|locked/i.test(String(e?.message)) ? 'O navegador de login já está aberto. Feche-o e tente de novo.' : 'Não foi possível abrir o navegador de login. Tente de novo.'))),
+    );
   });
-  // No Android o navegador costuma "fechar" (o app volta ao primeiro plano) um instante ANTES de o link de retorno chegar.
-  // Dar o login por cancelado nesse momento era o que deixava o acesso travado no redirecionamento: espera-se o link um pouco mais.
-  const aguardarLink = async () => {
-    const inicial = await Linking.getInitialURL().catch(() => null);
-    if (inicial && inicial.startsWith(retorno) && inicial !== inicialUsado) { inicialUsado = inicial; return inicial; }
-    return Promise.race([link, new Promise<null>((res) => setTimeout(() => res(null), 4000))]);
-  };
-  // link de um login anterior não vale para este
-  try { const antigo = await Linking.getInitialURL(); if (antigo && antigo.startsWith(retorno) && !inicialUsado) inicialUsado = antigo; } catch { /* sem link inicial */ }
-  try {
-    const r = await Promise.race([
-      WebBrowser.openAuthSessionAsync(url, retorno).then((x) => (x.type === 'success' ? x.url : aguardarLink()),
-        (e) => { throw new Error(/already open|locked/i.test(String(e?.message)) ? 'O navegador de login já está aberto. Feche-o e tente de novo.' : 'Não foi possível abrir o navegador de login. Tente de novo.'); }),
-      link,
-    ]);
-    try { WebBrowser.dismissBrowser(); } catch { /* já fechado */ }
-    return r;
-  } finally { sub?.remove(); }
 }
 
 async function descobrir(base: string) {
@@ -84,9 +136,28 @@ async function descobrir(base: string) {
 // limpar: encerra antes o login guardado no navegador (Access), para pedir o e-mail de novo. O encerramento e o
 // pedido de acesso seguem numa só aba (logout → logout do app → autorização): sem tela intermediária do Access.
 const EQUIPE = 'https://space-logistics.cloudflareaccess.com';
+const MODO_OK = 'login_modo_ok';
 export async function entrar(base: string, limpar = false) {
   const meta = await descobrir(base);
-  const uri = redirectUri();
+  for (;;) {
+    const ok = (await AsyncStorage.getItem(MODO_OK).catch(() => null)) as Modo | null;
+    const modo = escolherRetorno(falhasSeguidas, ok);
+    mudar({ modo });
+    try {
+      await tentativa(base, meta, limpar, modo);
+      falhasSeguidas = 0;
+      await AsyncStorage.setItem(MODO_OK, modo).catch(() => {});
+      return;
+    } catch (e: any) {
+      if (e?.contaFalha) falhasSeguidas++;
+      if (e instanceof ErroReinicio) continue; // "Entrar de novo": cliente novo e o outro caminho de retorno
+      throw e;
+    }
+  }
+}
+// Cada tentativa registra um cliente NOVO e um pedido novo (state/PKCE): nada de uma tentativa falha é reaproveitado.
+async function tentativa(base: string, meta: { authorization_endpoint: string; token_endpoint: string; registration_endpoint: string }, limpar: boolean, modo: Modo) {
+  const uri = modo === 'web' ? retornoWeb(base) : redirectUri();
   const reg = await buscar(meta.registration_endpoint, {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ client_name: 'Space Logistics (app)', redirect_uris: [uri], token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'] }),
@@ -94,28 +165,19 @@ export async function entrar(base: string, limpar = false) {
   if (!reg.ok) throw new Error(`O servidor recusou o acesso do aplicativo (código ${reg.status}). Avise o gestor.`);
   const { client_id } = await reg.json();
   const req = new AuthSession.AuthRequest({ clientId: client_id, redirectUri: uri, usePKCE: true, scopes: [], extraParams: { resource: base } });
-  let code: string | undefined;
+  const url = await req.makeAuthUrlAsync({ authorizationEndpoint: meta.authorization_endpoint });
+  let inicio = url;
   if (limpar && !web) {
-    const url = await req.makeAuthUrlAsync({ authorizationEndpoint: meta.authorization_endpoint });
+    // encerra antes o login guardado no navegador, para pedir o e-mail de novo (numa só aba, sem tela intermediária)
     const noApp = `${base}/cdn-cgi/access/logout?returnTo=${encodeURIComponent(url)}`;
-    const volta = await abrirLogin(`${EQUIPE}/cdn-cgi/access/logout?returnTo=${encodeURIComponent(noApp)}`, uri);
-    if (!volta) throw new Error('Login cancelado.');
-    // o Access acrescenta state=logged_out ao retorno; o PKCE já amarra o código a este pedido
-    const par = (k: string) => { const m = new RegExp('[?&]' + k + '=([^&#]*)').exec(volta); return m ? decodeURIComponent(m[1]) : undefined; };
-    if (par('error')) throw new Error('Login cancelado.');
-    code = par('code');
-  } else {
-    // sem a tela de logout: o mesmo caminho, direto para a autorização
-    const url = await req.makeAuthUrlAsync({ authorizationEndpoint: meta.authorization_endpoint });
-    const volta = await abrirLogin(url, uri);
-    if (!volta) throw new Error('Login cancelado.');
-    const par = (k: string) => { const m = new RegExp('[?&]' + k + '=([^&#]*)').exec(volta); return m ? decodeURIComponent(m[1]) : undefined; };
-    if (par('error')) throw new Error(par('error_description') || 'Login cancelado.');
-    code = par('code');
+    inicio = `${EQUIPE}/cdn-cgi/access/logout?returnTo=${encodeURIComponent(noApp)}`;
   }
-  if (!code) throw new Error('O login terminou sem o código de acesso. Tente de novo.');
+  const volta = await abrirLogin(inicio, req.state);
+  const r = analisarRetorno(volta, req.state, new Set());
+  if (r.tipo === 'erro') throw Object.assign(new Error(r.msg), { contaFalha: true });
+  if (r.tipo !== 'codigo') throw Object.assign(new Error(MSG.semCodigo), { contaFalha: true });
   const tk = await comPrazo(AuthSession.exchangeCodeAsync(
-    { clientId: client_id, code, redirectUri: uri, extraParams: { code_verifier: req.codeVerifier!, resource: base } },
+    { clientId: client_id, code: r.code, redirectUri: uri, extraParams: { code_verifier: req.codeVerifier!, resource: base } },
     { tokenEndpoint: meta.token_endpoint }), 'troca do código');
   await salvar({ base, clientId: client_id, token: tk.getRequestConfig(), tokenEndpoint: meta.token_endpoint });
 }

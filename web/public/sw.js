@@ -1,4 +1,4 @@
-const V='spacelogistics-p80';
+const V='spacelogistics-p81';
 const FILES=['./','./index.html','./manifest.json','./icon-192.png','./icon-512.png','./icon-maskable-512.png','./icon-monochrome-512.png','./apple-touch-icon.png','./favicon-48.png','./fonts/inter-latin-wght-normal.woff2','./fonts/inter-latin-ext-wght-normal.woff2','./fonts/space-grotesk-latin-700-normal.woff2','./fonts/space-grotesk-latin-ext-700-normal.woff2','./fonts/space-grotesk-latin-500-normal.woff2','./fonts/space-grotesk-latin-ext-500-normal.woff2','./fonts/ibm-plex-mono-latin-500-normal.woff2','./app.css','./desk.css','./js/tema.js','./js/base.js','./js/dados.js','./js/telas.js','./js/form.js','./js/config.js','./js/desktop.js','./js/analises.js','./js/relatorios.js','./js/sw-registro.js','./lib/calc.js','./lib/jspdf.umd.min.js','./lib/xlsx.full.min.js'];
 const critico=f=>/\.(css|js)$/.test(f)&&!/\/lib\/(jspdf|xlsx)/.test(f)||f==='./manifest.json'||f==='./'||f==='./index.html'; // a própria página também é crítica: sem ela o app não abre offline logo após instalar
 // só guarda respostas que realmente vieram deste site (nunca a tela de login do Access)
@@ -14,7 +14,7 @@ self.addEventListener('activate',e=>{
 self.addEventListener('fetch',e=>{
   const req=e.request,u=new URL(req.url);
   if(req.method!=='GET'||u.origin!==location.origin)return;
-  if(u.pathname.startsWith('/api/')||u.pathname.startsWith('/cdn-cgi/'))return; // dados e login: sempre direto da rede
+  if(u.pathname.startsWith('/api/')||u.pathname.startsWith('/cdn-cgi/')||u.pathname.startsWith('/oauth-retorno'))return; // dados e login: sempre direto da rede
   if(req.mode==='navigate'){
     // rede primeiro (o Access precisa poder pedir login); se a rede demorar mais de 4 s ou falhar, usa a cópia guardada (e a rede segue atualizando a cópia)
     const net=fetch(req).then(res=>{

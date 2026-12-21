@@ -9,3 +9,8 @@
 
 /sw.js
   Cache-Control: no-cache
+
+/oauth-retorno*
+  ! Referrer-Policy
+  Referrer-Policy: no-referrer
+  Cache-Control: no-store

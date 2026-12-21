@@ -1,0 +1,11 @@
+body.oauth-retorno{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:var(--s4);background:var(--bg);color:var(--tx);font-family:Inter,system-ui,sans-serif}
+.or-card{width:100%;max-width:420px;box-sizing:border-box;background:var(--card);border:1px solid var(--bd);border-radius:var(--r-card);padding:var(--s5);text-align:center}
+.or-tit{margin:0 0 var(--s3);font:700 22px/1.2 var(--fh);color:var(--tx)}
+.or-msg{margin:0 0 var(--s4);font-size:16px;line-height:1.4;color:var(--tx)}
+.or-msg.or-erro{color:var(--bad)}
+.or-acoes{display:flex;flex-direction:column;gap:var(--s3)}
+.or-acoes[hidden]{display:none}
+.or-btn{display:flex;align-items:center;justify-content:center;box-sizing:border-box;min-height:56px;padding:0 var(--s4);border-radius:var(--r-card);background:var(--acb);color:#fff;font:700 18px/1 var(--fh);text-decoration:none}
+.or-link{display:flex;align-items:center;justify-content:center;min-height:48px;color:var(--act);font-size:16px;font-weight:600;text-decoration:underline}
+.or-btn:focus-visible,.or-link:focus-visible{outline:3px solid var(--ring);outline-offset:2px}
+.or-ajuda{margin:0;font-size:14px;line-height:1.4;color:var(--mut)}
