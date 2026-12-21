@@ -46,7 +46,7 @@ export function metaSucesso(L: Registro[], E: Empresa[]) {
   const c = porEmpresa(L, E).filter((x) => x.e.metaSuc > 0), w = c.reduce((t, x) => t + x.ent + x.fal, 0);
   return !c.length ? 0 : w ? c.reduce((t, x) => t + x.e.metaSuc * (x.ent + x.fal), 0) / w : c.reduce((t, x) => t + x.e.metaSuc, 0) / c.length;
 }
-export const fmtH = (h: number) => { const m = Math.round((h || 0) * 60); return `${Math.floor(m / 60)}h ${m % 60}min`; };
+export const fmtH = (h: number) => { const m = Math.round((h || 0) * 60); return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}min`; };
 export const plural = (n: number, um: string, varios: string) => `${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')} ${n === 1 ? um : varios}`;
 
 // Queda de volume: média de pacotes entregues por dia trabalhado nos últimos 7 dias contra os 28 dias anteriores.

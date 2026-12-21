@@ -53,7 +53,7 @@ export function calcRelatorio(app: ReturnType<typeof useApp>, { mes, per, qz, es
     return partes.map((q, i) => ({ data: r.data, mot: r.mot, emp: q.emp, ent: q.r.dia.ent, fal: q.r.dia.fal, hr: q.r.dia.hr, gan: q.r.dia.gan, dep: i === 0 ? r.dia.dep || 0 : 0 }));
   }).sort((p, q) => (p.data < q.data ? -1 : p.data > q.data ? 1 : app.nome(p.mot).localeCompare(app.nome(q.mot), 'pt-BR') || p.emp.localeCompare(q.emp, 'pt-BR')));
   const cab = ['Data', ...(comMot ? ['Motorista'] : []), ...(comEmp ? ['Empresa'] : []), 'Entregues', 'Insucessos', 'Horas', 'Ganho', ...(liquido ? ['Despesas', 'Líquido'] : [])];
-  const linhas = det.map((d) => [dataBR(d.data), ...(comMot ? [app.nome(d.mot)] : []), ...(comEmp ? [d.emp] : []), num(d.ent), num(d.fal), num(d.hr, 2), num(d.gan, 2),
+  const linhas = det.map((d) => [dataBR(d.data), ...(comMot ? [app.nome(d.mot)] : []), ...(comEmp ? [d.emp] : []), num(d.ent), num(d.fal), d.hr ? fmtH(d.hr) : '—', num(d.gan, 2),
     ...(liquido ? [num(d.dep, 2), num(d.gan - d.dep, 2)] : [])]);
   const titulo = [tipo === 'm' ? 'Relatório mensal' : `Relatório quinzenal · ${tipo === 'q1' ? '1ª' : '2ª'} quinzena`].join('');
   const arquivo = `spacelogistics-${tipo === 'm' ? 'mensal' : 'quinzenal-' + tipo.slice(1)}-${mes}${esc === 'g' ? '' : '-' + (esc === 'm' ? 'motorista' : 'empresa') + '-' + (nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'x')}`;
@@ -69,7 +69,7 @@ export function calcRelatorio(app: ReturnType<typeof useApp>, { mes, per, qz, es
   const totDesp = itens.reduce((a, d) => a + d.val, 0);
   const tabelas = [
     { titulo: 'Detalhamento diário', cab, linhas, esq: 1 + (comMot ? 1 : 0) + (comEmp ? 1 : 0),
-      total: [`Total · ${plural(x.dias, 'dia', 'dias')}`, ...(comMot ? [''] : []), ...(comEmp ? [''] : []), num(x.ent), num(x.fal), num(x.hr, 2), num(x.ger, 2), ...(liquido ? [num(x.dep, 2), num(x.liq, 2)] : [])] },
+      total: [`Total · ${plural(x.dias, 'dia', 'dias')}`, ...(comMot ? [''] : []), ...(comEmp ? [''] : []), num(x.ent), num(x.fal), x.hr ? fmtH(x.hr) : '—', num(x.ger, 2), ...(liquido ? [num(x.dep, 2), num(x.liq, 2)] : [])] },
     ...(esc === 'e' && G ? (() => { const m = porMotorista(at.L, app.nome); return m.length ? [{ titulo: 'Desempenho dos motoristas', cab: ['Motorista', 'Dias trabalhados', 'Entregues', 'Insucessos', 'Taxa', 'Ganho'], linhas: m.map((o) => [o.nome, num(o.dias), num(o.ent), num(o.fal), pct(o.suc), brl(o.ger)]) }] : []; })() : []),
     ...(esc === 'e' && !G ? (() => { const m = porEmpresa(at.L, app.empresas); return m.length ? [{ titulo: 'Desempenho por empresas', cab: ['Empresa', 'Dias trabalhados', 'Entregues', 'Insucessos', 'Taxa', 'Ganho'], linhas: m.map((o) => [o.nome, num(o.dias), num(o.ent), num(o.fal), pct(o.suc), brl(o.ger)]) }] : []; })() : []),
     ...(emps.length > 1 ? [{ titulo: 'Por empresa', cab: ['Empresa', 'Rotas', 'Entregues', 'Taxa', 'Ganho total'], linhas: emps.map((o) => [o.nome, num(o.rotas), num(o.ent), pct(o.suc), brl(o.ger)]) }] : []),

@@ -63,9 +63,9 @@ function relData(tipo,mes,sc){
       q.x={k:d.k,e:q.v,gan,bon,bauto:+q.v.bon||0,bman:+q.v.bex||0,dep,liq:gan-dep,ent:+q.v.ent||0,fal:+q.v.fal||0,par:+q.v.par||0,hr:+q.v.hr||0,ini:q.v.ini||'',fim:q.v.fim||'',un:q.v.un,nRot:nRotas(q.v),motTxt:q.mt||d.motTxt,empTxt:q.et||d.empTxt,motIds:d.motIds,empIds:d.empIds,obs:d.obs}});
     return out});
   const diasX=partes.map(q=>q.x);
-  const linhas=partes.map(({x,mt,et})=>[fd(x.k),...(comMot?[mt]:[]),...(comEmp?[et]:[]),num(x.ent,0),num(x.fal,0),n2(x.hr),n2(x.gan),...(B?[]:[n2(x.dep),n2(x.liq)])]);
+  const linhas=partes.map(({x,mt,et})=>[fd(x.k),...(comMot?[mt]:[]),...(comEmp?[et]:[]),num(x.ent,0),num(x.fal,0),x.hr?fmtH(x.hr):'-',n2(x.gan),...(B?[]:[n2(x.dep),n2(x.liq)])]);
   const tabs=[{titulo:'Detalhamento diário',cab,linhas,esq:1+(comMot?1:0)+(comEmp?1:0),
-    total:['Total · '+plu(s.dias,'dia','dias'),...(comMot?['']:[]),...(comEmp?['']:[]),num(s.ent,0),num(s.fal,0),n2(s.hr),n2(s.ger),...(B?[]:[n2(s.dep),n2(s.liq)])]}];
+    total:['Total · '+plu(s.dias,'dia','dias'),...(comMot?['']:[]),...(comEmp?['']:[]),num(s.ent,0),num(s.fal,0),s.hr?fmtH(s.hr):'-',n2(s.ger),...(B?[]:[n2(s.dep),n2(s.liq)])]}];
   const desemp=(tit,rot,lista,key)=>lista.length?[{titulo:tit,cab:[rot,'Dias trabalhados','Entregues','Insucessos','Taxa','Ganho'],esq:1,
     linhas:lista.slice().sort((p,q)=>q.ganho-p.ganho).map(o=>[nb(o.nome),num(diasDe(o.id,key),0),num(o.ent,0),num(o.fal,0),nb(pct(tx(o))),nb(brl(o.ganho))])}]:[];
   if(sc.t==='e'&&isG())tabs.push(...desemp('Desempenho dos motoristas','Motorista',mots,'motIds'));

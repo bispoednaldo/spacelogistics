@@ -47,7 +47,7 @@ function drawDesp(){
 $('#dadd').onclick=()=>{const ul=rotasDraft[rotasDraft.length-1];ddraft.push({cat:'Combustível',val:0,mot:formMot});drawDesp();$('#dbody').hidden=false;$('#dtog').setAttribute('aria-expanded','true')};
 $('#dtog').onclick=()=>{const b=$('#dbody');b.hidden=!b.hidden;$('#dtog').setAttribute('aria-expanded',String(!b.hidden))};
 const horas=CALC.horas;
-const fmtH=h=>{const m=Math.round(h*60);return Math.floor(m/60)+'h '+(m%60)+'min'};
+const fmtH=h=>{const m=Math.round(h*60);return Math.floor(m/60)+'h'+String(m%60).padStart(2,'0')+'min'};
 const DIAS=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
 const REGRAS_PADRAO=[{dia:0,min:70,tipo:'fixo',val:50},{dia:-1,min:120,tipo:'todos',val:1}];
 const regrasGlobais=()=>Array.isArray(meta.regras)?meta.regras.map(r=>(r.tipo==='pkg'&&+r.dia===-1&&+r.min===120&&+r.val===1)?{...r,tipo:'todos'}:r):REGRAS_PADRAO;
