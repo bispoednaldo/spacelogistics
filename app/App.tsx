@@ -167,7 +167,7 @@ function Raiz() {
       </Pressable>
     );
   };
-  const hora = new Date().getHours();
+  const hora = new Date(Date.now() - 3 * 3600e3).getUTCHours(); // horário de Brasília, como na web
   const saudacao = app.gestor ? 'Gestor' : hora < 12 ? 'Bom dia,' : hora < 18 ? 'Boa tarde,' : 'Boa noite,';
   const atual = app.hoje().slice(0, 7), mes = mesInicio || atual;
   const rotuloMes = `${nomeMes(mes)[0].toUpperCase()}${nomeMes(mes).slice(1, 3)} ${compacto ? mes.slice(2, 4) : mes.slice(0, 4)}`;

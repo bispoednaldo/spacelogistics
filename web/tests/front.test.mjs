@@ -916,7 +916,7 @@ await T('p78: Registrar dia em tela cheia no celular (voltar, ordem do app, rota
   assert.equal(V.q('#rotas').classList.contains('multi'), false, 'rota única: sem cartão');
   assert.equal(V.q('#rotas .rtit'), null, 'rota única: sem "Rota A"');
   V.q('#radd2').click(); assert.equal(V.q('#rotas').classList.contains('multi'), true);
-  assert.deepEqual([...V.d.querySelectorAll('#rotas .rtit')].map((e) => e.textContent), ['Rota A', 'Rota B']);
+  assert.deepEqual([...V.d.querySelectorAll('#rotas .rtit')].map((e) => e.textContent), ['Rota C', 'Rota D'], 'hoje já tem duas rotas: a sequência continua');
   assert.ok(V.q('#rotas .rt:nth-child(2) .fxcs'), 'segunda rota escolhe a empresa em botões, como no app');
   assert.equal(V.d.querySelectorAll('#rotas .fxr.rrm').length, 2, 'Remover rota no fim do cartão');
   V.d.querySelectorAll('#rotas .fxr.rrm')[1].click(); assert.equal(V.q('#rotas').classList.contains('multi'), false);
@@ -1144,6 +1144,41 @@ await T('p82 6: novos códigos do servidor, 503 sem sessão expirada e 409 guard
   X.js(`obSave([{u:eu.id,method:'PUT',path:'${p}',body:{ent:7,fal:0,rotas:[]},v:'1'}])`); X.w.__resp = [503, { erro: 'acesso_indisponivel' }]; await X.js('flush()'); assert.equal(X.js('obAll().length'), 1); assert.equal(X.js('recAll().length'), 0);
   X.w.__resp = [409, { erro: 'conflito', atual: null, v: '2' }]; await X.js('flush()'); X.w.__resp = null; assert.equal(X.js('obAll().length'), 0); assert.equal(X.js('recAll()[0].body.ent'), 7);
   X.js('localStorage.removeItem(RBK);[...AVS].forEach(avFecha)');
+});
+// ---------- p85 ----------
+await T('p85 1: rota nova em dia com mais de 90 dias soma ao dia que já existe (sem conflito)', async () => {
+  const X = await abrir('chefe@x.com'); await sleep(60);
+  const mot = X.js('meta.motoristas[1].id'), M = JSON.stringify(mot), k = '2025-02-10', emp = X.js(`empsDe(${M})[0].id`);
+  const srv = async (met, corpo, qs = '') => handle(new Request(`https://a.com/api/dias/${mot}/${k}${qs}`, { method: met, headers: { 'x-app': '1', 'content-type': 'application/json', 'cf-access-jwt-assertion': em.emitir('chefe@x.com') }, body: corpo ? JSON.stringify(corpo) : undefined }), env);
+  assert.equal((await srv('PUT', { rotas: [{ emp, un: 2, ent: 30, fal: 0, ini: '14:00', fim: '18:00' }] })).status, 200);
+  assert.equal(X.js(`!!docs['${k}']`), false, 'mês antigo não vem na abertura');
+  X.js('localStorage.removeItem(RBK)'); X.js(`openForm(undefined,${M})`); X.type(X.lab('Entregues'), '12'); preenche(X); un(X);
+  X.q('#f_date').value = k; // sem o evento de digitação: o envio confere o mês sozinho
+  X.q('#frm').dispatchEvent(new X.w.Event('submit', { cancelable: true })); assert.match(X.q('#ferr').textContent, /Conferindo os registros/);
+  await sleep(400); assert.equal(X.q('#dlg').open, false, X.q('#ferr').textContent);
+  assert.equal(X.js('recMeus().length'), 0, 'nada recusado');
+  const d = X.js(`docs['${k}'][${M}]`); assert.equal(d.rotas.length, 2); assert.equal(d.ent, 42); assert.equal(d.rotas[0].ent, 30);
+  X.js(`openForm(undefined,${M})`); X.type(X.q('#f_date'), k); await sleep(30);
+  assert.match(X.q('#prev_g').textContent, /Total do dia/); assert.match(X.q('#prev_g').textContent, /já registrado/); assert.equal(X.q('#rotas input[data-f=nome]').placeholder, 'Rota C');
+  X.q('#dlg').close(); await srv('DELETE');
+});
+await T('p85 2: dois gestores editando empresas: o segundo não apaga a mudança do primeiro', async () => {
+  const A = await abrir('chefe@x.com'), B = await abrir('chefe@x.com'); await sleep(80);
+  const antes = JSON.parse(A.js('JSON.stringify(meta.empresas)'));
+  A.js('openCfg()'); B.js('openCfg()');
+  A.js('(()=>{edraft[0].metaGanho=1234;return 1})()'); assert.equal(await A.js('aplicarCfg()'), true);
+  B.js('(()=>{edraft[0].metaSuc=91;return 1})()'); assert.equal(await B.js('aplicarCfg()'), false);
+  assert.match(B.q('.cmsg').textContent, /alteradas por outra pessoa/); assert.equal(B.js('edraft[0].metaGanho'), 1234, 'lista recarregada com a mudança do outro');
+  B.js('(()=>{edraft[0].metaSuc=91;return 1})()'); assert.equal(await B.js('aplicarCfg()'), true, 'refeita sobre a versão nova, grava');
+  assert.equal(await B.js('aplicarCfg()'), true, 'salvar duas vezes seguidas não conflita consigo mesmo');
+  B.js(`(()=>{edraft=${JSON.stringify(antes)};return 1})()`); assert.equal(await B.js('aplicarCfg()'), true);
+});
+await T('p85 3: horas somadas por minuto (o total bate com as linhas) e ícones no lugar de setas digitadas', async () => {
+  const X = await abrir('chefe@x.com'); await sleep(60);
+  assert.equal(X.js('fmtH(calc([{hr:7.33},{hr:7.33},{hr:7.33}]).hr)'), '22h00min', '3 dias de 7h20');
+  assert.equal(X.js(`CALC.fimDoDia([{ini:'20:00',fim:'01:30'},{ini:'08:00',fim:'12:00'}])`), '01:30'); assert.equal(X.js(`CALC.fimDoDia([{ini:'13:00',fim:'18:00'},{ini:'08:00',fim:'12:00'}])`), '18:00');
+  assert.match(X.js(`CALC.resumoTexto('2026-12-01',{ent:10,fal:0,hr:7.33,gan:20},'')`), /Horas: 7h20min/);
+  assert.match(X.js(`varRel(2,1,'nov')`), /#i-up/); assert.doesNotMatch(X.js(`varRel(2,1,'nov')`), /[↑↓]/);
 });
 console.log(`\n${ok} testes de front-end OK`);
 process.exit(0);

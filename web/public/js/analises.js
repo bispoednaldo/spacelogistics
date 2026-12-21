@@ -23,21 +23,21 @@ const pagMesCoberto=mes=>!isG()||mes>=dMes(hoje().slice(0,7),-6);
 const pagTxt=(p,gestor)=>p?'Quinzena paga em '+emBR(p.em):gestor?'A pagar':'A receber';
 function seloPag(mot,mes,q,gestor){
   const p=pagDe(mot,mes,q);
-  return `<span class="sel${p?' ok':''}">${pagTxt(p,gestor)}</span>`;
+  return `<span class="sel${p?' ok':''}">${p?ic('check','sm')+' ':''}${pagTxt(p,gestor)}</span>`;
 }
 function dkQuinzHtml(rows,m,metaSuc,pg){
   if(!isDesk()){ // celular (motorista e gestor): mesmo desenho do app (rótulo em cima e as duas quinzenas lado a lado)
     const liq=!!(pg&&!pg.gestor&&pg.mot),vg=c=>liq?c.liq:c.ger;
     const Q=[[],[]];rows.forEach(([k,e])=>Q[+k.slice(8)<=15?0:1].push([k,e]));
     const R=Q.map(L=>{const c=calc(L.map(r=>r[1])),dias=new Set(L.map(r=>r[0])).size;return {c,dias,mg:dias?vg(c)/dias:NaN}});
-    const dl=(a,b)=>(isNaN(a)||isNaN(b)||!b)?'—':(a>=b?'↑ ':'↓ ')+num(Math.abs((a-b)/b*100),2)+'%';
+    const dl=(a,b)=>(isNaN(a)||isNaN(b)||!b)?'—':ic(a>=b?'up':'down','sm')+' '+num(Math.abs((a-b)/b*100),2)+'%';
     const cl=R[1].dias&&R[0].dias?(R[1].mg>=R[0].mg?'pos':'neg'):'';
     const lin=(t,f,forte)=>`<div class="qzl"><div class="mut">${t}</div><div class="qzv">${R.map(r=>`<div>${forte?`<h3>${f(r)}</h3>`:`<b>${f(r)}</b>`}</div>`).join('')}</div></div>`;
     return `<div class="card qza"><b>Quinzenas do mês</b><div class="qzv"><div class="mut">1ª (dia 1 a 15)</div><div class="mut">2ª (dia 16 em diante)</div></div>${pg&&pg.mot&&pagMesCoberto(m)?`<div class="qzv">${R.map((r,i)=>`<div>${r.dias?seloPag(pg.mot,m,i+1,!!pg.gestor):''}</div>`).join('')}</div>`:''}<div>${lin(liq?'Ganho líquido':'Ganho bruto',r=>brl(vg(r.c)),true)}${lin('Pacotes entregues',r=>num(r.c.ent,0))}${lin('Taxa de sucesso',r=>r.c.ent+r.c.fal?pct(r.c.suc)+(metaSuc>0?(r.c.suc*100>=metaSuc?' · na meta':' · abaixo da meta'):''):'—')}${lin('Dias com registro',r=>String(r.dias))}${lin('Ganho por dia',r=>r.dias?brl(r.mg):'—')}<div class="qzf"><span>2ª sobre a 1ª (ganho por dia)</span><b class="${cl}">${dl(R[1].mg,R[0].mg)}</b></div></div></div>`;
   }
   const Q=[[],[]];rows.forEach(([k,e])=>Q[+k.slice(8)<=15?0:1].push([k,e]));
   const R=Q.map(L=>{const c=calc(L.map(r=>r[1])),dias=new Set(L.map(r=>r[0])).size;return {c,dias,mg:dias?c.ger/dias:NaN}});
-  const dl=(a,b)=>(isNaN(a)||isNaN(b)||!b)?'—':(a>=b?'↑ ':'↓ ')+pf(Math.abs((a-b)/b*100))+'%';
+  const dl=(a,b)=>(isNaN(a)||isNaN(b)||!b)?'—':ic(a>=b?'up':'down','sm')+' '+pf(Math.abs((a-b)/b*100))+'%';
   const rw=(t,f)=>`<tr><td class="l">${t}</td>${R.map(r=>`<td class="r">${f(r)}</td>`).join('')}</tr>`;
   const cl=R[1].dias&&R[0].dias?(R[1].mg>=R[0].mg?'pos':'neg'):'';
   return `<section class="pn"><header class="ph"><h3>Quinzenas do mês</h3></header><div class="tw"><table class="dt qz"><thead><tr><th class="l"></th><th class="r">1ª (dia 1 a 15)</th><th class="r">2ª (dia 16 em diante)</th></tr></thead><tbody>
@@ -69,7 +69,7 @@ function dkTendHtml(pred,quem,titulo,mes){
   const W=T[0].W,ht=W.map(([a,b])=>`<th class="r">${dbr(a)} a ${dbr(b)}</th>`).join('');
   const lin=T.map(r=>{
     const v=r.C.map(c=>c&&c.ent+c.fal?c.suc:NaN),ok=v.filter(x=>!isNaN(x)),d=ok.length>1?(ok[ok.length-1]-ok[0])*100:NaN;
-    return `<tr><td class="l"><b>${esc(r.nome)}</b></td>${v.map((x,i)=>`<td class="r" data-l="${dbr(W[i][0])} a ${dbr(W[i][1])}">${isNaN(x)?'—':pct(x)}</td>`).join('')}<td class="r ${isNaN(d)?'':d>=0?'pos':'neg'}" data-l="Variação"><b>${isNaN(d)?'—':(d>=0?'↑ ':'↓ ')+num(Math.abs(d),2)+' pp'}</b></td></tr>`}).join('');
+    return `<tr><td class="l"><b>${esc(r.nome)}</b></td>${v.map((x,i)=>`<td class="r" data-l="${dbr(W[i][0])} a ${dbr(W[i][1])}">${isNaN(x)?'—':pct(x)}</td>`).join('')}<td class="r ${isNaN(d)?'':d>=0?'pos':'neg'}" data-l="Variação"><b>${isNaN(d)?'—':ic(d>=0?'up':'down','sm')+' '+num(Math.abs(d),2)+' pp'}</b></td></tr>`}).join('');
   return `<section class="pn"><header class="ph"><h3>${titulo||'Taxa de sucesso nas últimas 4 semanas'}</h3><span class="mut sm">Janelas de 7 dias, da mais antiga para a mais recente</span></header><div class="tw"><table class="dt rs"><thead><tr><th class="l">Motorista</th>${ht}<th class="r">Variação</th></tr></thead><tbody>${lin}</tbody></table></div></section>`;
 }
 
@@ -96,14 +96,14 @@ function periodosComp(cur,rows,flt){
   const B=inMonth(pm).filter(([k])=>k<=lim).map(r=>flt?visao(r[1],flt):r[1]).filter(Boolean);
   return {pm,d,A,B};
 }
-const varRel=(x,y,nm,suf)=>(isFinite(x)&&isFinite(y)&&y>0)?`<span class="${x>=y?'pos':'neg'}">${x>=y?'↑ +':'↓ −'}${num(Math.abs((x-y)/y)*100,1)}%${suf===false?'':' vs '+nm}</span>`:'';
+const varRel=(x,y,nm,suf)=>(isFinite(x)&&isFinite(y)&&y>0)?`<span class="${x>=y?'pos':'neg'}">${ic(x>=y?'up':'down','sm')} ${x>=y?'+':'−'}${num(Math.abs((x-y)/y)*100,1)}%${suf===false?'':' vs '+nm}</span>`:'';
 // variação ± dos indicadores (mesmo período do mês anterior): { ent, suc, rh, ppp }
 function compVar(cur,rows,flt){
   const {pm,A,B}=periodosComp(cur,rows,flt);
   if(!A.length||!B.length)return null;
   const a=calc(A),b=calc(B),nm=mname(pm).split(' ')[0].slice(0,3).toLowerCase();
   return {ent:varRel(a.ent,b.ent,nm),rh:varRel(a.rh,b.rh,nm),ppp:varRel(a.ppp,b.ppp,nm),
-    suc:isFinite(a.suc)&&isFinite(b.suc)?`<span class="${a.suc>=b.suc?'pos':'neg'}">${a.suc>=b.suc?'↑ +':'↓ −'}${num(Math.abs(a.suc-b.suc)*100,2)} pp vs ${nm}</span>`:''};
+    suc:isFinite(a.suc)&&isFinite(b.suc)?`<span class="${a.suc>=b.suc?'pos':'neg'}">${ic(a.suc>=b.suc?'up':'down','sm')} ${a.suc>=b.suc?'+':'−'}${num(Math.abs(a.suc-b.suc)*100,2)} pp vs ${nm}</span>`:''};
 }
 const subKpi=(...p)=>p.filter(Boolean).join(' · ');
 function dkCompMesHtml(cur,rows,flt,campo,cls){

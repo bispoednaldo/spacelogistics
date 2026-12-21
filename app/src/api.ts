@@ -8,7 +8,7 @@ export class ApiErr extends Error {
 let BASE = '';
 export const setBase = (b: string) => { BASE = b.replace(/\/+$/, ''); };
 
-export async function api(method: string, path: string, body?: unknown, repetiu = false): Promise<any> {
+export async function api(method: string, path: string, body?: unknown, repetiu = false, cab?: Record<string, string>): Promise<any> {
   let token: string | null = null;
   if (!SEM_LOGIN) {
     try { token = await accessToken(repetiu); } catch { throw new ApiErr('rede'); }
@@ -19,11 +19,11 @@ export async function api(method: string, path: string, body?: unknown, repetiu 
   try {
     r = await fetch(`${BASE}/api${path}`, {
       method, signal: ctl.signal,
-      headers: { 'x-app': '1', 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      headers: { 'x-app': '1', 'content-type': 'application/json', ...cab, ...(token ? { authorization: `Bearer ${token}` } : {}) },
       body: body == null ? undefined : JSON.stringify(body),
     });
   } catch { throw new ApiErr('rede'); } finally { clearTimeout(timer); }
-  if (r.status === 401) { if (!repetiu && !SEM_LOGIN) return api(method, path, body, true); throw new ApiErr('sessao'); }
+  if (r.status === 401) { if (!repetiu && !SEM_LOGIN) return api(method, path, body, true, cab); throw new ApiErr('sessao'); }
   // limite de envios ou falha do servidor (503 acesso_indisponivel quando o servidor não obtém as chaves do Access, e qualquer 5xx):
   // é falta de rede/servidor, nunca sessão vencida: não renova o acesso, não sai da conta e a fila continua
   if (r.status === 429 || r.status >= 500) throw new ApiErr('rede', (await r.json().catch(() => ({}))).erro || `http_${r.status}`);
@@ -41,6 +41,8 @@ export const MSG: Record<string, string> = {
   mes_fechado: 'Mês fechado. Peça ao gestor para liberar.', retroativo: 'Lançamento retroativo: peça ao gestor para liberar este dia.',
   motivo_obrigatorio: 'Informe o motivo.',
   conflito: 'Este dia foi alterado em outro aparelho. Abra-o de novo e confira.',
+  conflito_config: 'As empresas foram alteradas por outra pessoa enquanto você editava. Os dados foram atualizados: abra a empresa de novo e refaça a sua alteração.',
+  grande: 'Arquivo grande demais.', backup_invalido: 'Backup inválido.', nao_precisa_de_liberacao: 'Este dia já pode ser editado: não é preciso pedir liberação.', data_invalida: 'Data inválida.', pedido_inexistente: 'Este pedido já foi respondido.',
   empresas_vazias: 'Não é possível salvar sem nenhuma empresa. Mantenha ao menos uma.', empresa_repetida: 'Há duas empresas com o mesmo identificador. Revise o cadastro.',
   caminho_invalido: 'Endereço inválido.', muitos_pedidos: 'Você já tem muitos pedidos abertos. Aguarde o gestor responder.',
   horario_invalido: 'Horário inválido. Use de 00:00 a 23:59.', jornada_impossivel: 'As rotas somam mais de 24 horas. Confira início e término.', data_futura: 'Essa data ainda não chegou.',
@@ -49,7 +51,7 @@ export const MSG: Record<string, string> = {
     data_ocupada: 'Já existe um registro na nova data. Abra-o para editar.', sem_rotas: 'Inclua ao menos uma rota.',
 };
 export const errMsg = (e: any) => e instanceof ApiErr
-  ? e.tipo === 'rede' ? 'Sem conexão com o servidor. Tente de novo.' : e.tipo === 'sessao' ? 'Sua sessão expirou. Entre novamente.' : MSG[e.codigo] || `Não foi possível concluir (${e.codigo}).`
+  ? e.tipo === 'rede' ? 'Sem conexão com o servidor. Tente de novo.' : e.tipo === 'sessao' ? 'Sua sessão expirou. Entre novamente.' : MSG[e.codigo] || (typeof e.dados?.msg === 'string' && e.dados.msg) || `Não foi possível concluir (${e.codigo}).`
   : String(e?.message || e);
 
 /* fila de envios sem internet, guardada no aparelho e separada por usuário.

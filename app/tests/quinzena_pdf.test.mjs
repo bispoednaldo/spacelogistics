@@ -51,4 +51,8 @@ T('mês antigo (fora dos 90 dias), já carregado: sai o mês pedido', () => {
 T('mês ainda não carregado não cai em outro período: sai vazio, com a faixa do mês pedido', () => {
   const { rel } = gera('2026-04', 'q1'); assert.equal(rel.vazio, true); assert.equal(rel.faixa, '01/04/2026 a 15/04/2026'); assert.equal(rel.x.ger, 0);
 });
+T('PDF: seta de variação é ícone (não símbolo digitado) e horas em duração; o total bate com as linhas', () => {
+  const { html, rel } = gera('2026-11', 'q2'); assert.ok(!/[▲▼]/.test(html)); assert.match(html, /<em class="up"><svg/); assert.match(html, /4h00min/);
+  assert.ok(rel.paraCopiar[0].includes('Horas (decimal)')); assert.ok(rel.paraCopiar[1].includes('4,00'));
+});
 console.log(`\n${n} testes do PDF do fechamento (app) OK`);

@@ -13,7 +13,8 @@ import { xlsxRelatorio } from '../planilha';
 
 // evita que um texto digitado vire fórmula na planilha
 const seguro = (v: string) => (/^[=+\-@]/.test(v) && !/^-[\d.,]+$/.test(v) ? "'" + v : v);
-const CUR = '"R$" #,##0.00';
+const CUR = '"R$" #,##0.00', DUR = '[h]"h"mm"min"';
+const dur = (h?: number) => Math.round((+(h || 0)) * 60) / 1440; // duração do Excel: soma e aparece como 7h20min
 const sinal = (x: number, suf: string) => (isNaN(x) ? 'sem base' : (x >= 0 ? '+' : '-') + num(Math.abs(x), 2).replace(/,00$/, '') + suf);
 
 // todas as contas do relatório (período, comparação, tabelas, PDF e Excel). Também serve ao Fechamento da quinzena (PDF por motorista)
@@ -43,7 +44,7 @@ export function calcRelatorio(app: ReturnType<typeof useApp>, { mes, per, qz, es
   const comp = at.L.length && an.dias ? `vs ${rotAnt}: ganho ${sinal(va > 0 ? ((valor - va) / va) * 100 : NaN, '%')}, taxa ${sinal((x.suc - an.suc) * 100, ' pp')}, pacotes ${sinal(an.ent ? ((x.ent - an.ent) / an.ent) * 100 : NaN, '%')}` : '';
 
   const dG = at.L.length && an.dias && va > 0 ? ((valor - va) / va) * 100 : NaN;
-  const compG = isNaN(dG) ? 'Sem período anterior para comparar' : `${dG >= 0 ? '▲' : '▼'} ${num(Math.abs(dG), 1)}% vs ${rotAnt}`;
+  const compG = isNaN(dG) ? 'Sem período anterior para comparar' : `${num(Math.abs(dG), 1)}% vs ${rotAnt}`;
   const liquido = !bruto;
   const comMot = G && esc !== 'm', comEmp = esc !== 'e';
   // uma linha por motorista (gestor) e por empresa em cada dia, cada uma com os próprios valores; despesas (por dia) ficam na primeira linha do dia
@@ -55,6 +56,8 @@ export function calcRelatorio(app: ReturnType<typeof useApp>, { mes, per, qz, es
   const cab = ['Data', ...(comMot ? ['Motorista'] : []), ...(comEmp ? ['Empresa'] : []), 'Entregues', 'Insucessos', 'Horas', 'Ganho', ...(liquido ? ['Despesas', 'Líquido'] : [])];
   const linhas = det.map((d) => [dataBR(d.data), ...(comMot ? [app.nome(d.mot)] : []), ...(comEmp ? [d.emp] : []), num(d.ent), num(d.fal), d.hr ? fmtH(d.hr) : '—', num(d.gan, 2),
     ...(liquido ? [num(d.dep, 2), num(d.gan - d.dep, 2)] : [])]);
+  // copiar para planilha: horas em decimal (texto como 7h20min não soma)
+  const iH = cab.indexOf('Horas'), paraCopiar = [cab.map((c, i) => (i === iH ? 'Horas (decimal)' : c)), ...linhas.map((l, n) => l.map((c, i) => (i === iH ? num(det[n].hr, 2) : c)))];
   const titulo = [tipo === 'm' ? 'Relatório mensal' : `Relatório quinzenal · ${tipo === 'q1' ? '1ª' : '2ª'} quinzena`].join('');
   const arquivo = `spacelogistics-${tipo === 'm' ? 'mensal' : 'quinzenal-' + tipo.slice(1)}-${mes}${esc === 'g' ? '' : '-' + (esc === 'm' ? 'motorista' : 'empresa') + '-' + (nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'x')}`;
   const rot = bruto ? 'Bruto' : 'Líquido';
@@ -88,15 +91,15 @@ export function calcRelatorio(app: ReturnType<typeof useApp>, { mes, per, qz, es
   });
   const gerarXlsx = () => {
     const dd = (k: string) => dataBR(k);
-    const dias = { cab, fmt: [undefined, ...(comMot ? [undefined] : []), ...(comEmp ? [undefined] : []), '0', '0', '0.00', CUR, ...(liquido ? [CUR, CUR] : [])] as (string | undefined)[],
-      linhas: det.map((d) => [dd(d.data), ...(comMot ? [app.nome(d.mot)] : []), ...(comEmp ? [d.emp] : []), d.ent, d.fal, Math.round((+d.hr || 0) * 100) / 100, d.gan, ...(liquido ? [d.dep, d.gan - d.dep] : [])]) };
-    const rotas = { cab: ['Data', 'Dia', 'Rota', 'Início', 'Término', 'Horas (decimal)', 'Pacotes entregues', 'Insucessos', 'Taxa de sucesso', 'Valor por pacote', 'Ganho dos pacotes', 'Valor fixo', 'Paradas', 'Empresa', 'Motorista'],
-      fmt: [undefined, undefined, undefined, undefined, undefined, '0.00', '0', '0', '0.00%', CUR, CUR, CUR, '0', undefined, undefined] as (string | undefined)[],
-      linhas: at.L.flatMap((r) => r.dia.rotas.map((o, i) => [dd(r.data), semana(r.data), o.nome || CALC.nomeAuto(i), o.ini || '', o.fim || '', Math.round((+(o.hr || 0)) * 100) / 100, o.ent, o.fal, o.ent + o.fal ? o.ent / (o.ent + o.fal) : null,
+    const dias = { cab, fmt: [undefined, ...(comMot ? [undefined] : []), ...(comEmp ? [undefined] : []), '0', '0', DUR, CUR, ...(liquido ? [CUR, CUR] : [])] as (string | undefined)[],
+      linhas: det.map((d) => [dd(d.data), ...(comMot ? [app.nome(d.mot)] : []), ...(comEmp ? [d.emp] : []), d.ent, d.fal, dur(d.hr), d.gan, ...(liquido ? [d.dep, d.gan - d.dep] : [])]) };
+    const rotas = { cab: ['Data', 'Dia', 'Rota', 'Início', 'Término', 'Horas', 'Pacotes entregues', 'Insucessos', 'Taxa de sucesso', 'Valor por pacote', 'Ganho dos pacotes', 'Valor fixo', 'Paradas', 'Empresa', 'Motorista'],
+      fmt: [undefined, undefined, undefined, undefined, undefined, DUR, '0', '0', '0.00%', CUR, CUR, CUR, '0', undefined, undefined] as (string | undefined)[],
+      linhas: at.L.flatMap((r) => r.dia.rotas.map((o, i) => [dd(r.data), semana(r.data), o.nome || CALC.nomeAuto(i), o.ini || '', o.fim || '', dur(o.hr), o.ent, o.fal, o.ent + o.fal ? o.ent / (o.ent + o.fal) : null,
         +o.un || 0, o.ent * (+o.un || 0), +o.fx || 0, +o.par || 0, app.empresas.find((e) => e.id === o.emp)?.nome || o.en || '', app.nome(r.mot)])) };
     const resumo: [string, number | string, string?][] = [
       [bruto ? 'Ganho bruto' : 'Ganho líquido', valor, CUR], ...(liquido ? [['Ganho bruto', x.ger, CUR] as [string, number, string]] : []), ['Bônus', x.bon, CUR], ...(liquido ? [['Despesas', x.dep, CUR] as [string, number, string]] : []),
-      ['Pacotes entregues', x.ent, '0'], ['Insucessos', x.fal, '0'], ['Taxa de sucesso', isNaN(x.suc) ? '' : x.suc, '0.00%'], ['Dias trabalhados', x.dias, '0'], ['Horas trabalhadas (decimal)', x.hr, '0.00'], ['Paradas', x.par, '0'],
+      ['Pacotes entregues', x.ent, '0'], ['Insucessos', x.fal, '0'], ['Taxa de sucesso', isNaN(x.suc) ? '' : x.suc, '0.00%'], ['Dias trabalhados', x.dias, '0'], ['Horas trabalhadas', dur(x.hr), DUR], ['Paradas', x.par, '0'],
       ['Bruto por pacote', isNaN(x.ppp) ? '' : x.ppp, CUR], [`${rot} por hora`, isNaN(x.rh) ? '' : x.rh, CUR], [`${rot} por parada`, isNaN(x.rpar) ? '' : x.rpar, CUR], ['Pacotes por hora', isNaN(x.pph) ? '' : Math.round(x.pph), '0'],
     ];
     const dsp = esc === 'e' ? (G ? porMotorista(at.L, app.nome) : porEmpresa(at.L, app.empresas)) : [];
@@ -105,7 +108,7 @@ export function calcRelatorio(app: ReturnType<typeof useApp>, { mes, per, qz, es
     return xlsxRelatorio({ desempenho, titulo: titulo + (sub ? ' · ' + sub : ''), faixa, sub, resumo, dias, rotas, despesas: !G ? itens : undefined });
   };
 
-  return { tipo, opcoes, alvo, nome, at, x, bruto, valor, comp, faixa, vazio, dadosPdf, gerarXlsx, arquivo, cab, linhas };
+  return { tipo, opcoes, alvo, nome, at, x, bruto, valor, comp, faixa, vazio, dadosPdf, gerarXlsx, arquivo, paraCopiar };
 }
 
 export default function Relatorios() {
@@ -117,7 +120,7 @@ export default function Relatorios() {
   const [quem, setQuem] = useState('');
   useEffect(() => { app.garantirMes(mes); app.garantirMes(somaMes(mes, -1)); }, [mes, app.boot]);
   const R = calcRelatorio(app, { mes, per, qz, esc, quem });
-  const { alvo, nome, opcoes, x, bruto, valor, comp, faixa, dadosPdf, gerarXlsx, arquivo, cab, linhas } = R;
+  const { alvo, nome, opcoes, x, bruto, valor, comp, faixa, dadosPdf, gerarXlsx, arquivo, paraCopiar } = R;
   const pronto = app.mesEstado(mes).estado === 'ok';
   const vazio = R.vazio || !pronto;
   // abre na quinzena anterior quando a corrente ainda não tem registros
@@ -166,7 +169,7 @@ export default function Relatorios() {
       <Botao tipo="sec" titulo="Exportar para Excel (.xlsx)" off={vazio} onPress={() =>
         compartilharBinario(`${arquivo}.xlsx`, gerarXlsx(), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')} />
       <Botao tipo="sec" titulo="Copiar dados para planilha" off={vazio} onPress={async () => {
-        await Clipboard.setStringAsync([cab, ...linhas].map((l) => l.map(seguro).join('\t')).join('\n'));
+        await Clipboard.setStringAsync(paraCopiar.map((l) => l.map(seguro).join('\t')).join('\n'));
         avisar('Dados copiados', 'Cole numa planilha.');
       }} />
     </>

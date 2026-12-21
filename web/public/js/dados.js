@@ -29,7 +29,7 @@ function mesclar(L){
   const s=f=>L.reduce((a,d)=>a+(+d[f]||0),0),ent=s('ent'),bonE={};
   L.forEach(d=>(d.bonL||[]).forEach(b=>{bonE[b.e]=(bonE[b.e]||0)+(+b.v||0)}));
   return {rotas:L.flatMap(d=>d.rotas||[]),desp:L.flatMap(d=>d.desp||[]),bonL:L.flatMap(d=>d.bonL||[]),bonE,
-    ent,fal:s('fal'),par:s('par'),km:s('km'),hr:Math.round(s('hr')*100)/100,bex:s('bex'),bon:s('bon'),gan:s('gan'),dep:s('dep'),
+    ent,fal:s('fal'),par:s('par'),km:s('km'),hr:CALC.somaHoras(L.map(d=>d.hr)),bex:s('bex'),bon:s('bon'),gan:s('gan'),dep:s('dep'),
     ini:L.map(d=>d.ini).filter(Boolean).sort()[0]||'',fim:L.map(d=>d.fim).filter(Boolean).sort().slice(-1)[0]||'',
     un:ent?Math.round(L.reduce((a,d)=>a+(+d.un||0)*(+d.ent||0),0)/ent*100)/100:0};
 }
@@ -107,13 +107,6 @@ const EXCL=new Set();
 const excPend=(k,mot)=>EXCL.has(mot+'|'+k)||obMeus().some(x=>{if(x.method!=='DELETE')return false;const a=alvo(x.path);return !!a&&a.key===mot+'|'+k});
 const temReg=(k,mot)=>!!(k&&docs[k]&&docs[k][mot])&&!excPend(k,mot);
 const msgOcupada=(k,mot)=>'Já existe um registro de '+fd(k)+' para '+motNome(mot)+': não dá para mover este dia para essa data. Edite o dia que já existe.';
-const somaDia=(k,n)=>new Date(new Date(k+'T12:00:00Z').getTime()+n*864e5).toISOString().slice(0,10);
-// data padrão de um dia novo: hoje; se já tem registro, o último dia sem registro dos últimos 7 (hoje, ontem…), preferindo os que o motorista pode lançar
-function dataLivre(mot){
-  const h=hoje();let solta=null;
-  for(let i=0;i<7;i++){const k=somaDia(h,-i);if(temReg(k,mot))continue;if(!travado(k,mot))return k;if(!solta)solta=k}
-  return solta||h;
-}
 async function delDia(k,mot){
   if(!isG()&&mot===eu.id&&DESPL[k]){delete DESPL[k];gravDesp()}
   if(docs[k]){delete docs[k][mot];if(!Object.keys(docs[k]).length)delete docs[k]}rebuild();render();
@@ -126,7 +119,8 @@ const delEntry=k=>delDia(k,formMot);
 /* ---------- cálculo ---------- */
 function calc(list){
   const s={dias:list.length,rotas:list.reduce((a,e)=>a+nRotas(e),0),ger:0,ent:0,fal:0,par:0,km:0,hr:0,dep:0};
-  list.forEach(e=>{s.ger+=+e.gan||0;s.ent+=+e.ent||0;s.fal+=+e.fal||0;s.par+=+e.par||0;s.km+=+e.km||0;s.hr+=+e.hr||0;s.dep+=+e.dep||0});
+  list.forEach(e=>{s.ger+=+e.gan||0;s.ent+=+e.ent||0;s.fal+=+e.fal||0;s.par+=+e.par||0;s.km+=+e.km||0;s.dep+=+e.dep||0});
+  s.hr=CALC.somaHoras(list.map(e=>e.hr));
   s.liq=s.ger-s.dep; s.tot=s.ent+s.fal;
   // dia sem paradas (ou sem horas) não entra na conta por parada (ou por hora), para não inflar o resultado
   const soma=(f,campo)=>list.reduce((a,e)=>a+(+e[f]>0?campo(e):0),0),liqDe=e=>(+e.gan||0)-(+e.dep||0);
@@ -164,7 +158,7 @@ async function garantirMes(m){
 }
 // mês fechado: o motorista só edita o que o gestor liberou (o servidor também confere)
 function travado(k,mot){
-  if(isG())return false;
+  if(eu&&eu.gestor)return false; // como o servidor e o app: quem é gestor nunca fica travado, mesmo no modo motorista
   const fe=fech.fechados.includes(k.slice(0,7));
   if(!fe&&k>=hoje())return false;
   return !(fech.liberacoes||[]).some(l=>(l.mot==='*'||l.mot===mot)&&k>=l.ini&&k<=l.fim&&new Date(l.expira.replace(' ','T')+'Z')>new Date());

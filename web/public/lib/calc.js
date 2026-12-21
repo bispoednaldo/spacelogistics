@@ -13,6 +13,21 @@
     return m / 60;
   }
   var rotaHoras = function (r) { var h = horas(r.ini, r.fim); return h != null ? h : (+r.hr || 0); };
+  // horas são gravadas em decimal com 2 casas (7,33 = 7h20): para somar e mostrar vale o minuto cheio, senão o total não bate com as linhas
+  var emMin = function (h) { return Math.round((+h || 0) * 60); };
+  var somaHoras = function (L) { return L.reduce(function (a, h) { return a + emMin(h); }, 0) / 60; };
+  var fmtH = function (h) { var m = emMin(h); return Math.floor(m / 60) + 'h' + ('0' + m % 60).slice(-2) + 'min'; };
+  // fim do dia = a rota que termina mais tarde (a que passa da meia-noite conta como dia seguinte), em qualquer ordem de lançamento
+  var fimDoDia = function (R) {
+    var t = -1, out = '';
+    R.forEach(function (r) {
+      if (!r.fim) return;
+      var f = r.fim.split(':').map(Number), i = (r.ini || r.fim).split(':').map(Number), x = f[0] * 60 + f[1];
+      if (x < i[0] * 60 + i[1]) x += 1440;
+      if (x > t) { t = x; out = r.fim; }
+    });
+    return out;
+  };
   var valRegra = function (r, ent) {
     return r.tipo === 'fixo' ? (+r.val || 0) : r.tipo === 'todos' ? ent * (+r.val || 0) : (ent - (+r.min || 0) + 1) * (+r.val || 0);
   };
@@ -64,8 +79,8 @@
     var bonE = {}; bonL.forEach(function (b) { bonE[b.e] = (bonE[b.e] || 0) + b.v; });
     var bon = bonL.reduce(function (a, b) { return a + b.v; }, 0);
     var dsp = desp.filter(function (d) { return +d.val > 0; }).map(function (d) { return { cat: d.cat, val: +d.val, mot: d.mot || mdef }; });
-    var v = { rotas: R, ent: ent, fal: sum('fal'), par: sum('par'), km: sum('km'), hr: Math.round(sum('hr') * 100) / 100,
-      ini: R.map(function (r) { return r.ini; }).filter(Boolean).sort()[0] || '', fim: R.map(function (r) { return r.fim; }).filter(Boolean).slice(-1)[0] || '',
+    var v = { rotas: R, ent: ent, fal: sum('fal'), par: sum('par'), km: sum('km'), hr: Math.round(somaHoras(R.map(function (r) { return r.hr; })) * 100) / 100,
+      ini: R.map(function (r) { return r.ini; }).filter(Boolean).sort()[0] || '', fim: fimDoDia(R),
       bex: sum('bex'), obs: obs || '', desp: dsp, dep: dsp.reduce(function (a, d) { return a + d.val; }, 0),
       un: ent ? Math.round(pk / ent * 100) / 100 : (R[0] ? R[0].un : 0), bon: bon, bonE: bonE, bonL: bonL };
     v.gan = base + v.bon + v.bex; v.base = base;
@@ -131,10 +146,10 @@
     var tot = (+d.ent || 0) + (+d.fal || 0);
     return ['Space Logistics · ' + k.slice(8, 10) + '/' + k.slice(5, 7) + '/' + k.slice(0, 4) + (nome ? ' · ' + nome : ''),
       'Entregues: ' + n(d.ent, 0) + ' · Insucessos: ' + n(d.fal, 0) + (tot ? ' · Sucesso: ' + n(d.ent / tot * 100, 1) + '%' : ''),
-      (+d.par ? 'Paradas: ' + n(d.par, 0) + ' · ' : '') + 'Horas: ' + n(d.hr, 2),
+      (+d.par ? 'Paradas: ' + n(d.par, 0) + ' · ' : '') + 'Horas: ' + fmtH(d.hr),
       'Ganho bruto: R$ ' + n(d.gan, 2)].join('\n');
   }
   // nome automático da rota sem nome: A, B, C… (depois de Z: AA, AB…)
   function nomeAuto(i) { var n = i, t = ''; do { t = String.fromCharCode(65 + (n % 26)) + t; n = Math.floor(n / 26) - 1; } while (n >= 0); return 'Rota ' + t; }
-  return { nomeAuto: nomeAuto, projetarMes: projetarMes, ausencia: ausencia, resumoTexto: resumoTexto, horas: horas, rotaHoras: rotaHoras, valRegra: valRegra, regrasAplicadas: regrasAplicadas, bonusAuto: bonusAuto, montarDia: montarDia };
+  return { fmtH: fmtH, somaHoras: somaHoras, fimDoDia: fimDoDia, nomeAuto: nomeAuto, projetarMes: projetarMes, ausencia: ausencia, resumoTexto: resumoTexto, horas: horas, rotaHoras: rotaHoras, valRegra: valRegra, regrasAplicadas: regrasAplicadas, bonusAuto: bonusAuto, montarDia: montarDia };
 });

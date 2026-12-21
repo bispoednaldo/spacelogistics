@@ -32,6 +32,13 @@ export const Card = ({ children, escuro, style, accessibilityRole }: { children:
 export const T = ({ children, v = 't', cor, style }: { children: React.ReactNode; v?: 'h1' | 'h2' | 't' | 'b' | 'm' | 'mut' | 'big'; cor?: string; style?: any }) =>
   <Text maxFontSizeMultiplier={1.5} accessibilityRole={v === 'h1' || v === 'h2' ? 'header' : undefined} style={[s[v], cor ? { color: cor } : null, style]}>{children}</Text>;
 
+// texto com ícone Bootstrap na frente (no lugar de setas e sinais digitados)
+export const TI = ({ n, children, v = 'b', cor, size = 13, style }: { n?: keyof typeof ICONES | null; children: React.ReactNode; v?: 't' | 'b' | 'mut'; cor?: string; size?: number; style?: any }) => (
+  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+    {n ? <Icone n={n} size={size} cor={cor || C.tx} /> : null}
+    <T v={v} cor={cor} style={[{ flexShrink: 1 }, style]}>{children}</T>
+  </View>
+);
 export function Botao({ titulo, onPress, tipo = 'primario', off, style, rotulo }: { titulo: string; rotulo?: string; onPress: () => unknown; tipo?: 'primario' | 'acao' | 'sec' | 'perigo'; off?: boolean; style?: StyleProp<ViewStyle> }) {
   const bg = { primario: C.btn, acao: C.acao, sec: C.card, perigo: C.card }[tipo];
   const fg = { primario: C.white, acao: C.white, sec: C.tx, perigo: C.errText }[tipo];

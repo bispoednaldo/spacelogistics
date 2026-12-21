@@ -257,7 +257,9 @@ await T('recalcular bônus no servidor registra no histórico', async () => {
 await T('limpeza do bloco: remove os dias e o usuário de teste', async () => {
   const ds = [...(await call('chefe@x.com', 'GET', '/api/dias?de=2025-01-01&ate=2025-12-31')).j.dias, ...(await call('chefe@x.com', 'GET', '/api/dias?de=2026-01-01&ate=2026-12-31')).j.dias].filter((x) => x.mot === idCar);
   for (const x of ds) assert.equal((await call('chefe@x.com', 'DELETE', `/api/dias/${idCar}/${x.data}`)).s, 200);
+  await env.DB.prepare("INSERT OR IGNORE INTO pedidos_liberacao (id,mot_id,data,motivo) VALUES ('px',?,'2026-01-05','teste')").bind(idCar).run();
   assert.equal((await call('chefe@x.com', 'DELETE', '/api/usuarios/' + idCar)).s, 200);
+  for (const t of ['pedidos_liberacao', 'liberacoes']) assert.equal((await env.DB.prepare(`SELECT COUNT(*) c FROM ${t} WHERE mot_id=?`).bind(idCar).first()).c, 0, 'excluir o usuário leva junto ' + t);
   await call('joao@x.com', 'DELETE', `/api/dias/${idJoao}/2026-12-20`);
 });
 await T('apagar empresa da config remove associação', async () => {

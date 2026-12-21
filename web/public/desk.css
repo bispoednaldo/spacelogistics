@@ -75,7 +75,7 @@ html[data-layout=desk] .evtip{z-index:5}
 
 /* ===== demais telas, na mesma linguagem do Início ===== */
 /* Relatórios: duas colunas (período | tipo e exportação) */
-html[data-layout=desk] #v-rel>.card{max-width:1000px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 40px;padding:20px 24px;margin:0}
+html[data-layout=desk] #v-rel>.card{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 40px;padding:20px 24px;margin:0}
 html[data-layout=desk] #v-rel .rcol>label:first-child{margin-top:0!important}
 html[data-layout=desk] #v-rel .rsel{display:contents}
 html[data-layout=desk] #v-rel .r1{grid-column:1;grid-row:1/span 3}
@@ -120,6 +120,9 @@ html[data-layout=desk] :is(#v-res,#v-mot,#v-emp,#dk-dias)>*{margin:0}
 /* os blocos compartilhados (.pn, .ph, .seg, .dt, .wd, régua…) ficam em app.css; aqui só o ajuste de espaçamento do painel */
 .pn{margin:0}
 .an2>.card{margin:0}
-html[data-layout=desk] .an2{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+html[data-layout=desk] .an2{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
 #side .sm2 button{font-size:11px;padding:0 2px;gap:3px}#side .sm2 button .ic{width:14px;height:14px}
 .pn .ph.sb2{margin-top:22px}
+/* p85: indicador sem subtítulo guarda a linha, para os valores ficarem na mesma altura; respiro antes de "4. Exportar" */
+.kb .kq:empty::before{content:'\00a0'}
+html[data-layout=desk] #v-rel .r4{margin-top:14px}

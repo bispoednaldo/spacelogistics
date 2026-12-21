@@ -75,8 +75,8 @@ dialog .dtt{font-size:20px;font-weight:800}
 .more .f2{margin-top:6px}
 #rotas .more>summary{color:var(--act);font-size:14px;font-weight:700;list-style:none;gap:6px}
 #rotas .more>summary::-webkit-details-marker{display:none}
-#rotas .more>summary::before{content:'\25B8';font-size:12px}
-#rotas .more[open]>summary::before{content:'\25BE'}
+#rotas .more>summary::before{content:'';display:inline-block;flex:none;width:12px;height:12px;background:currentColor;-webkit-mask:var(--ic-dir) center/contain no-repeat;mask:var(--ic-dir) center/contain no-repeat}
+#rotas .more[open]>summary::before{transform:rotate(90deg)}
 #radd2{border:1px solid var(--bdi);border-radius:12px;color:var(--tx);font-weight:700;align-self:stretch}
 #dlg form{display:flex;flex-direction:column;gap:var(--s3)}
 #dlg .dtt{margin:0}
@@ -666,8 +666,8 @@ button.cd{cursor:pointer}
 .calc details.nr{margin:0}
 .calc details.nr summary{list-style:none;color:var(--act);font-weight:600}
 .calc details.nr summary::-webkit-details-marker{display:none}
-.calc details.nr summary::before{content:'\25B8\00a0'}
-.calc details.nr[open] summary::before{content:'\25BE\00a0'}
+.calc details.nr summary::before{content:'';display:inline-block;flex:none;width:12px;height:12px;background:currentColor;-webkit-mask:var(--ic-dir) center/contain no-repeat;mask:var(--ic-dir) center/contain no-repeat;margin-right:6px}
+.calc details.nr[open] summary::before{transform:rotate(90deg)}
 .calc .nrl{min-height:44px;padding:0;border:0;gap:var(--s2)}
 .calc .nrl button{min-height:44px;font-weight:600}
 @media(min-width:601px){.calc .cal{max-width:560px}.calc .cw{max-width:none}}
@@ -757,3 +757,14 @@ button.cd{cursor:pointer}
   #dlg #del{order:3;display:flex;width:100%;min-height:48px;padding:10px 16px;border:1px solid var(--bdi);border-radius:12px;background:var(--card);color:var(--bad);font-size:15px;font-weight:600}
   #dlg #del[style*="display: none"]{display:none}
 }
+/* p85: seta de abrir/fechar = Bootstrap Icons "chevron-right" (gira ao abrir) */
+:root{--ic-dir:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill-rule='evenodd' d='M4.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L10.293 8 4.646 2.354a.5.5 0 0 1 0-.708'/%3E%3C/svg%3E")}
+.jdia{font-size:13px;color:var(--oks)}
+.cd .cs .ic{display:block;width:11px;height:11px}
+.est details summary{display:flex;align-items:center;gap:6px;list-style:none;font-weight:600}
+.est details summary::-webkit-details-marker{display:none}
+.est details summary::before{content:'';flex:none;width:12px;height:12px;background:currentColor;-webkit-mask:var(--ic-dir) center/contain no-repeat;mask:var(--ic-dir) center/contain no-repeat}
+.est details[open] summary::before{transform:rotate(90deg)}
+/* p85: nome e valor do ranking na mesma linha; seletores do gráfico alinhados à esquerda quando quebram de linha */
+.rk2 .rr{align-items:center}
+.evc .seg+.seg{margin-left:0}

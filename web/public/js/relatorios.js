@@ -1,6 +1,5 @@
 /* ---------- relatórios (PDF A4 / Excel) ---------- */
 let qzSel=(month===hoje().slice(0,7)&&+hoje().slice(8)>15)?'q2':'q1';
-let dl=null; try{claude.use('downloads').then(x=>{dl=x}).catch(()=>{})}catch(e){}
 const nb=t=>String(t).replace(/ /g,' ').replace(/—/g,'-');
 const pad2=n=>String(n).padStart(2,'0');
 const rmsg=t=>{const m=$('#rmsg');if(m)m.textContent=t};
@@ -189,11 +188,11 @@ function pdfRel(R){
   return doc.output('arraybuffer');
 }
 function xlsRel(R){
-  const X=window.XLSX, s=R.s, CUR='"R$" #,##0.00', wb=X.utils.book_new();
+  const X=window.XLSX, s=R.s, CUR='"R$" #,##0.00', DUR='[h]"h"mm"min"', dur=h=>Math.round((+h||0)*60)/1440, wb=X.utils.book_new();
   const fz=(ws,c,z,r0,r1)=>{for(let r=r0;r<=r1;r++){const c0=ws[X.utils.encode_cell({r,c})];if(c0&&c0.t==='n')c0.z=z}};
   // Resumo
   const B=R.bruto, it=[B?['Ganho bruto',s.ger,CUR]:['Ganho líquido',s.liq,CUR],B?['Rotas',s.rotas,'0']:['Ganho bruto',s.ger,CUR],['Ganho dos pacotes',s.base,CUR],...(s.fixo?[['Valores fixos (por rota)',s.fixo,CUR]]:[]),['Bônus',s.bonus,CUR],...(R.semDesp?[]:[B?['Despesas','não atribuídas a empresas',null]:['Despesas',s.dep,CUR]]),
-    ['Pacotes entregues',s.ent,'0'],['Insucessos',s.fal,'0'],['Taxa de sucesso',isNaN(s.suc)?null:s.suc,'0.00%'],['Dias trabalhados',s.dias,'0'],['Horas trabalhadas (decimal)',s.hr,'0.00'],['Paradas',s.par,'0'],
+    ['Pacotes entregues',s.ent,'0'],['Insucessos',s.fal,'0'],['Taxa de sucesso',isNaN(s.suc)?null:s.suc,'0.00%'],['Dias trabalhados',s.dias,'0'],['Horas trabalhadas',dur(s.hr),DUR],['Paradas',s.par,'0'],
     ['Bruto por pacote',isNaN(s.ppp)?null:s.ppp,CUR],[(B?'Bruto':'Líquido')+' por hora',isNaN(s.rh)?null:s.rh,CUR],[(B?'Bruto':'Líquido')+' por parada',isNaN(s.rpar)?null:s.rpar,CUR],['Pacotes por hora',isNaN(s.pph)?null:Math.round(s.pph),'0'],[(B?'Bruto':'Líquido')+' médio por dia',s.dias?s.liq/s.dias:null,CUR]];
   if(R.comp){it.push(['Ganho vs '+R.comp.rotulo+' (%)',isNaN(R.comp.dG)?null:R.comp.dG/100,'0.0%'],['Taxa vs '+R.comp.rotulo+' (pontos)',isNaN(R.comp.dS)?null:R.comp.dS,'0.00'],['Pacotes vs '+R.comp.rotulo+' (%)',isNaN(R.comp.dE)?null:R.comp.dE/100,'0.0%'])}
   const off=R.sub?1:0;
@@ -215,20 +214,20 @@ function xlsRel(R){
   w1['!cols']=[30,20,12,12,14,16,14,16,14,14,14,10].map(wch=>({wch}));
   X.utils.book_append_sheet(wb,w1,'Resumo');
   // Dias
-  const H=['Data','Dia','Início','Término','Horas (decimal)','Pacotes entregues','Insucessos','Taxa de sucesso','Valor por pacote','Ganho bruto','Bônus automático','Bônus manual',B?'Despesas (não atribuídas)':'Despesas',B?'Líquido (= bruto)':'Líquido','Paradas','Rotas','Observações'];
+  const H=['Data','Dia','Início','Término','Horas','Pacotes entregues','Insucessos','Taxa de sucesso','Valor por pacote','Ganho bruto','Bônus automático','Bônus manual',B?'Despesas (não atribuídas)':'Despesas',B?'Líquido (= bruto)':'Líquido','Paradas','Rotas','Observações'];
   // gestor: sem as colunas de despesas e de líquido (posições 12 e 13)
   const keepI=R.semDesp?[0,1,2,3,4,5,6,7,8,9,10,11,14,15,16]:[...Array(17).keys()],pick=row=>keepI.map(i=>row[i]);
   // Motorista e Empresa logo após a Data (igual ao PDF e ao app); as colunas seguintes deslocam xc posições
   const xm=isG()&&R.sc.t!=='m', xe=R.sc.t!=='e', xc=(xm?1:0)+(xe?1:0), cl=i=>X.utils.encode_col(i+xc);
   const A=[];A.push(pick(H));
-  R.diasX.forEach((d,i)=>{const r=i+2;A.push(pick([d.k.slice(8)+'/'+d.k.slice(5,7)+'/'+d.k.slice(0,4),DIAS[new Date(d.k+'T12:00:00').getDay()],d.ini||'',d.fim||'',d.hr,d.ent,d.fal,(d.ent+d.fal)?{t:'n',f:`${cl(5)}${r}/(${cl(5)}${r}+${cl(6)}${r})`,v:d.ent/(d.ent+d.fal)}:null,d.un==null?null:+d.un,d.gan,d.bauto,d.bman,d.dep,{t:'n',f:`${cl(9)}${r}-${cl(12)}${r}`,v:d.liq},d.par,d.nRot,d.obs]))});
-  const n=R.diasX.length, T=n+2, vtot=[0,0,0,0,s.hr,s.ent,s.fal,0,0,s.ger,R.diasX.reduce((t,d)=>t+d.bauto,0),R.diasX.reduce((t,d)=>t+d.bman,0),s.dep,s.liq,s.par,s.rotas];
+  R.diasX.forEach((d,i)=>{const r=i+2;A.push(pick([d.k.slice(8)+'/'+d.k.slice(5,7)+'/'+d.k.slice(0,4),DIAS[new Date(d.k+'T12:00:00').getDay()],d.ini||'',d.fim||'',dur(d.hr),d.ent,d.fal,(d.ent+d.fal)?{t:'n',f:`${cl(5)}${r}/(${cl(5)}${r}+${cl(6)}${r})`,v:d.ent/(d.ent+d.fal)}:null,d.un==null?null:+d.un,d.gan,d.bauto,d.bman,d.dep,{t:'n',f:`${cl(9)}${r}-${cl(12)}${r}`,v:d.liq},d.par,d.nRot,d.obs]))});
+  const n=R.diasX.length, T=n+2, vtot=[0,0,0,0,dur(s.hr),s.ent,s.fal,0,0,s.ger,R.diasX.reduce((t,d)=>t+d.bauto,0),R.diasX.reduce((t,d)=>t+d.bman,0),s.dep,s.liq,s.par,s.rotas];
   const tot=keepI.map((ci,j)=>ci===0?'Total':(ci<4||ci>15||ci===8)?null:ci===7?(s.tot?{t:'n',f:`${cl(5)}${T}/(${cl(5)}${T}+${cl(6)}${T})`,v:s.suc}:null):{t:'n',f:`SUM(${cl(j)}2:${cl(j)}${n+1})`,v:vtot[ci]});
   A.push(tot);
   // Motorista e Empresa por dia (ao final, para não deslocar as fórmulas)
   if(xc){A[0].splice(1,0,...(xm?['Motorista']:[]),...(xe?['Empresa']:[]));R.diasX.forEach((d,i)=>A[i+1].splice(1,0,...(xm?[d.motTxt]:[]),...(xe?[d.empTxt]:[])));A[A.length-1].splice(1,0,...Array(xc).fill(null))}
   const w2=X.utils.aoa_to_sheet(A);
-  const fm=R.semDesp?{4:'0.00',5:'0',6:'0',7:'0.00%',8:CUR,9:CUR,10:CUR,11:CUR,12:'0.0',13:'0'}:{4:'0.00',5:'0',6:'0',7:'0.00%',8:CUR,9:CUR,10:CUR,11:CUR,12:CUR,13:CUR,14:'0.0',15:'0'};
+  const fm=R.semDesp?{4:DUR,5:'0',6:'0',7:'0.00%',8:CUR,9:CUR,10:CUR,11:CUR,12:'0.0',13:'0'}:{4:DUR,5:'0',6:'0',7:'0.00%',8:CUR,9:CUR,10:CUR,11:CUR,12:CUR,13:CUR,14:'0.0',15:'0'};
   Object.entries(fm).forEach(([c,z])=>fz(w2,+c+xc,z,1,n+1));
   {const wc=pick([12,6,8,9,12,12,11,12,13,13,14,12,12,13,8,7,30]);wc.splice(1,0,...(xm?[26]:[]),...(xe?[26]:[]));w2['!cols']=wc.map(wch=>({wch}))}
   w2['!autofilter']={ref:X.utils.encode_range({s:{r:0,c:0},e:{r:n,c:keepI.length-1+xc}})};
@@ -239,14 +238,14 @@ function xlsRel(R){
       const wd=X.utils.aoa_to_sheet([dt.cab,...rows]);[[1,'0'],[2,'0'],[3,'0'],[4,'0.00%'],[5,CUR]].forEach(([c,z])=>fz(wd,c,z,1,rows.length));
       wd['!cols']=[28,16,12,12,10,14].map(wch=>({wch}));X.utils.book_append_sheet(wb,wd,isG()?'Desempenho motoristas':'Desempenho empresas')}}
   // Rotas
-  const RT=[['Data','Dia','Rota','Início','Término','Horas (decimal)','Pacotes entregues','Insucessos','Taxa de sucesso','Valor por pacote','Ganho dos pacotes','Valor fixo','Paradas','Empresa','Motorista']];
+  const RT=[['Data','Dia','Rota','Início','Término','Horas','Pacotes entregues','Insucessos','Taxa de sucesso','Valor por pacote','Ganho dos pacotes','Valor fixo','Paradas','Empresa','Motorista']];
   R.dias.forEach(d=>{rotasDe(d.e).forEach((r,i)=>{const q=RT.length+1,ent=+r.ent||0,fal=+r.fal||0;
-    RT.push([d.k.slice(8)+'/'+d.k.slice(5,7)+'/'+d.k.slice(0,4),DIAS[new Date(d.k+'T12:00:00').getDay()],nomeRota(r,i),r.ini||'',r.fim||'',Math.round(rotaHoras(r)*100)/100,ent,fal,(ent+fal)?{t:'n',f:`G${q}/(G${q}+H${q})`,v:ent/(ent+fal)}:null,r.un==null||r.un===''?null:+r.un,{t:'n',f:`G${q}*J${q}`,v:ent*(+r.un||0)},+r.fx||0,+r.par||0,empNome(r.emp||empresas()[0].id,r),motNome(r.mot||motoristas()[0].id,r)])})});
+    RT.push([d.k.slice(8)+'/'+d.k.slice(5,7)+'/'+d.k.slice(0,4),DIAS[new Date(d.k+'T12:00:00').getDay()],nomeRota(r,i),r.ini||'',r.fim||'',dur(rotaHoras(r)),ent,fal,(ent+fal)?{t:'n',f:`G${q}/(G${q}+H${q})`,v:ent/(ent+fal)}:null,r.un==null||r.un===''?null:+r.un,{t:'n',f:`G${q}*J${q}`,v:ent*(+r.un||0)},+r.fx||0,+r.par||0,empNome(r.emp||empresas()[0].id,r),motNome(r.mot||motoristas()[0].id,r)])})});
   const nr=RT.length-1, TR=nr+2, sm=(c,v)=>({t:'n',f:`SUM(${c}2:${c}${nr+1})`,v});
   const rs=k=>R.dias.reduce((t,d)=>t+rotasDe(d.e).reduce((a,r)=>a+(+r[k]||0),0),0);
-  if(nr)RT.push(['Total',null,null,null,null,sm('F',R.dias.reduce((t,d)=>t+rotasDe(d.e).reduce((a,r)=>a+Math.round(rotaHoras(r)*100)/100,0),0)),sm('G',rs('ent')),sm('H',rs('fal')),(rs('ent')+rs('fal'))?{t:'n',f:`G${TR}/(G${TR}+H${TR})`,v:rs('ent')/(rs('ent')+rs('fal'))}:null,null,sm('K',R.dias.reduce((t,d)=>t+rotasDe(d.e).reduce((a,r)=>a+(+r.ent||0)*(+r.un||0),0),0)),sm('L',rs('fx')),sm('M',rs('par')),null,null]);
+  if(nr)RT.push(['Total',null,null,null,null,sm('F',R.dias.reduce((t,d)=>t+rotasDe(d.e).reduce((a,r)=>a+dur(rotaHoras(r)),0),0)),sm('G',rs('ent')),sm('H',rs('fal')),(rs('ent')+rs('fal'))?{t:'n',f:`G${TR}/(G${TR}+H${TR})`,v:rs('ent')/(rs('ent')+rs('fal'))}:null,null,sm('K',R.dias.reduce((t,d)=>t+rotasDe(d.e).reduce((a,r)=>a+(+r.ent||0)*(+r.un||0),0),0)),sm('L',rs('fx')),sm('M',rs('par')),null,null]);
   const w4=X.utils.aoa_to_sheet(RT);if(nr)w4['!autofilter']={ref:`A1:O${nr+1}`};
-  [[5,'0.00'],[6,'0'],[7,'0'],[8,'0.00%'],[9,CUR],[10,CUR],[11,CUR],[12,'0.0']].forEach(([c,z])=>fz(w4,c,z,1,RT.length-1));
+  [[5,DUR],[6,'0'],[7,'0'],[8,'0.00%'],[9,CUR],[10,CUR],[11,CUR],[12,'0.0']].forEach(([c,z])=>fz(w4,c,z,1,RT.length-1));
   w4['!cols']=[12,6,20,8,9,12,12,11,12,13,14,12,8,18,18].map(wch=>({wch}));
   X.utils.book_append_sheet(wb,w4,'Rotas');
   // Despesas (só no relatório do próprio motorista)
@@ -260,22 +259,14 @@ function xlsRel(R){
   }
   return X.write(wb,{bookType:'xlsx',type:'array'});
 }
-async function getDl(){if(dl)return dl;try{dl=await claude.use('downloads')}catch(e){}return dl}
 async function salvar(nome,data,msgf=rmsg){
-  const d=await getDl();
-  if(d){
-    try{const r=await d.save({filename:nome,data});msgf(r.status==='saved'?'Arquivo salvo: '+nome:'Arquivo enviado.')}
-    catch(e){msgf(e&&e.code==='declined'?'Download cancelado.':'Não foi possível salvar o arquivo ('+((e&&e.code)||'erro')+').')}
-    return;
-  }
-  // este navegador não oferece o recurso de download: tenta o método comum
   try{
     const mime=nome.endsWith('.csv')?'text/csv;charset=utf-8':nome.endsWith('.pdf')?'application/pdf':nome.endsWith('.json')?'application/json':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
     const u=URL.createObjectURL(new Blob([data],{type:mime}));
     const a=document.createElement('a');a.href=u;a.download=nome;document.body.append(a);a.click();a.remove();
     setTimeout(()=>URL.revokeObjectURL(u),30000);
     msgf('Arquivo gerado: '+nome+'. Procure na pasta Downloads do aparelho.');
-  }catch(e){msgf('Download indisponível aqui. Abra o painel pelo app do Claude, ou use "Copiar dados para planilha".')}
+  }catch(e){msgf('Não foi possível baixar o arquivo neste navegador. Tente no Chrome ou use "Copiar dados para planilha".')}
 }
 // copiar para a área de transferência com plano B: se o navegador recusar, mostra o texto selecionado (e oferece baixar o arquivo)
 async function copiarTexto(txt,nomeArq,msgf,ok){
@@ -297,7 +288,7 @@ async function copiarTexto(txt,nomeArq,msgf,ok){
 async function copiarDados(R){
   const f=n=>(Math.round(n*100)/100).toFixed(2).replace('.',',');
   const sd=R.semDesp,cut=a=>sd?a.filter((_,i)=>i!==11&&i!==12):a;
-  const L=[cut(['Data','Dia','Início','Término','Horas','Entregues','Insucessos','Taxa de sucesso','Valor por pacote','Ganho bruto','Bônus','Despesas','Líquido','Paradas','Rotas']).join('\t')];
+  const L=[cut(['Data','Dia','Início','Término','Horas (decimal)','Entregues','Insucessos','Taxa de sucesso','Valor por pacote','Ganho bruto','Bônus','Despesas','Líquido','Paradas','Rotas']).join('\t')];
   R.dias.forEach(d=>L.push(cut([d.k.slice(8)+'/'+d.k.slice(5,7)+'/'+d.k.slice(0,4),DIAS[new Date(d.k+'T12:00:00').getDay()],d.ini,d.fim,f(d.hr),d.ent,d.fal,(d.ent+d.fal)?f(d.ent/(d.ent+d.fal)*100)+'%':'',d.un==null?'':f(+d.un),f(d.gan),f(d.bon),f(d.dep),f(d.liq),f(d.par),d.nRot]).join('\t')));
   await copiarTexto(L.join('\n'),R.arquivo+'.csv',rmsg,'Dados copiados. Cole numa planilha (Google Planilhas ou Excel).');
 }

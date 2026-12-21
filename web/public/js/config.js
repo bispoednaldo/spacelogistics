@@ -1,5 +1,5 @@
 /* ---------- configurações ---------- */
-let edraft=[], mdraft=[];
+let edraft=[], mdraft=[], cfgV=null; // cfgV: versão das empresas quando a edição começou (o servidor recusa se mudou)
 const cfgS={ct:'fech',eid:null,uid:null,st:'met',vt:'pct',bt:'exp'};
 const cmsg=t=>document.querySelectorAll('.cmsg').forEach(x=>x.textContent=t);
 const cloneEmp=e=>({...e,regras:(e.regras||[]).map(r=>({...r}))});
@@ -280,14 +280,14 @@ $('#eadd').onclick=()=>{const id=newId('e');edraft.push({id,nome:'',un:0,fx:0,me
 $('#eback').onclick=()=>{cfgS.eid=null;showCfg()};
 $('#edel').onclick=()=>{const em=empAtual();if(!em||!confirm('Remover a empresa '+(em.nome||'sem nome')+'? Vale depois de salvar.'))return;edraft=edraft.filter(e=>e!==em);cfgS.eid=null;showCfg()};
 function openCfg(){
-  edraft=(meta.empresas||[]).map(cloneEmp);cfgS.uid=null;udraft=null;
+  edraft=(meta.empresas||[]).map(cloneEmp);cfgV=ultBoot&&ultBoot.cv!=null?String(ultBoot.cv):null;cfgS.uid=null;udraft=null;
   showCfg();
 }
 async function aplicarCfg(){
   const empresas=edraft.map((e,i)=>({id:e.id,nome:empTitulo(e,i),un:+e.un||0,fx:+e.fx||0,metaGanho:+e.metaGanho||0,metaSuc:+e.metaSuc||0,regras:(e.regras||[]).filter(r=>+r.val).map((r,n)=>({nome:String(r.nome||'').trim().slice(0,40)||('Bonificação '+(n+1)),dia:+r.dia,min:+r.min||0,tipo:r.tipo,val:+r.val,modo:r.modo==='cond'?'cond':'acum',...(r.temVal?{ini:r.ini||'',fim:r.fim||''}:{})}))}));
   for(const e of empresas)for(const r of e.regras){if('ini' in r&&(!r.ini||!r.fim||r.fim<r.ini)){cfgS.ct='emp';cfgS.eid=e.id;cfgS.st='bon';showCfg();cmsg('Informe início e fim da validade (o fim não pode ser antes do início) na bonificação de '+e.nome+'.');return false}}
-  try{await api('PUT','/config',{empresas});await carregar(true);return true}
-  catch(e){cmsg(errMsg(e));return false}
+  try{const r=await api('PUT','/config',{empresas},cfgV!=null?{'if-match':'"'+cfgV+'"'}:undefined);if(r&&r.v!=null)cfgV=String(r.v);await carregar(true);return true}
+  catch(e){if(e.codigo==='conflito_config'){await carregar(true);openCfg()}cmsg(errMsg(e));return false}
 }
 document.querySelectorAll('.csave').forEach(b=>b.onclick=async()=>{if(await aplicarCfg()){openCfg();cmsg('Configurações salvas.')}});
 $('#recalc').onclick=async()=>{
@@ -297,7 +297,7 @@ $('#recalc').onclick=async()=>{
 };
 $('#csv').onclick=async()=>{
   const head='data,ganhos,entregues,insucessos,paradas,horas,'+(isG()?'':'despesas,').replace(/,$/,'');
-  const body=Object.keys(entries).sort().map(k=>{const e=entries[k];return [k,e.gan,e.ent,e.fal,e.par,e.hr,...(isG()?[]:[e.dep])].join(',')});
+  const body=Object.keys(entries).sort().map(k=>{const e=entries[k];return [k,e.gan,e.ent,e.fal,e.par,Math.round((+e.hr||0)*100)/100,...(isG()?[]:[e.dep])].join(',')});
   try{await navigator.clipboard.writeText([head,...body].join('\n'));cmsg('CSV copiado. Cole numa planilha.')}catch(e){cmsg('Não foi possível copiar.')}
 };
 

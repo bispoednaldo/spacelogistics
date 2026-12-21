@@ -3,12 +3,12 @@ import { Pressable, ScrollView, View } from 'react-native';
 import CALC from '../calc';
 import { confirmar, limparUltAviso, useApp, useUltAviso } from '../store';
 import { useNav } from '../nav';
-import { Botao, Card, MesEstado, SeletorMes, T, s } from '../ui';
+import { Botao, Card, Icone, MesEstado, SeletorMes, T, s } from '../ui';
 import { C, E as E_ } from '../theme';
 import { brl, dbr, num, pct, somaDia, somaMes } from '../format';
 import { fmtH, metaSucesso, plural, porEmpresa, porMotorista, quedaVolume, recorte, somar } from '../stats';
 import { GanhoTaxa, PorDiaSemana, QuinzenaPaga, Quinzenas, Rentabilidade, Tendencia, UltimosMeses } from '../analises';
-import { Calendario, ComparaMesAnterior, ContribuicaoEmpresas, DiasNaoTrabalhados, Destaque, DiasDestaque, DespesasMes, Indicadores, Insucessos, Ranking, corSucesso, horasPorDia, porParada, projecao, useVariacoes } from '../secoes';
+import { Calendario, ComparaMesAnterior, ContribuicaoEmpresas, DiasNaoTrabalhados, Destaque, DiasDestaque, DespesasMes, Indicadores, Insucessos, Ranking, corSucesso, horasPorDia, porParada, projecao, useVariacoes, Variacao } from '../secoes';
 import type { Registro } from '../types';
 
 const resumo = (metodo: string, d: any) => metodo === 'DELETE' ? 'excluir o dia'
@@ -127,8 +127,8 @@ export default function Inicio({ mes: m, onMes }: { mes?: string; onMes?: (m: st
           <T v="b">Precisa de atenção · {avisos.length + (abertos.length ? 1 : 0)}</T>
           {abertos.length ? <Botao tipo="sec" titulo={`${plural(abertos.length, 'pedido', 'pedidos')} de liberação · Ver`} onPress={() => nav.ir({ tela: 'config', id: 'fech' })} /> : null}
           {(todos ? avisos : avisos.slice(0, 2)).map((a) => a.ir ? (
-            <Pressable key={a.t} accessibilityRole="button" accessibilityHint={a.dica || 'Abre os detalhes'} onPress={a.ir} style={{ minHeight: 44, justifyContent: 'center' }}>
-              <T cor={C.act}>{a.t} ›</T>
+            <Pressable key={a.t} accessibilityRole="button" accessibilityHint={a.dica || 'Abre os detalhes'} onPress={a.ir} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: E_.s2 }}>
+              <T cor={C.act} style={{ flex: 1 }}>{a.t}</T><Icone n="avancar" size={14} cor={C.act} />
             </Pressable>
           ) : <T key={a.t}>{a.t}</T>)}
           {(todos ? avisos : avisos.slice(0, 2)).some((a) => a.vol) ? <T v="mut">Volume: média de pacotes entregues por dia trabalhado, nos últimos 7 dias contra os 28 dias anteriores (queda de 25% ou mais, com pelo menos 3 dias trabalhados em cada período).</T> : null}
@@ -181,7 +181,7 @@ export default function Inicio({ mes: m, onMes }: { mes?: string; onMes?: (m: st
               <View style={{ flex: 1 }}><T v="b">{l}</T>{sub ? <T v="mut">{sub}</T> : null}</View>
               <View style={{ alignItems: 'flex-end' }}>
                 <T v="h2" cor={l === 'Taxa de sucesso' ? corSucesso(x.suc, metaSuc) : undefined}>{v}</T>
-                {d ? <T v="b" cor={d.ok ? C.okText : C.errText} style={{ fontSize: 13 }}>{d.t}</T> : null}
+                {d ? <Variacao d={d} /> : null}
               </View>
             </View>
           ))}

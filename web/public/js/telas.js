@@ -313,7 +313,7 @@ function renderRes(){
     h+=`<div class="card kl">${R('Pacotes entregues',subKpi(plu(s.fal,'insucesso','insucessos'),V.ent),num(s.ent,0))}${R('Taxa de sucesso',subKpi(kSuc,V.suc),pct(s.suc),sucCls)}${R('Líquido por hora',subKpi(`${isNaN(s.pph)?'—':num(s.pph,0)} pacotes/h`,V.rh),isNaN(s.rh)?'—':brl(s.rh))}${R('Líquido por parada',porParada(s),isNaN(s.rpar)?'—':brl(s.rpar))}${R('Horas trabalhadas',`${s.dias?fmtH(s.hr/s.dias):'—'} por dia`,fmtH(s.hr))}</div>`;
   }
   h+=(G?dkDestaques(rows,metaSuc):'')+insucessosHtml(rows,metaSuc);
-  if(!G){const fd0=diasFaltaHtml(cur,rows);if(rows.length||fd0)h+=`<div class="card calc"><b>${(x=>x[0].toUpperCase()+x.slice(1))(mname(cur))} dia a dia</b><div class="mut">Pacotes entregues${metaSuc>0?' · \u2713 verde = na meta, ↓ vermelho = abaixo da meta':''} · toque num dia para ver o ganho</div>${dkCal(rows,cur,metaSuc,eu.id)}${fd0}</div>`}
+  if(!G){const fd0=diasFaltaHtml(cur,rows);if(rows.length||fd0)h+=`<div class="card calc"><b>${(x=>x[0].toUpperCase()+x.slice(1))(mname(cur))} dia a dia</b><div class="mut">Pacotes entregues${metaSuc>0?' · '+ic('check','sm')+' verde = na meta, '+ic('down','sm')+' vermelho = abaixo da meta':''} · toque num dia para ver o ganho</div>${dkCal(rows,cur,metaSuc,eu.id)}${fd0}</div>`}
   if(!G){h+=dkQuinzHtml(rows,cur,metaSuc,{mot:eu.id})+seisMesesHtml(null,'liq',340,230,metaSuc||0)+dkCompMesHtml(cur,rows,null,'liq','card')}
   if(!comp){
     const E=empresas(), pe=pe0;
@@ -538,8 +538,8 @@ function renderDias(semCarga){
     :(todas.length?'<div class="card vazio"><b>Nenhum registro com esses filtros.</b><button type="button" class="dmais" data-dm-x>Limpar filtros</button></div>':'<div class="card"><div class="mut">Nenhum registro neste mês.</div></div>'));
   { const mb=$('#dm-mais');if(mb)mb.onclick=()=>{diasLimM+=50;renderDias(true)};
     const cb=$('#dm-csv');if(cb)cb.onclick=()=>{
-      const cab=['Data',...(isG()?['Motorista']:[]),'Empresas','Entregues','Insucessos','Taxa de sucesso','Horas','Paradas','Bônus',isG()?'Ganho':'Líquido'];
-      const lin=rows.map(([k,mot,e])=>{const t=(+e.ent||0)+(+e.fal||0);return [k,...(isG()?[motNome(mot,(e.rotas||[])[0])]:[]),[...new Set(rotasDe(e).map(r=>empNome(r.emp,r)))].join(', '),e.ent||0,e.fal||0,t?((e.ent/t*100).toFixed(2)).replace('.',','):'',e.hr||0,e.par||0,((+e.bon||0)+(+e.bex||0)).toFixed(2).replace('.',','),(((+e.gan||0)-(isG()?0:(+e.dep||0))).toFixed(2)).replace('.',',')]});
+      const cab=['Data',...(isG()?['Motorista']:[]),'Empresas','Entregues','Insucessos','Taxa de sucesso','Horas (decimal)','Paradas','Bônus',isG()?'Ganho':'Líquido'];
+      const lin=rows.map(([k,mot,e])=>{const t=(+e.ent||0)+(+e.fal||0);return [k,...(isG()?[motNome(mot,(e.rotas||[])[0])]:[]),[...new Set(rotasDe(e).map(r=>empNome(r.emp,r)))].join(', '),e.ent||0,e.fal||0,t?((e.ent/t*100).toFixed(2)).replace('.',','):'',dkNumCsv(e.hr),e.par||0,((+e.bon||0)+(+e.bex||0)).toFixed(2).replace('.',','),(((+e.gan||0)-(isG()?0:(+e.dep||0))).toFixed(2)).replace('.',',')]});
       const txt=dkCsvTexto([cab,...lin]);
       try{const b=new Blob([txt],{type:'text/csv;charset=utf-8'}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download='dias-'+month+'.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);aviso('Arquivo dias-'+month+'.csv gerado.')}catch(e){avisoErro('Não foi possível gerar o CSV.')}}}
   document.querySelectorAll('#dias-list [data-dm-x]').forEach(b=>b.onclick=diasLimpa);

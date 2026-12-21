@@ -325,14 +325,16 @@ function useStore() {
       if (r.pausa === 'sessao') avisar('Sessão expirada', 'O envio ficou guardado neste aparelho. Entre de novo para enviá-lo.');
       else if (r.pausa) avisar('Envio guardado', r.pausa === 'inativo' ? 'Seu acesso está desativado. Fale com o gestor; o envio fica guardado.' : 'Seu acesso não está liberado. Fale com o gestor; o envio fica guardado.');
       else { setOffline(true); avisar('Guardado no aparelho', 'Será enviado quando a conexão voltar.'); }
+      return !r.naoAceitos;
     }
     else await carregar();
     return !r.naoAceitos;
   };
   const salvarDia = async (mot: string, k: string, dia: Dia, despesas: Desp[], antiga?: string, v?: string) => {
     if (!gestor && mot === eu!.id) await guardarDesp(k, despesas, antiga);
-    // mudança de data vai num pedido só: o servidor nunca apaga o antigo sem gravar o novo
-    await mandar('PUT', `/dias/${mot}/${k}${antiga && antiga !== k ? `?de=${antiga}` : ''}`, { ...dia, desp: [], dep: 0 }, v ?? versao(mot, antiga || k)); // despesas nunca vão ao servidor
+    // mudança de data vai num pedido só: o servidor nunca apaga o antigo sem gravar o novo. Devolve se já está no servidor
+    const ok = await mandar('PUT', `/dias/${mot}/${k}${antiga && antiga !== k ? `?de=${antiga}` : ''}`, { ...dia, desp: [], dep: 0 }, v ?? versao(mot, antiga || k)); // despesas nunca vão ao servidor
+    return ok && !(await fila()).some((x) => x.u === eu!.id);
   };
   const excluirDia = async (mot: string, k: string, v?: string) => {
     // as despesas só saem do aparelho se o servidor não recusar a exclusão
@@ -351,9 +353,9 @@ function useStore() {
     return !boot.fechamento.liberacoes.some((l) => (l.mot === '*' || l.mot === mot) && k >= l.ini && k <= l.fim && new Date(l.expira.replace(' ', 'T') + 'Z') > new Date());
   };
   // ações do gestor: exigem conexão
-  const acao = async (method: string, path: string, body?: unknown) => {
-    try { const r = await api(method, path, body); await carregar(); return r; }
-    catch (e) { avisar('Não foi possível concluir', errMsg(e)); return null; }
+  const acao = async (method: string, path: string, body?: unknown, cab?: Record<string, string>) => {
+    try { const r = await api(method, path, body, false, cab); await carregar(); return r; }
+    catch (e) { avisar('Não foi possível concluir', errMsg(e)); if (e instanceof ApiErr && e.codigo === 'conflito_config') await carregar(); return null; }
   };
   // botão "Enviar agora" do selo do cabeçalho
   const enviarAgora = async () => {

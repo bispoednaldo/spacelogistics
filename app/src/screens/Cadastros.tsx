@@ -28,7 +28,9 @@ export function EditarEmpresa({ id }: { id?: string }) {
   const muda = (i: number, p: Partial<Rg>) => setRegras((L) => L.map((r, j) => (j === i ? { ...r, ...p } : r)));
 
   // o servidor grava a lista inteira de empresas: mantemos as demais como estão
-  const gravar = async (lista: Empresa[]) => { if (await app.acao('PUT', '/config', { empresas: lista })) nav.voltar(); };
+  // com a versão lida ao abrir a tela: se outro gestor mudou algo nesse meio-tempo, o servidor recusa em vez de apagar a mudança dele
+  const [cv] = useState(app.boot!.cv), [base] = useState(app.empresas);
+  const gravar = async (lista: Empresa[]) => { if (await app.acao('PUT', '/config', { empresas: lista }, cv != null ? { 'if-match': `"${cv}"` } : undefined)) nav.voltar(); };
   const salvar = () => {
     if (!nome.trim()) return avisar('Informe o nome da empresa');
     if (regras.some((r) => r.tem && !(deBR(r.ini) && deBR(r.fim) && deBR(r.fim)! >= deBR(r.ini)!))) return avisar('Período inválido', 'Preencha início e fim do bônus, ou deixe os dois em branco.');
@@ -37,7 +39,7 @@ export function EditarEmpresa({ id }: { id?: string }) {
       regras: regras.map((r, n) => ({ nome: r.nome.trim().slice(0, 40) || `Bonificação ${n + 1}`, dia: +r.dia, min: parseBR(r.min), tipo: r.tipo, val: parseBR(r.val), modo: r.modo,
         ...(r.tem && r.ini ? { ini: deBR(r.ini)!, fim: deBR(r.fim)! } : {}) })),
     };
-    gravar(e ? app.empresas.map((x) => (x.id === e.id ? nova : x)) : [...app.empresas, nova]);
+    gravar(e ? base.map((x) => (x.id === e.id ? nova : x)) : [...base, nova]);
   };
   return (
     <>
@@ -98,13 +100,13 @@ export function EditarEmpresa({ id }: { id?: string }) {
       </> : null}
       <Botao titulo="Salvar" onPress={salvar} />
       {e && aba === 'bon' ? <Botao tipo="sec" titulo="Recalcular bônus dos dias já lançados" onPress={() => confirmar('Recalcular bônus',
-        'Aplica as regras salvas a todos os dias já lançados, inclusive de meses fechados.', async () => {
+        'Aplica as regras salvas aos dias já lançados. Meses fechados não mudam.', async () => {
           try { const r = await api('POST', '/recalcular'); await app.carregar(); avisar(r.alterados ? `Bônus recalculado em ${r.alterados} dia(s).` : 'Nenhum dia precisou de ajuste.', r.preservados ? `${r.preservados} dia(s) de mês fechado não mudaram.` : ''); }
           catch (x) { avisar('Não foi possível recalcular', errMsg(x)); }
         })} /> : null}
       {e && aba === 'bon' ? <T v="mut">Mudar uma regra não altera os dias passados. Use o botão acima para aplicar a regra nova a eles.</T> : null}
       {e ? <Botao tipo="perigo" titulo="Remover empresa" onPress={() => confirmar('Excluir empresa', `${e.nome} será removida dos cadastros e dos acessos dos motoristas.`,
-        () => gravar(app.empresas.filter((x) => x.id !== e.id)))} /> : null}
+        () => gravar(base.filter((x) => x.id !== e.id)))} /> : null}
     </>
   );
 }

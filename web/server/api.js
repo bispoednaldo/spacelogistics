@@ -278,7 +278,7 @@ function resumoDia(a, b) {
   if (a.ent !== b.ent) m.push(`pacotes ${a.ent}→${b.ent}`);
   if (a.fal !== b.fal) m.push(`insucessos ${a.fal}→${b.fal}`);
   if (Math.abs((a.gan || 0) - b.gan) > 0.004) m.push(`ganho ${brl(a.gan)}→${brl(b.gan)}`);
-  if (a.hr !== b.hr) m.push(`horas ${a.hr}→${b.hr}`);
+  if (a.hr !== b.hr) m.push(`horas ${CALC.fmtH(a.hr)}→${CALC.fmtH(b.hr)}`);
   return 'Editou o dia: ' + (m.length ? m.join('; ') : 'ajustes nas rotas');
 }
 // comando de auditoria (vai junto com a alteração, na mesma transação)
@@ -651,7 +651,9 @@ export async function handle(request, env) {
         if (alvo.id === eu.id) return erro(400, 'nao_remover_proprio_gestor');
         const tem = await env.DB.prepare('SELECT COUNT(*) c FROM dias WHERE usuario_id=?').bind(alvo.id).first();
         if (tem.c > 0) return erro(409, 'tem_registros', { dias: tem.c });
-        await env.DB.batch([env.DB.prepare('DELETE FROM usuario_empresas WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM metas_pessoais WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM pagamentos WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM usuarios WHERE id=?').bind(alvo.id),
+        await env.DB.batch([env.DB.prepare('DELETE FROM usuario_empresas WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM metas_pessoais WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM pagamentos WHERE usuario_id=?').bind(alvo.id),
+          // sem chave estrangeira: pedidos e liberações de quem saiu ficariam para sempre na tela do gestor
+          env.DB.prepare('DELETE FROM pedidos_liberacao WHERE mot_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM liberacoes WHERE mot_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM usuarios WHERE id=?').bind(alvo.id),
           audCmd(env, eu, { acao: 'usuario', alvo: alvo.id, resumo: `Excluiu o usuário ${alvo.nome}` })]);
         return J({ ok: true });
       }

@@ -61,10 +61,10 @@ const comDesp=(k,mot,d)=>(d&&eu&&mot===eu.id&&!isG())?{...d,...despDoDia(k)}:d;
 class ApiErr extends Error{constructor(tipo,codigo,dados){super(codigo||tipo);this.tipo=tipo;this.codigo=codigo;this.dados=dados||{}}}
 // prazo de espera: sem resposta em 12 s vale como falha de rede (backup/restauração/recálculo têm prazo maior)
 const PRAZO_API=12000,PRAZO_LONGO=90000;
-async function api(method,path,body){
+async function api(method,path,body,cab){
   let r;const ac=typeof AbortController==='function'?new AbortController():null;
   const t=ac?setTimeout(()=>ac.abort(),/^\/(backup|recalcular)/.test(path)?PRAZO_LONGO:PRAZO_API):0;
-  try{r=await fetch('/api'+path,{method,headers:{'x-app':'1','content-type':'application/json'},body:body==null?undefined:JSON.stringify(body),credentials:'same-origin',redirect:'manual',cache:'no-store',signal:ac?ac.signal:undefined})}
+  try{r=await fetch('/api'+path,{method,headers:{'x-app':'1','content-type':'application/json',...(cab||{})},body:body==null?undefined:JSON.stringify(body),credentials:'same-origin',redirect:'manual',cache:'no-store',signal:ac?ac.signal:undefined})}
   catch(e){clearTimeout(t);throw new ApiErr('rede',e&&e.name==='AbortError'?'tempo_esgotado':'')}
   clearTimeout(t);
   // redirecionamento opaco = o Access mandou para a tela de login; 401 em JSON = a API não reconheceu o login (códigos diferentes)
@@ -88,6 +88,7 @@ const MSG={email_invalido:'E-mail inválido.',sem_perfil:'Marque pelo menos um p
   motivo_obrigatorio:'Informe o motivo do pedido.',mes_fechado:'Este mês está fechado. Peça ao gestor para liberar a edição.',retroativo:'Lançamento retroativo: peça ao gestor para liberar este dia.',periodo_invalido:'Período inválido.',mes_invalido:'Mês inválido.',escopo_invalido:'Escolha dia, semana ou mês.',data_invalida:'Data inválida.',conflito:'Este dia foi alterado em outro lugar.',data_ocupada:'Já existe um registro na nova data. Abra-o para editar.',
   csrf:'Requisição recusada. Atualize a página.',grande:'Arquivo grande demais.',
   meta_invalida:'Meta inválida. Confira os valores.',quinzena_invalida:'Quinzena inválida.',pago_invalido:'Pedido de pagamento inválido.',mes_futuro:'Esse mês ainda não chegou.',valor_invalido:'Valor pago inválido.',valor_implausivel:'Valor fora do permitido.',
+  conflito_config:'As empresas foram alteradas por outra pessoa enquanto você editava. A lista foi recarregada: confira e refaça a sua alteração.',
   empresas_vazias:'Não é possível salvar sem nenhuma empresa. Mantenha ao menos uma.',empresa_repetida:'Há duas empresas com o mesmo identificador. Revise o cadastro.',caminho_invalido:'Endereço inválido.',muitos_pedidos:'Você já tem muitos pedidos abertos. Aguarde o gestor responder.',acesso_indisponivel:'Servidor temporariamente indisponível. O que falta enviar continua guardado e será enviado de novo.'};
 const errMsg=e=>e.tipo==='rede'&&e.codigo==='acesso_indisponivel'?MSG.acesso_indisponivel:e.tipo==='rede'?'Sem conexão. A alteração fica pendente e é enviada quando a conexão voltar.':e.tipo==='sessao'?'Sua sessão expirou. Recarregue a página para entrar de novo.':(MSG[e.codigo]||(e.dados&&typeof e.dados.msg==='string'&&e.dados.msg)||'Não foi possível concluir ('+(e.codigo||'erro')+').');
 // anuncia mudanças de tela/mês para leitores de tela
@@ -138,7 +139,7 @@ function avNovo(texto,{erro=false,rotulo='',fn=null,ms=0}={}){
   const sp=document.createElement('span');sp.className='tt';sp.textContent=texto;el.append(sp);
   const a={el,texto,erro,acao:!!rotulo,criado:Date.now(),rest:ms||avMs(texto),hold:new Set(),timer:0,ini:0};
   if(rotulo){const bt=document.createElement('button');bt.type='button';bt.className='ta';bt.textContent=rotulo;bt.onclick=()=>{avFecha(a);fn&&fn()};el.append(bt)}
-  const cx=document.createElement('button');cx.type='button';cx.className='tx';cx.setAttribute('aria-label','Fechar aviso');cx.textContent=erro?'Fechar':'×';cx.onclick=()=>avFecha(a);el.append(cx);
+  const cx=document.createElement('button');cx.type='button';cx.className='tx';cx.setAttribute('aria-label','Fechar aviso');if(erro)cx.textContent='Fechar';else cx.innerHTML=ic('x');cx.onclick=()=>avFecha(a);el.append(cx);
   el.addEventListener('mouseenter',()=>avSegura(a,'m',true));el.addEventListener('mouseleave',()=>avSegura(a,'m',false));
   el.addEventListener('focusin',()=>avSegura(a,'f',true));el.addEventListener('focusout',()=>avSegura(a,'f',false));
   el.addEventListener('touchstart',()=>avSegura(a,'t',true),{passive:true});
@@ -266,7 +267,7 @@ document.addEventListener('click',async ev=>{
   await flush();await carregar(true);
 });
 // versão do aplicativo web (a mesma do cache em sw.js; um teste confere que as duas andam juntas)
-const WEB_VERSAO='p84';
+const WEB_VERSAO='p85';
 // nova versão do app: o service worker novo assumiu o controle; avisa e deixa recarregar quando não há formulário aberto
 let novaVersaoAvisada=false;
 function avisarNovaVersao(){

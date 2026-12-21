@@ -5,7 +5,7 @@ import { Pressable, Share, Text, View } from 'react-native';
 import CALC from '../calc';
 import { avisar, confirmar, useApp } from '../store';
 import { useNav } from '../nav';
-import { Botao, Campo, Card, Chips, Icone, MesEstado, Par, Seletor, T, s } from '../ui';
+import { Botao, Campo, Card, Chips, Icone, MesEstado, Par, Seletor, T, TI, s } from '../ui';
 import { C, E, F } from '../theme';
 import { brl, dataBR, dbr, deBR, horaValida, mascaraData, mascaraHora, num, parseBR } from '../format';
 import { api, errMsg } from '../api';
@@ -116,6 +116,8 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
   };
   // com dia já existente, a prévia é a do dia somado (rotas existentes + novas)
   const previa = montar(jaDia);
+  // nome que cada rota vai receber; somando a um dia existente, continua a sequência dele
+  const nomes: string[] = jaDia ? previa.rotas.slice(-rotas.length).map((r: any) => r.nome) : rotas.map((r, i) => r.nome.trim() || CALC.nomeAuto(i));
   const ganhoNovas = jaDia ? previa.gan - (+jaDia.gan || 0) : previa.gan;
   const travaData = k && app.travado(k, quem) ? k : data && app.travado(data, quem) ? data : null;
   const pedido = travaData ? app.boot!.pedidos.find((p) => p.data === travaData && p.mot === app.eu.id) : null;
@@ -126,6 +128,10 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
     if (!k) return avisar('Data inválida', 'Use o formato dia/mês/ano.');
     if (rotas.some((r) => r.ent.trim() === '' || r.fal.trim() === '' || !r.ini || !r.fim)) return avisar('Campos obrigatórios', 'Preencha entregues, insucessos, início e término.');
     if (rotas.some((r) => !horaValida(r.ini) || !horaValida(r.fim))) return avisar('Horário inválido', 'Use o formato 08:30.');
+    // os mesmos limites do servidor, avisados antes de enviar
+    if (rotas.some((r) => [r.ent, r.fal, r.par].some((v) => +v > 5000))) return avisar('Quantidade fora do limite', 'Entregues, insucessos e paradas vão de 0 a 5.000 por rota.');
+    const pr = rotas.find((r) => +r.par > (+r.ent || 0) + (+r.fal || 0));
+    if (pr) return avisar('Confira as paradas', `As paradas (${+pr.par}) não podem superar entregues + insucessos (${(+pr.ent || 0) + (+pr.fal || 0)}).`);
     const gravar = async () => {
       if (!trava.entrar()) return; // duplo toque: a ref é síncrona, o estado não
       setIndo(true);
@@ -133,9 +139,9 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
       let ok = false;
       try {
         const dia = previa;
-        await app.salvarDia(quem, k, dia, dia.desp.map((x: any) => ({ cat: x.cat, val: x.val })), data, data ? vAberto : vSnap);
+        const aceito = await app.salvarDia(quem, k, dia, dia.desp.map((x: any) => ({ cat: x.cat, val: x.val })), data, data ? vAberto : vSnap);
         ok = true;
-        if (jaDia) avisar('Rota adicionada', `Rota adicionada ao dia ${dbr(k)}.`);
+        if (jaDia && aceito) avisar('Rota adicionada', `Rota adicionada ao dia ${dbr(k)}.`);
       } catch (e) {
         avisar('Não foi possível salvar', errMsg(e));
       } finally {
@@ -188,7 +194,7 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
 
       {rotas.map((r, i) => (
         <Caixa key={i} unica={rotas.length === 1}>
-          {rotas.length > 1 ? <T v="h2">Rota {i + 1}</T> : null}
+          {rotas.length > 1 ? <T v="h2">{nomes[i]}</T> : null}
           {i === 0 ? null : <Chips opcoes={emps.map((e) => [e.id, e.nome] as [string, string])} valor={r.emp} onChange={(v) => { const e = emps.find((x) => x.id === v)!; muda(i, { emp: v, un: txt(e.un), fx: txt(e.fx) }); }} />}
           <Par>
             <Campo rotulo="Entregues *" value={r.ent} onChangeText={(t) => muda(i, { ent: t.replace(/\D/g, '') })} keyboardType="number-pad" erro={marcar && r.ent === ''} />
@@ -200,10 +206,10 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
             <Campo rotulo="Paradas" value={r.par} onChangeText={(t) => muda(i, { par: t.replace(/\D/g, '') })} keyboardType="number-pad" />
           </Par>
           <Pressable accessibilityRole="button" accessibilityState={{ expanded: aberta === i }} onPress={() => setAberta(aberta === i ? null : i)} style={{ minHeight: 44, justifyContent: 'center' }}>
-            <T v="b" cor={C.act}>{aberta === i ? '▾' : '▸'} {G ? 'Valor por pacote e detalhes da rota' : 'Detalhes da rota'}</T>
+            <TI n={aberta === i ? 'chevron_b' : 'avancar'} cor={C.act}>{G ? 'Valor por pacote e detalhes da rota' : 'Detalhes da rota'}</TI>
           </Pressable>
           {aberta === i ? <>
-            <Campo rotulo="Nome da rota" value={r.nome} onChangeText={(t) => muda(i, { nome: t })} maxLength={40} />
+            <Campo rotulo="Nome da rota (opcional)" value={r.nome} placeholder={nomes[i]} onChangeText={(t) => muda(i, { nome: t })} maxLength={40} />
             {G ? <>
               <Par>
                 <Campo rotulo="R$ por pacote" value={r.un} onChangeText={(t) => muda(i, { un: t })} keyboardType="decimal-pad" />
@@ -262,15 +268,16 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
         {(
           <>
             <Pressable accessibilityRole="button" accessibilityState={{ expanded: calc }} onPress={() => setCalc(!calc)} style={{ minHeight: 44, justifyContent: 'center' }}>
-              <Text style={{ fontFamily: F.tb, fontSize: 14, color: C.okText }}>{calc ? '▾' : '▸'} Ver cálculo</Text>
+              <TI n={calc ? 'chevron_b' : 'avancar'} cor={C.okText} style={{ fontSize: 14 }}>Ver cálculo</TI>
             </Pressable>
             {calc ? (
               <View style={{ gap: 2 }}>
-                {rotas.map((r, i) => (+r.ent ? <Lc key={'p' + i} a={`${r.nome || CALC.nomeAuto(i)}: ${+r.ent} × ${brl(efe(r).un)}`} b={brl((+r.ent || 0) * efe(r).un)} /> : null))}
-                {rotas.map((r, i) => (efe(r).fx ? <Lc key={'f' + i} a={`${r.nome || CALC.nomeAuto(i)}: valor fixo`} b={brl(efe(r).fx)} /> : null))}
+                {previa.rotas.map((r: any, i: number) => (r.ent ? <Lc key={'p' + i} a={`${r.nome || CALC.nomeAuto(i)}: ${r.ent} × ${brl(r.un)}`} b={brl(r.ent * r.un)} /> : null))}
+                {previa.rotas.map((r: any, i: number) => (r.fx ? <Lc key={'f' + i} a={`${r.nome || CALC.nomeAuto(i)}: valor fixo`} b={brl(r.fx)} /> : null))}
                 {previa.dep ? <Lc a="Despesas" b={'− ' + brl(previa.dep)} /> : null}
-                {previa.bon ? <Lc a="Bônus" b={brl(previa.bon)} /> : null}
-                <Lc a="Horas trabalhadas" b={previa.hr ? `${num(previa.hr, 2)} h` : '— informe início e término'} />
+                {previa.bon ? <Lc a="Bônus automático" b={brl(previa.bon)} /> : null}
+                {previa.bex ? <Lc a="Bônus manual" b={brl(previa.bex)} /> : null}
+                <Lc a="Horas trabalhadas" b={previa.hr ? CALC.fmtH(previa.hr) : '— informe início e término'} />
                 {previa.hr ? <Lc a="Ganho por hora (bruto)" b={brl(previa.gan / previa.hr)} /> : null}
               </View>
             ) : null}

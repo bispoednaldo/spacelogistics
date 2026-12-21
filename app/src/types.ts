@@ -8,9 +8,9 @@ export type Registro = { mot: string; data: string; dia: Dia; v?: string };
 export type Pedido = { id: string; mot: string; data: string; motivo: string; status: string };
 export type Liberacao = { id: string; mot: string; escopo: string; ini: string; fim: string; expira: string };
 export type MetaPessoal = { mes: number; pt: 'sem' | 'mes'; pv: number };
-export type Pagamento = { mot: string; mes: string; q: 1 | 2; valor: number; em: string; por: string };
+export type Pagamento = { mot: string; mes: string; q: 1 | 2; valor: number | null; em: string; por: string };
 export type Boot = {
-  hoje: string; agora: number; eu: Usuario; config: { empresas: Empresa[] }; usuarios: Usuario[]; desde: string; meses: string[];
+  hoje: string; agora: number; eu: Usuario; config: { empresas: Empresa[] }; cv?: string; usuarios: Usuario[]; desde: string; meses: string[];
   fechamento: { fechados: string[]; liberacoes: Liberacao[] }; pedidos: Pedido[]; dias: Registro[];
   // ausentes em boot antigo ou guardado no aparelho: tratar como indefinido
   metaPessoal?: MetaPessoal | null; pagamentos?: Pagamento[];

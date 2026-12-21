@@ -27,7 +27,7 @@ function dkSetMes(m){
 function dkTabela(id,cols,rows,opts={}){
   const [sk,sd]=dkSort[id],c=cols.find(x=>x.k===sk)||cols[0];
   const R=[...rows].sort((a,b)=>{const x=c.s(a),y=c.s(b);return(typeof x==='string'?x.localeCompare(y):((isNaN(x)?-1e18:x)-(isNaN(y)?-1e18:y)))*sd});
-  const th=cols.map(x=>`<th scope="col" class="${x.al||'r'}" aria-sort="${x.k===c.k?(sd>0?'ascending':'descending'):'none'}"><button type="button" data-dx-sort="${id}:${x.k}">${x.l}${x.k===c.k?`<span class="ar">${sd>0?'↑':'↓'}</span>`:''}</button></th>`).join('');
+  const th=cols.map(x=>`<th scope="col" class="${x.al||'r'}" aria-sort="${x.k===c.k?(sd>0?'ascending':'descending'):'none'}"><button type="button" data-dx-sort="${id}:${x.k}">${x.l}${x.k===c.k?`<span class="ar">${ic(sd>0?'up':'down','sm')}</span>`:''}</button></th>`).join('');
   const tr=R.map(o=>`<tr ${opts.row?opts.row(o):''}>${cols.map(x=>`<td class="${x.al||'r'}">${x.f(o)}</td>`).join('')}</tr>`).join('');
   return `<div class="tw"><table class="dt"><thead><tr>${th}</tr></thead><tbody>${tr||`<tr><td colspan="${cols.length}" class="mut">Sem registros no período.</td></tr>`}</tbody>${opts.foot?`<tfoot>${opts.foot}</tfoot>`:''}</table></div>`;
 }
@@ -206,7 +206,7 @@ function dkCal(rows,cur,metaSuc,mot){
         cls=ok?'ok':bad?'bad':'n',mtx=ok?'na meta':bad?'abaixo da meta':'';
       const tt=`${dbr(k)}: ${num(o.ent,0)} pacotes${mtx?', '+mtx:''}${al?', insucessos acima da média':''}`;
       const det=`<b>${dbr(k)} · ${isG()?brl(o.ger):brl(o.liq)+' líquidos'}</b><span class="mut">${plu(o.ent,'pacote','pacotes')} · taxa ${pct(t)} · ${plu(o.fal,'insucesso','insucessos')}${dm2?` (média ${num(MU,0)}/dia${o.fal>MU?', acima da média':''})`:''}</span>${isG()&&!(+o.dep)?'':`<span class="mut">Ganho bruto ${brl(o.ger)}</span>`}`;
-      c+=`<button type="button" class="cd ${cls}${on?' hj':''}${al?' out':''}" data-cal="${k}" data-det="${esc(det)}" aria-pressed="false" aria-label="${esc(tt)}"><span class="cr"><span class="cn">${n}</span>${mtx?`<span class="cs">${ok?'\u2713':'↓'}</span>`:''}</span><b class="cv">${num(o.ent,0)}</b></button>`;
+      c+=`<button type="button" class="cd ${cls}${on?' hj':''}${al?' out':''}" data-cal="${k}" data-det="${esc(det)}" aria-pressed="false" aria-label="${esc(tt)}"><span class="cr"><span class="cn">${n}</span>${mtx?`<span class="cs">${ic(ok?'check':'down','sm')}</span>`:''}</span><b class="cv">${num(o.ent,0)}</b></button>`;
     }else c+=`<div class="cd z${fut?' fut':''}${on?' hj':''}" aria-label="${dbr(k)}: sem registro"><span class="cr"><span class="cn">${n}</span></span></div>`;
   }
   return `<div class="calw"><div class="cal" role="group" aria-label="Pacotes entregues por dia; toque num dia para ver o ganho">${hd}${c}</div><div class="cdet" role="status" hidden></div></div>`;
@@ -271,7 +271,7 @@ function dkMotHtml(m){
   const cols=[{l:'Data',al:'l',f:o=>`<b>${fd(o.k)}</b>`},{l:'Entregues',f:o=>num(o.c.ent,0)},{l:'Insucessos',f:o=>num(o.c.fal,0)},{l:'Taxa',f:o=>dkTxCell(o.c,metaSuc)},{l:'Horas',f:o=>+o.e.hr?fmtH(o.e.hr):'—'},{l:'Ganho',f:o=>`<b>${brl(o.c.ger)}</b>`}];
   return dkFichaHtml({m,rows,flt:{mot:id},pg:{mot:id,gestor:true},metaSuc,mot:id,hero:dkHeroF('Ganho no mês · '+esc(nome),s,m,{mot:id}),kb:dkKbF(s,metaSuc,diasParados(rows.map(r=>r[0]),m),bon,compVar(m,rows,{mot:id})),tend:dkTendHtml({},[id],null,m),
     cmpT:'Comparação com a equipe',cmp:dkRg(equipeMot(m),id,x=>motNome(x)),splT:'Por empresa',split:pe.length?empContrib(pe,null,'do ganho bruto'):'',
-    regs:dkRegs('Registros do mês',cols,L,{nome:`motorista-${slug(nome)}-${m}.csv`,cab:['Data','Entregues','Insucessos','Taxa de sucesso','Horas','Ganho'],linhas:L.map(o=>[o.k,o.c.ent,o.c.fal,isNaN(o.c.suc)?'':dkNumCsv(o.c.suc*100)+'%',dkNumCsv(o.e.hr),dkNumCsv(o.c.ger)])},`<tr><td class="l"><b>Total</b></td><td class="r">${num(s.ent,0)}</td><td class="r">${num(s.fal,0)}</td><td class="r">${dkTxCell(s,metaSuc)}</td><td class="r">${fmtH(s.hr)}</td><td class="r"><b>${brl(s.ger)}</b></td></tr>`,{s,comMot:false})});
+    regs:dkRegs('Registros do mês',cols,L,{nome:`motorista-${slug(nome)}-${m}.csv`,cab:['Data','Entregues','Insucessos','Taxa de sucesso','Horas (decimal)','Ganho'],linhas:L.map(o=>[o.k,o.c.ent,o.c.fal,isNaN(o.c.suc)?'':dkNumCsv(o.c.suc*100)+'%',dkNumCsv(o.e.hr),dkNumCsv(o.c.ger)])},`<tr><td class="l"><b>Total</b></td><td class="r">${num(s.ent,0)}</td><td class="r">${num(s.fal,0)}</td><td class="r">${dkTxCell(s,metaSuc)}</td><td class="r">${fmtH(s.hr)}</td><td class="r"><b>${brl(s.ger)}</b></td></tr>`,{s,comMot:false})});
 }
 function dkEmpHtml(m){
   const id=dkSel('emp');
@@ -281,7 +281,7 @@ function dkEmpHtml(m){
   if(!rows.length)return {h:dkVazio(nome,m,'Lance o primeiro dia desta empresa para ver comparação e indicadores.')};
   // todas as empresas no mês (base da régua)
   const T={},E0=empresas()[0].id;
-  all.forEach(([k,e])=>{const vistos=new Set();rotasDe(e).forEach(r=>{const i=r.emp||E0,o=T[i]||(T[i]={ent:0,fal:0,hr:0,dias:0,ganho:0});o.ent+=+r.ent||0;o.fal+=+r.fal||0;o.hr+=rotaHoras(r);if(!vistos.has(i)){vistos.add(i);o.dias++}})});
+  all.forEach(([k,e])=>{const vistos=new Set();rotasDe(e).forEach(r=>{const i=r.emp||E0,o=T[i]||(T[i]={ent:0,fal:0,hr:0,dias:0,ganho:0});o.ent+=+r.ent||0;o.fal+=+r.fal||0;o.hr=CALC.somaHoras([o.hr,rotaHoras(r)]);if(!vistos.has(i)){vistos.add(i);o.dias++}})});
   porEmpresa(all.map(r=>r[1]),false).forEach(o=>{if(T[o.id])T[o.id].ganho=o.ganho});
   const pm=porMotorista(list,false).filter(o=>o.rotas>0),bon=list.reduce((t,e)=>t+(+e.bon||0)+(+e.bex||0),0);
   const L=docsMonth(m).map(([k,mot,e])=>({k,mot,e:visao(e,{emp:id})})).filter(o=>o.e).map(o=>({...o,c:calc([o.e])})).sort((a,b)=>b.k.localeCompare(a.k)||a.mot.localeCompare(b.mot));
@@ -289,7 +289,7 @@ function dkEmpHtml(m){
   return dkFichaHtml({m,rows,flt:{emp:id},metaSuc:mt,mot:'',hero:dkHeroF('Ganho no mês · '+nome,s,m,{emp:id},mg),kb:dkKbF(s,mt,null,bon,compVar(m,rows,{emp:id})),metaCard:dkMetaCard(s,mg),tend:dkTendHtml({emp:id},null,null,m),
     rank:rankingHtml(list,id)+pfDmHtml(PF.emp,id,m,list,em),
     cmpT:'Comparação com as outras empresas',cmp:dkRg(T,id,x=>empNome(x)),splT:'Por motorista',split:pm.length?dkSplit(pm):'',
-    regs:dkRegs('Registros do mês',cols,L,{nome:`empresa-${slug(em.nome||'empresa')}-${m}.csv`,cab:['Data','Motorista','Entregues','Insucessos','Taxa de sucesso','Horas','Ganho'],linhas:L.map(o=>[o.k,motNome(o.mot,(o.e.rotas||[])[0]),o.c.ent,o.c.fal,isNaN(o.c.suc)?'':dkNumCsv(o.c.suc*100)+'%',dkNumCsv(o.e.hr),dkNumCsv(o.c.ger)])},`<tr><td class="l" colspan="2"><b>Total</b></td><td class="r">${num(s.ent,0)}</td><td class="r">${num(s.fal,0)}</td><td class="r">${dkTxCell(s,mt)}</td><td class="r">${fmtH(s.hr)}</td><td class="r"><b>${brl(s.ger)}</b></td></tr>`,{s,comMot:true})});
+    regs:dkRegs('Registros do mês',cols,L,{nome:`empresa-${slug(em.nome||'empresa')}-${m}.csv`,cab:['Data','Motorista','Entregues','Insucessos','Taxa de sucesso','Horas (decimal)','Ganho'],linhas:L.map(o=>[o.k,motNome(o.mot,(o.e.rotas||[])[0]),o.c.ent,o.c.fal,isNaN(o.c.suc)?'':dkNumCsv(o.c.suc*100)+'%',dkNumCsv(o.e.hr),dkNumCsv(o.c.ger)])},`<tr><td class="l" colspan="2"><b>Total</b></td><td class="r">${num(s.ent,0)}</td><td class="r">${num(s.fal,0)}</td><td class="r">${dkTxCell(s,mt)}</td><td class="r">${fmtH(s.hr)}</td><td class="r"><b>${brl(s.ger)}</b></td></tr>`,{s,comMot:true})});
 }
 function dkMot(box,m){const R=dkMotHtml(m);box.innerHTML=R.h;if(R.evo)dkFitEvo(box,R.evo)}
 function dkEmpPg(box,m){const R=dkEmpHtml(m);box.innerHTML=R.h;if(R.evo)dkFitEvo(box,R.evo)}
@@ -320,14 +320,14 @@ function dkDiasTab(){
   const box=document.getElementById('dx-dtab');if(!box)return;
   const m=dkMes,L0=dkDiasLista(m),[sk,sd]=dkSort.dias,c=dkDiasCols.find(x=>x.k===sk)||dkDiasCols[0];
   const L=[...L0].sort((a,b)=>{const x=c.s(a),y=c.s(b);return(typeof x==='string'?x.localeCompare(y):((isNaN(x)?-1e18:x)-(isNaN(y)?-1e18:y)))*sd||b.k.localeCompare(a.k)});
-  const T=L.reduce((a,o)=>({ent:a.ent+(+o.e.ent||0),fal:a.fal+(+o.e.fal||0),hr:a.hr+(+o.e.hr||0),par:a.par+(+o.e.par||0),bon:a.bon+o.bon,l:a.l+o.liq}),{ent:0,fal:0,hr:0,par:0,bon:0,l:0});
+  const T=L.reduce((a,o)=>({ent:a.ent+(+o.e.ent||0),fal:a.fal+(+o.e.fal||0),hr:CALC.somaHoras([a.hr,o.e.hr]),par:a.par+(+o.e.par||0),bon:a.bon+o.bon,l:a.l+o.liq}),{ent:0,fal:0,hr:0,par:0,bon:0,l:0});
   const mostra=L.slice(0,dkDLim);
-  const th=dkDiasCols.map(x=>`<th scope="col" class="${x.al||'r'}" aria-sort="${x.k===c.k?(sd>0?'ascending':'descending'):'none'}"><button type="button" data-dx-sort="dias:${x.k}">${x.l}${x.k===c.k?`<span class="ar">${sd>0?'↑':'↓'}</span>`:''}</button></th>`).join('');
+  const th=dkDiasCols.map(x=>`<th scope="col" class="${x.al||'r'}" aria-sort="${x.k===c.k?(sd>0?'ascending':'descending'):'none'}"><button type="button" data-dx-sort="dias:${x.k}">${x.l}${x.k===c.k?`<span class="ar">${ic(sd>0?'up':'down','sm')}</span>`:''}</button></th>`).join('');
   const tr=mostra.map(o=>{const lk=travado(o.k,o.mot),e=o.e;
     return `<tr class="lk-row" tabindex="0" role="button" data-dx-dia="${o.k}" data-m="${esc(o.mot)}"><td class="l"><b>${lk?ic('lock','sm')+' ':''}${fd(o.k)}</b>${lk&&pedAberto(o.k)?'<span class="mut sm"> · pedido enviado</span>':''}</td><td class="l">${esc(o.nome)}</td><td class="l mut">${esc(o.emps)}</td><td class="r">${num(e.ent,0)}</td><td class="r">${num(e.fal,0)}</td><td class="r">${isNaN(o.tx)?'—':pf(o.tx*100)+'%'}</td><td class="r">${+e.hr?fmtH(e.hr):'—'}</td><td class="r">${+e.par?num(e.par,0):'—'}</td><td class="r">${o.bon?brl(o.bon):'—'}</td><td class="r"><b>${brl(o.liq)}</b></td></tr>`}).join('');
   const resta=L.length-mostra.length;
   {const tb=document.getElementById('dx-dtot');if(tb)tb.innerHTML=L.length?diasTotalHtml(L.map(o=>[o.k,o.mot,o.e]),true,dkDiasEscopo(m)):''}
-  dkCsvDados.dias={nome:`dias-${m}.csv`,cab:['Data','Motorista','Empresas','Entregues','Insucessos','Taxa de sucesso','Horas','Paradas','Bônus','Ganho'],linhas:L.map(o=>[o.k,o.nome,o.emps,o.e.ent||0,o.e.fal||0,isNaN(o.tx)?'':dkNumCsv(o.tx*100)+'%',dkNumCsv(o.e.hr),o.e.par||0,dkNumCsv(o.bon),dkNumCsv(o.liq)])};
+  dkCsvDados.dias={nome:`dias-${m}.csv`,cab:['Data','Motorista','Empresas','Entregues','Insucessos','Taxa de sucesso','Horas (decimal)','Paradas','Bônus','Ganho'],linhas:L.map(o=>[o.k,o.nome,o.emps,o.e.ent||0,o.e.fal||0,isNaN(o.tx)?'':dkNumCsv(o.tx*100)+'%',dkNumCsv(o.e.hr),o.e.par||0,dkNumCsv(o.bon),dkNumCsv(o.liq)])};
   document.getElementById('dx-dcnt').textContent=`${plu(L.length,'registro','registros')}${L.length!==docsMonth(m).length?' de '+docsMonth(m).length:''} · clique numa linha para abrir ou corrigir o dia`;
   box.innerHTML=`<div class="tw"><table class="dt"><thead><tr>${th}</tr></thead>
     <tbody>${tr||`<tr><td colspan="10" class="mut vz">${docsMonth(m).length?'Nenhum registro com esses filtros. <button type="button" class="lnk" data-dx-limpa>Limpar filtros</button>':'Nenhum registro neste mês. Use “Registrar dia” para lançar o primeiro.'}</td></tr>`}</tbody>

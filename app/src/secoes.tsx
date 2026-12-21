@@ -6,7 +6,7 @@ import Svg, { Circle } from 'react-native-svg';
 import CALC from './calc';
 import { useApp } from './store';
 import { useNav } from './nav';
-import { Abas, Barra, Botao, Card, Icone, T, s } from './ui';
+import { Abas, Barra, Botao, Card, Icone, T, TI, s } from './ui';
 import { C, E, F, escuro } from './theme';
 import { brl, dbr, num, nomeMes, pct, semana, somaMes, ultimoDia } from './format';
 import { fmtH, plural, porEmpresa, porMotorista, somar, type Soma } from './stats';
@@ -41,7 +41,7 @@ export function Destaque({ rotulo, mes, atual, anteriores, campo = 'ger', extra,
         <T v="mut" cor={C.onDark}>{rotulo}</T>
         <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: F.h, fontSize: 36, color: C.white }}>{brl(v)}</Text>
         {isFinite(dif) ? <>
-          <T v="b" cor={dif >= 0 ? C.cyan : '#FF9457'}>{dif >= 0 ? '↑ +' : '↓ −'}{num(Math.abs(dif) * 100, 2)}% vs mesmo período de {nm}</T>
+          <TI n={dif >= 0 ? 'acima' : 'abaixo'} cor={dif >= 0 ? C.cyan : '#FF9457'}>{dif >= 0 ? '+' : '−'}{num(Math.abs(dif) * 100, 2)}% vs mesmo período de {nm}</TI>
           <T v="mut" cor={C.onDark}>1 a {d} de {nm}: {brl(base)}</T>
         </> : <T v="mut" cor={C.onDark}>Sem registros de 1 a {d} de {nm} para comparar.</T>}
         {extra ? <T v="mut" cor={C.onDark}>{extra}</T> : null}
@@ -72,12 +72,13 @@ export function useVariacoes(L: Registro[], anteriores: Registro[], mes: string)
   const lim = `${pm}-${String(d).padStart(2, '0')}`, nm = nomeMes(pm).split(' ')[0].slice(0, 3);
   const a = somar(L.filter((r) => r.data <= `${mes}-${String(d).padStart(2, '0')}`)), b = somar(anteriores.filter((r) => r.data.startsWith(pm) && r.data <= lim));
   const tem = a.dias > 0 && b.dias > 0;
-  const rel = (x: number, y: number): Var => (tem && isFinite(x) && isFinite(y) && y > 0 ? { t: `${x >= y ? '↑ +' : '↓ −'}${num(Math.abs((x - y) / y) * 100, 1)}% vs ${nm}`, ok: x >= y } : null);
-  const pp: Var = tem && isFinite(a.suc) && isFinite(b.suc) ? { t: `${a.suc >= b.suc ? '↑ +' : '↓ −'}${num(Math.abs(a.suc - b.suc) * 100, 2)} pp vs ${nm}`, ok: a.suc >= b.suc } : null;
+  const rel = (x: number, y: number): Var => (tem && isFinite(x) && isFinite(y) && y > 0 ? { t: `${x >= y ? '+' : '−'}${num(Math.abs((x - y) / y) * 100, 1)}% vs ${nm}`, ok: x >= y } : null);
+  const pp: Var = tem && isFinite(a.suc) && isFinite(b.suc) ? { t: `${a.suc >= b.suc ? '+' : '−'}${num(Math.abs(a.suc - b.suc) * 100, 2)} pp vs ${nm}`, ok: a.suc >= b.suc } : null;
   return { ent: rel(a.ent, b.ent), suc: pp, rh: rel(a.rh, b.rh), ppp: rel(a.ppp, b.ppp), pph: rel(a.pph, b.pph), liqHora: rel(a.rh, b.rh) };
 }
 
 export type Var = { t: string; ok: boolean } | null;
+export const Variacao = ({ d }: { d: { t: string; ok: boolean } }) => <TI n={d.ok ? 'acima' : 'abaixo'} size={12} cor={d.ok ? C.okText : C.errText} style={{ fontSize: 13 }}>{d.t}</TI>;
 export type Item = { l: string; v: string; s?: string; cor?: string; d?: Var };
 export function Indicadores({ itens }: { itens: Item[] }) {
   return (
@@ -85,7 +86,7 @@ export function Indicadores({ itens }: { itens: Item[] }) {
       {itens.map((k, i) => (
         <View key={k.l} style={{ width: '50%', flexGrow: 1, padding: E.s4, gap: 2, borderColor: C.line, borderTopWidth: i > 1 ? 1 : 0, borderLeftWidth: i % 2 ? 1 : 0 }}>
           <T v="mut">{k.l}</T><T v="h2" cor={k.cor}>{k.v}</T>{k.s ? <T v="mut">{k.s}</T> : null}
-          {k.d ? <T v="b" cor={k.d.ok ? C.okText : C.errText} style={{ fontSize: 13 }}>{k.d.t}</T> : null}
+          {k.d ? <Variacao d={k.d} /> : null}
         </View>
       ))}
     </View>
@@ -181,7 +182,7 @@ export function ComparaMesAnterior({ L, anteriores, mes, campo = 'ger', semDias 
   const lim = `${pm}-${String(d).padStart(2, '0')}`, nm = nomeMes(pm).split(' ')[0];
   const a = somar(L.filter((r) => r.data <= `${mes}-${String(d).padStart(2, '0')}`)), b = somar(anteriores.filter((r) => r.data.startsWith(pm) && r.data <= lim));
   if (!b.dias || !a.dias) return null;
-  const rel = (x: number, y: number) => (isFinite(x) && isFinite(y) && y > 0 ? { t: `${x >= y ? '↑ +' : '↓ −'}${num(Math.abs((x - y) / y) * 100, 1)}%`, ok: x >= y } : null);
+  const rel = (x: number, y: number) => (isFinite(x) && isFinite(y) && y > 0 ? { t: `${x >= y ? '+' : '−'}${num(Math.abs((x - y) / y) * 100, 1)}%`, ok: x >= y } : null);
   const gd = campo === 'liq' ? 'Líquido por dia' : 'Ganho por dia';
   const linhas: [string, string, string, { t: string; ok: boolean } | null][] = [
     [gd, a.dias ? brl(a[campo] / a.dias) : '—', b.dias ? brl(b[campo] / b.dias) : '—', rel(a[campo] / a.dias, b[campo] / b.dias)],
@@ -199,7 +200,7 @@ export function ComparaMesAnterior({ L, anteriores, mes, campo = 'ger', semDias 
           <View style={{ flexDirection: 'row', gap: E.s2, alignItems: 'center' }}>
             <T v="b" style={{ flex: 1.3 }}>{l}</T><T v="b" style={{ flex: 1, textAlign: 'right' }}>{x}</T><T v="mut" style={{ flex: 1, textAlign: 'right' }}>{y}</T>
           </View>
-          {v ? <T v="b" cor={v.ok ? C.okText : C.errText} style={{ textAlign: 'right' }}>{v.t}</T> : null}
+          {v ? <View style={{ alignItems: 'flex-end' }}><Variacao d={v} /></View> : null}
         </View>
       ))}
     </Card>
@@ -240,7 +241,7 @@ export function Ranking({ L, tipo = 'mot', emp, onNome }: { L: Registro[]; tipo?
   );
 }
 
-// um quadrado por dia com os pacotes; verde ✓ = taxa na meta, vermelho ↓ = abaixo; tracejado = ainda não chegou
+// um quadrado por dia com os pacotes; verde com check = taxa na meta, vermelho com seta = abaixo; tracejado = ainda não chegou
 // naoTrab (motorista): rodapé com os dias sem registro, que antes era um cartão à parte
 export function Calendario({ L, mes, meta, naoTrab }: { L: Registro[]; mes: string; meta: number; naoTrab?: boolean }) {
   const app = useApp(), nav = useNav(), hoje = app.hoje();
@@ -270,7 +271,7 @@ export function Calendario({ L, mes, meta, naoTrab }: { L: Registro[]; mes: stri
           }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
             <Text maxFontSizeMultiplier={1.2} style={{ fontFamily: F.t, fontSize: 11, color: C.mut }}>{n}</Text>
-            {estado ? <Text maxFontSizeMultiplier={1.2} style={{ fontFamily: F.tb, fontSize: 11, color: bom ? C.okText : C.errText }}>{bom ? '✓' : '↓'}</Text> : null}
+            {estado ? <Icone n={bom ? 'check' : 'abaixo'} size={11} cor={bom ? C.okText : C.errText} /> : null}
           </View>
           {o ? <Text adjustsFontSizeToFit numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontFamily: F.h, fontSize: 15, color: C.tx }}>{num(o.ent)}</Text> : null}
         </Pressable>
@@ -284,7 +285,8 @@ export function Calendario({ L, mes, meta, naoTrab }: { L: Registro[]; mes: stri
   return (
     <Card style={{ paddingHorizontal: E.s3 }}>
       <T v="b">{Maiuscula(nomeMes(mes))} dia a dia</T>
-      <T v="mut">Pacotes entregues{meta > 0 ? ' · ✓ verde = na meta, ↓ vermelho = abaixo da meta' : ''} · toque num dia para ver o ganho</T>
+      <T v="mut">Pacotes entregues · toque num dia para ver o ganho</T>
+      {meta > 0 ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: E.s4 }}><TI n="check" v="mut" cor={C.okText} size={12}>na meta</TI><TI n="abaixo" v="mut" cor={C.errText} size={12}>abaixo da meta</TI></View> : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
         {['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'].map((x) => <View key={x} style={{ width: '14.285%', alignItems: 'center' }}><T v="mut">{x}</T></View>)}
         {celas}
@@ -303,7 +305,7 @@ export function Calendario({ L, mes, meta, naoTrab }: { L: Registro[]; mes: stri
           <T v="mut">{dp.parados} de {plural(dp.total, 'dia', 'dias')} sem registro{mes === hoje.slice(0, 7) ? ' até hoje' : ''}</T>
           {faltam.length ? <>
             <Pressable accessibilityRole="button" accessibilityState={{ expanded: lista }} onPress={() => setLista(!lista)} style={{ minHeight: 44, justifyContent: 'center' }}>
-              <T v="b" cor={C.act}>{lista ? '▾ Esconder as datas' : '▸ Ver as datas sem registro'}</T>
+              <TI n={lista ? 'chevron_b' : 'avancar'} cor={C.act}>{lista ? 'Esconder as datas' : 'Ver as datas sem registro'}</TI>
             </Pressable>
             {lista ? faltam.map((k) => {
               const trava = app.travado(k, app.eu.id);

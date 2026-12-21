@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { avisar, confirmar, useApp } from '../store';
-import { Botao, Campo, Card, MesEstado, Seletor, T, Abas } from '../ui';
+import { Botao, Campo, Card, MesEstado, Seletor, T, TI, Abas } from '../ui';
 import { C, E } from '../theme';
 import { brl, diaDoInstante, nomeMes, num, parseBR, pct, somaMes, ultimoDia } from '../format';
 import { plural, somar } from '../stats';
@@ -27,7 +27,7 @@ export default function FechamentoQuinzena() {
   const qn: 1 | 2 = qz === 'q1' ? 1 : 2;
   const pago = (id: string) => app.pagamentos.find((p) => p.mot === id && p.mes === mes && p.q === qn);
   // valor efetivamente pago: o informado ou, se não houve, o ganho bruto da quinzena
-  const valorPago = (id: string, ger: number) => { const p = pago(id); return p ? (+p.valor > 0 ? +p.valor : ger) : 0; };
+  const valorPago = (id: string, ger: number) => { const p = pago(id); return p ? (p.valor != null ? +p.valor : ger) : 0; };
   const statusTxt = (id: string, dias: number) => { const p = pago(id); return p ? `Pago${diaDoInstante(p.em) ? ' em ' + diaDoInstante(p.em) : ''}` : dias ? 'A pagar' : 'Sem registros'; };
   const totPago = linhas.reduce((a, { id, x }) => a + valorPago(id, x.ger), 0);
   const totAPagar = linhas.reduce((a, { id, x }) => a + (pago(id) ? 0 : x.ger), 0);
@@ -80,7 +80,7 @@ export default function FechamentoQuinzena() {
                 <View style={{ gap: E.s2, borderTopWidth: 1, borderTopColor: C.line, paddingTop: E.s2 }}>
                   <View accessible accessibilityLabel={p ? `${statusTxt(id, x.dias)}, ${brl(valorPago(id, x.ger))}` : 'A pagar'} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: E.s2 }}>
                     <View style={{ flex: 1 }}>
-                      <T v="b" cor={p ? C.okText : C.warnText}>{p ? '✓ ' : ''}{statusTxt(id, x.dias)}</T>
+                      <TI n={p ? 'check' : null} cor={p ? C.okText : C.warnText}>{statusTxt(id, x.dias)}</TI>
                       <T v="mut">{p ? `${brl(valorPago(id, x.ger))}${por ? ' · por ' + por : ''}` : `${brl(x.ger)} a pagar`}</T>
                     </View>
                     {p ? <Botao tipo="sec" titulo="Desmarcar" rotulo={`Desmarcar pagamento de ${nome}`} onPress={() => confirmar('Desmarcar o pagamento?', `${nome} voltará para "A pagar" nesta quinzena.`, () => { gravar(id, nome, false); })} />

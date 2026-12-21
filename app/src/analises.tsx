@@ -4,7 +4,7 @@ import { Pressable, Text, View } from 'react-native';
 import Svg, { Line, Circle, Rect, Text as SText } from 'react-native-svg';
 import { useApp } from './store';
 import { useLembrado } from './lembrar';
-import { Abas, Barra, Botao, Card, Icone, T } from './ui';
+import { Abas, Barra, Botao, Card, Icone, T, TI } from './ui';
 import { csv } from './csv';
 import { compartilharTexto } from './arquivos';
 import { C, E, F, escuro } from './theme';
@@ -142,7 +142,7 @@ export function Quinzenas({ L, meta = 0, mes, mot, liquido }: { L: Registro[]; m
   const Q: Registro[][] = [[], []];
   L.forEach((r) => Q[+r.data.slice(8) <= 15 ? 0 : 1].push(r));
   const R = Q.map((l) => { const c = somar(l), dias = new Set(l.map((r) => r.data)).size; return { c, dias, mg: dias ? (liquido ? c.liq : c.ger) / dias : NaN }; });
-  const dl = (a: number, b: number) => (isNaN(a) || isNaN(b) || !b ? '—' : (a >= b ? '↑ ' : '↓ ') + num(Math.abs((a - b) / b) * 100, 2) + '%');
+  const dl = (a: number, b: number) => (isNaN(a) || isNaN(b) || !b ? '—' : num(Math.abs((a - b) / b) * 100, 2) + '%');
   const cl = R[1].dias && R[0].dias ? (R[1].mg >= R[0].mg ? C.okText : C.errText) : undefined;
   const lin = (t: string, f: (r: typeof R[number]) => string, forte?: boolean) => (
     <View key={t} style={{ borderTopWidth: 1, borderTopColor: C.line, paddingVertical: E.s2, gap: 2 }}>
@@ -166,7 +166,7 @@ export function Quinzenas({ L, meta = 0, mes, mot, liquido }: { L: Registro[]; m
             return (
               <View key={i} style={{ flex: 1, alignItems: 'flex-start' }}>
                 {st ? <View accessible accessibilityLabel={`${i + 1}ª quinzena: ${st.txt}`} style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: st.ok ? C.okBg : C.warnBg }}>
-                  <T v="b" cor={st.ok ? C.okText : C.warnText} style={{ fontSize: 12 }}>{st.ok ? '✓ ' : ''}{st.txt}</T>
+                  <TI n={st.ok ? 'check' : null} size={12} cor={st.ok ? C.okText : C.warnText} style={{ fontSize: 12 }}>{st.txt}</TI>
                 </View> : null}
               </View>
             );
@@ -181,7 +181,7 @@ export function Quinzenas({ L, meta = 0, mes, mot, liquido }: { L: Registro[]; m
         {lin('Ganho por dia', (r) => (r.dias ? brl(r.mg) : '—'))}
         <View style={{ flexDirection: 'row', alignItems: 'center', borderTopWidth: 1, borderTopColor: C.line, paddingTop: E.s2, gap: E.s2 }}>
           <T style={{ flex: 1 }}>2ª sobre a 1ª (ganho por dia)</T>
-          <T v="b" cor={cl}>{dl(R[1].mg, R[0].mg)}</T>
+          <TI n={cl ? (R[1].mg >= R[0].mg ? 'acima' : 'abaixo') : null} cor={cl}>{dl(R[1].mg, R[0].mg)}</TI>
         </View>
       </View>
     </Card>
@@ -200,7 +200,7 @@ export function QuinzenaPaga() {
     <Card style={{ flexDirection: 'row', alignItems: 'center', gap: E.s3 }}>
       <View accessible accessibilityLabel={`${alvo.q}ª quinzena de ${nomeMes(alvo.mes)}: ${st.txt}`} style={{ flex: 1 }}>
         <T v="mut">{alvo.q}ª quinzena de {nomeMes(alvo.mes)}</T>
-        <T v="b" cor={st.ok ? C.okText : C.warnText}>{st.ok ? '✓ ' : ''}{st.txt}</T>
+        <TI n={st.ok ? 'check' : null} cor={st.ok ? C.okText : C.warnText}>{st.txt}</TI>
       </View>
     </Card>
   );
@@ -319,7 +319,7 @@ export function Tendencia({ mes, emp, mot, titulo }: { mes: string; emp?: string
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: E.s2 }}>
               <T v="b" style={{ flex: 1, fontSize: 17 }}>{r.nome}</T>
               <T v="mut">Variação</T>
-              <T v="b" cor={isNaN(d) ? undefined : d >= 0 ? C.okText : C.errText}>{isNaN(d) ? '—' : (d >= 0 ? '↑ ' : '↓ ') + num(Math.abs(d), 2) + ' pp'}</T>
+              <TI n={isNaN(d) ? null : d >= 0 ? 'acima' : 'abaixo'} cor={isNaN(d) ? undefined : d >= 0 ? C.okText : C.errText}>{isNaN(d) ? '—' : num(Math.abs(d), 2) + ' pp'}</TI>
             </View>
             <View style={{ flexDirection: 'row' }}>
               {v.map((x, i) => (
@@ -355,7 +355,7 @@ export function Comparacao({ titulo, sub, itens, id, media = 'média' }: { titul
         return (
           <View key={l} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
             <View style={{ flex: 1 }}><T v="b">{l}</T><T v="mut">{media} {fm(med)} · {vals.filter((x) => x > v).length + 1}º de {vals.length}</T></View>
-            <View style={{ alignItems: 'flex-end' }}><T v="b">{fm(v)}</T>{isNaN(dp) ? null : <T v="mut" cor={dp >= 0 ? C.okText : C.errText}>{dp >= 0 ? '↑' : '↓'} {num(Math.abs(dp) * 100, 2)}%</T>}</View>
+            <View style={{ alignItems: 'flex-end' }}><T v="b">{fm(v)}</T>{isNaN(dp) ? null : <TI n={dp >= 0 ? 'acima' : 'abaixo'} v="mut" size={12} cor={dp >= 0 ? C.okText : C.errText}>{num(Math.abs(dp) * 100, 2)}%</TI>}</View>
           </View>
         );
       })}
@@ -434,7 +434,7 @@ export const empresasDoDia = (r: Registro, nome: (id: string) => string) => [...
 // uma linha por dia (e por motorista, quando há mais de um): o mesmo que a lista na tela
 export function csvDias(L: Registro[], app: ReturnType<typeof useApp>, liquido: boolean, comMot: boolean) {
   const R = [...L].sort((a, b) => a.data.localeCompare(b.data) || app.nome(a.mot).localeCompare(app.nome(b.mot), 'pt-BR'));
-  const cab = ['Data', ...(comMot ? ['Motorista'] : []), 'Empresas', 'Entregues', 'Insucessos', 'Taxa de sucesso', 'Horas', 'Paradas', 'Bônus', liquido ? 'Ganho bruto' : 'Ganho', ...(liquido ? ['Despesas', 'Líquido'] : [])];
+  const cab = ['Data', ...(comMot ? ['Motorista'] : []), 'Empresas', 'Entregues', 'Insucessos', 'Taxa de sucesso', 'Horas (decimal)', 'Paradas', 'Bônus', liquido ? 'Ganho bruto' : 'Ganho', ...(liquido ? ['Despesas', 'Líquido'] : [])];
   const linhas = R.map((r) => {
     const d = r.dia, t = d.ent + d.fal;
     return [dataBR(r.data), ...(comMot ? [app.nome(r.mot)] : []), empresasDoDia(r, (id) => app.empresas.find((e) => e.id === id)?.nome || ''), num(d.ent), num(d.fal), t ? pct(d.ent / t) : '', num(d.hr, 2), num(d.par || 0), num((d.bon || 0) + (d.bex || 0), 2), num(d.gan, 2),
