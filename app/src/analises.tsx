@@ -4,7 +4,7 @@ import { Pressable, Text, View } from 'react-native';
 import Svg, { Line, Circle, Rect, Text as SText } from 'react-native-svg';
 import { useApp } from './store';
 import { useLembrado } from './lembrar';
-import { Abas, Barra, Botao, Card, Icone, T, TI } from './ui';
+import { Abas, Barra, Botao, Card, Icone, Selo, T, TI } from './ui';
 import { csv } from './csv';
 import { compartilharTexto } from './arquivos';
 import { C, E, F, escuro } from './theme';
@@ -183,24 +183,6 @@ export function Quinzenas({ L, meta = 0, mes, mot, liquido }: { L: Registro[]; m
           <T style={{ flex: 1 }}>2ª sobre a 1ª (ganho por dia)</T>
           <TI n={cl ? (R[1].mg >= R[0].mg ? 'acima' : 'abaixo') : null} cor={cl}>{dl(R[1].mg, R[0].mg)}</TI>
         </View>
-      </View>
-    </Card>
-  );
-}
-
-/* ---------- Início do motorista: situação da última quinzena que já terminou ---------- */
-export function QuinzenaPaga() {
-  const app = useApp(), hoje = app.hoje(), mot = app.eu.id, atual = hoje.slice(0, 7);
-  const lista: { mes: string; q: 1 | 2 }[] = [{ mes: atual, q: 2 }, { mes: atual, q: 1 }, { mes: somaMes(atual, -1), q: 2 }, { mes: somaMes(atual, -1), q: 1 }];
-  const ini = (m: string, q: 1 | 2) => `${m}-${q === 1 ? '01' : '16'}`, fim = (m: string, q: 1 | 2) => `${m}-${q === 1 ? '15' : String(ultimoDia(m))}`;
-  const alvo = lista.find(({ mes, q }) => fim(mes, q) < hoje && app.registros.some((r) => r.mot === mot && r.data >= ini(mes, q) && r.data <= fim(mes, q)));
-  if (!alvo) return null;
-  const st = statusQuinzena(app, mot, alvo.mes, alvo.q, true)!;
-  return (
-    <Card style={{ flexDirection: 'row', alignItems: 'center', gap: E.s3 }}>
-      <View accessible accessibilityLabel={`${alvo.q}ª quinzena de ${nomeMes(alvo.mes)}: ${st.txt}`} style={{ flex: 1 }}>
-        <T v="mut">{alvo.q}ª quinzena de {nomeMes(alvo.mes)}</T>
-        <TI n={st.ok ? 'check' : null} cor={st.ok ? C.okText : C.warnText}>{st.txt}</TI>
       </View>
     </Card>
   );
@@ -391,13 +373,21 @@ export function PorMotorista({ L }: { L: Registro[] }) {
 }
 
 /* ---------- Cartão de um dia (Dias e Registros do mês): mesmas informações em todas as telas ---------- */
-export function CartaoDia({ r, onPress, motorista, empresas, bloqueado, liquido, pedido }: {
+// dia fora do padrão que o gestor ainda não conferiu
+export const SeloConferir = ({ motivos }: { motivos: string[] }) => (
+  <View accessible accessibilityLabel={`Conferir: ${motivos.join('; ')}`} style={{ gap: 2 }}>
+    <Selo n="alerta">Conferir</Selo>
+    <T v="mut">{motivos.join(' · ')}</T>
+  </View>
+);
+export function CartaoDia({ r, onPress, motorista, empresas, bloqueado, liquido, pedido, conferir }: {
+  conferir?: string[];
   r: Registro; onPress: () => void; motorista?: string; empresas?: string; bloqueado?: boolean; liquido?: boolean; pedido?: boolean;
 }) {
   const d = r.dia, t = d.ent + d.fal, bon = d.bon + d.bex, ganho = liquido ? d.gan - (d.dep || 0) : d.gan;
   const cel = (l: string, v: string, c?: string) => <View key={l} style={{ width: '33.333%', paddingRight: E.s2 }}><T v="mut">{l}</T><T v="b" cor={c}>{v}</T></View>;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${semana(r.data)}, ${dbr(r.data)}${motorista ? ', ' + motorista : ''}${bloqueado ? ', bloqueado' : ''}${pedido ? ', pedido de liberação enviado' : ''}, abrir o dia`} onPress={onPress}
+    <Pressable accessibilityRole="button" accessibilityLabel={`${semana(r.data)}, ${dbr(r.data)}${motorista ? ', ' + motorista : ''}${bloqueado ? ', bloqueado' : ''}${pedido ? ', pedido de liberação enviado' : ''}${conferir ? ', conferir: ' + conferir.join('; ') : ''}, abrir o dia`} onPress={onPress}
       style={({ pressed }) => [{ backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 14, padding: E.s4, gap: E.s2, minHeight: 44 }, pressed && { opacity: 0.6 }]}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: E.s2 }}>
         <View style={{ flex: 1, gap: 2 }}>
@@ -420,6 +410,7 @@ export function CartaoDia({ r, onPress, motorista, empresas, bloqueado, liquido,
         {d.par ? cel('Paradas', num(d.par)) : null}
         {bon ? cel('Bônus', brl(bon)) : null}
       </View>
+      {conferir ? <SeloConferir motivos={conferir} /> : null}
     </Pressable>
   );
 }

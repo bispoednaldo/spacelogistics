@@ -154,7 +154,7 @@ async function garantirMes(m){
   try{
     const r=await api('GET',`/dias?de=${m}-01&ate=${m}-${String(ult).padStart(2,'0')}`);
     r.dias.forEach(d=>{if(modoP&&d.mot!==eu.id)return;VER[d.mot+'|'+d.data]=d.v;(docs[d.data]||(docs[d.data]={}))[d.mot]=comDesp(d.data,d.mot,d.dia)});rebuild();mesCarregando.delete(m);return true;
-  }catch(e){carregados.delete(m);mesCarregando.delete(m);mesErro[m]=e.tipo==='rede'?'Sem conexão. Verifique a internet e tente de novo.':errMsg(e);if(['res','mot','emp'].includes(view))render();return false}
+  }catch(e){carregados.delete(m);mesCarregando.delete(m);mesErro[m]=e.tipo==='rede'?'Sem conexão. Verifique a internet e tente de novo.':errMsg(e);if(['res','des','mot','emp'].includes(view))render();return false}
 }
 // mês fechado: o motorista só edita o que o gestor liberou (o servidor também confere)
 function travado(k,mot){

@@ -39,7 +39,7 @@ export const TI = ({ n, children, v = 'b', cor, size = 13, style }: { n?: keyof 
     <T v={v} cor={cor} style={[{ flexShrink: 1 }, style]}>{children}</T>
   </View>
 );
-export function Botao({ titulo, onPress, tipo = 'primario', off, style, rotulo }: { titulo: string; rotulo?: string; onPress: () => unknown; tipo?: 'primario' | 'acao' | 'sec' | 'perigo'; off?: boolean; style?: StyleProp<ViewStyle> }) {
+export function Botao({ titulo, onPress, tipo = 'primario', off, style, rotulo, icone }: { titulo: string; rotulo?: string; icone?: keyof typeof ICONES; onPress: () => unknown; tipo?: 'primario' | 'acao' | 'sec' | 'perigo'; off?: boolean; style?: StyleProp<ViewStyle> }) {
   const bg = { primario: C.btn, acao: C.acao, sec: C.card, perigo: C.card }[tipo];
   const fg = { primario: C.white, acao: C.white, sec: C.tx, perigo: C.errText }[tipo];
   const ocupado = useRef(false);
@@ -51,10 +51,24 @@ export function Botao({ titulo, onPress, tipo = 'primario', off, style, rotulo }
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={rotulo} accessibilityState={{ disabled: !!off }} disabled={off} onPress={tocar}
       style={({ pressed }) => [s.btn, { backgroundColor: bg, borderColor: tipo === 'sec' || tipo === 'perigo' ? C.ctl : bg, opacity: off ? 0.5 : pressed ? 0.8 : 1 }, style]}>
-      <Text maxFontSizeMultiplier={1.4} style={{ fontFamily: tipo === 'acao' ? F.h : F.tb, fontSize: 15, color: fg, textAlign: 'center' }}>{titulo}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+        {icone ? <Icone n={icone} size={18} cor={fg} /> : null}
+        <Text maxFontSizeMultiplier={1.4} style={{ flexShrink: 1, fontFamily: tipo === 'acao' ? F.h : F.tb, fontSize: 15, color: fg, textAlign: 'center' }}>{titulo}</Text>
+      </View>
     </Pressable>
   );
 }
+// ação discreta: só texto, com área de toque de 44
+export const Discreto = ({ titulo, rotulo, cor, onPress }: { titulo: string; rotulo?: string; cor?: string; onPress: () => unknown }) => (
+  <Pressable accessibilityRole="button" accessibilityLabel={rotulo} onPress={() => { onPress(); }} style={({ pressed }) => [{ minHeight: 44, paddingHorizontal: E.s2, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.6 }]}>
+    <T v="b" cor={cor || C.act} style={{ fontSize: 14 }}>{titulo}</T>
+  </Pressable>
+);
+export const Selo = ({ n, children, ok }: { n?: keyof typeof ICONES | null; children: React.ReactNode; ok?: boolean }) => (
+  <View style={{ alignSelf: 'flex-start', flexShrink: 1, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: ok ? C.okBg : C.warnBg }}>
+    <TI n={n} size={12} cor={ok ? C.okText : C.warnText} style={{ fontSize: 12 }}>{children}</TI>
+  </View>
+);
 // erro: true mostra "Obrigatório"; um texto mostra a mensagem. A cor sozinha não basta: o texto e o estado vão para o leitor de tela
 export function Campo({ rotulo, erro, style, ...p }: TextInputProps & { rotulo: string; erro?: boolean | string }) {
   const msg = erro ? (typeof erro === 'string' ? erro : 'Obrigatório') : '';

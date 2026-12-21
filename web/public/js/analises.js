@@ -137,7 +137,7 @@ const seisMeses=()=>{const c=hoje().slice(0,7),L=[];for(let i=S6N-1;i>=0;i--)L.p
 function seisCarrega(){
   seisMeses().forEach(m=>{
     if(!precisaCarga(m)||mesCarregando.has(m)||mesErro[m])return;
-    garantirMes(m).then(ch=>{if(ch&&['res','mot','emp'].includes(view))render()});
+    garantirMes(m).then(ch=>{if(ch&&['res','des','mot','emp'].includes(view))render()});
   });
 }
 // flt: null (tudo), {emp} ou {mot}; campo: 'ger' (bruto, gestor) ou 'liq' (líquido, motorista)

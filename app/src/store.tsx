@@ -6,6 +6,8 @@ import * as auth from './auth';
 import { API_PADRAO, SEM_LOGIN } from './config';
 import { baseAceita, escolherBase } from './loginLogica';
 import { versaoDoDia } from './registroLogica';
+import { montarPendencias, type Pendencias } from './pendencias';
+import { chaveRota, lerRota, type RotaAtual } from './rotaAtual';
 import type { Boot, Desp, Dia, MetaPessoal, Pagamento, Registro } from './types';
 import { somaDia, ultimoDia } from './format';
 import { esquecer, sujo } from './lembrar';
@@ -63,6 +65,7 @@ function useStore() {
   const [metaPend, setMetaPend] = useState(false); // meta guardada só neste aparelho, aguardando envio
   const [pagamentos, setPagamentos] = useState<Pagamento[]>([]);
   const [pausa, setPausa] = useState<'' | 'sessao' | 'sem_acesso' | 'inativo'>(''); // por que os envios guardados não saem
+  const [rota, setRota] = useState<RotaAtual | null>(null); // rota em andamento (só neste aparelho, uma por usuário)
   const uid = useRef('');
   const skew = useRef(0);
   const carregados = useRef(new Set<string>());
@@ -99,6 +102,9 @@ function useStore() {
     setDesp(JSON.parse((await AsyncStorage.getItem('desp_' + b.eu.id)) || '{}'));
     setModoMot(b.eu.gestor && b.eu.motorista && (await AsyncStorage.getItem('modo_' + b.eu.id)) === 'motorista');
     await lerPend(b.eu.id);
+    let rt: RotaAtual | null = null;
+    try { rt = lerRota(await AsyncStorage.getItem(chaveRota(b.eu.id))); } catch { /* sem rota guardada */ }
+    setRota(rt);
     if (b.eu.email) { await AsyncStorage.setItem('ultimo_email', b.eu.email); setUltimo(b.eu.email); }
     await AsyncStorage.removeItem('saiu');
     // mesma pessoa: os meses antigos já lidos continuam na tela enquanto são conferidos de novo (sem piscar "vazio")
@@ -217,7 +223,7 @@ function useStore() {
     await AsyncStorage.multiRemove(['boot', 'modo']);
     esquecer();
     uid.current = ''; setMesesOk([]); setMesesErro({}); setPausa('');
-    setBoot(null); setMeta(null); setMetaPend(false); setPagamentos([]); setExtras([]); setDesp({}); setPend([]); setRecus([]);
+    setBoot(null); setMeta(null); setMetaPend(false); setPagamentos([]); setExtras([]); setDesp({}); setRota(null); setPend([]); setRecus([]);
     setModoMot(false); setOffline(false); setErro(''); carregados.current = new Set();
     setFase('login');
   };
@@ -236,6 +242,7 @@ function useStore() {
     await login(url, true);
   };
 
+  const agora = () => Date.now() + skew.current; // instante corrigido pelo relógio do servidor
   const hoje = () => new Date(Date.now() + skew.current - 3 * 3600e3).toISOString().slice(0, 10);
   const eu = boot?.eu;
   const gestor = !!(eu?.gestor && !modoMot);
@@ -261,6 +268,13 @@ function useStore() {
       })
       .sort((a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : 0));
   }, [boot, extras, pend, desp, gestor]);
+
+  // o que pede ação do gestor (Início, Pendências, Dias e edição do dia)
+  const hojeK = hoje();
+  const pendencias = useMemo<Pendencias>(() => montarPendencias(boot && gestor
+    ? { registros, pedidos: boot.pedidos, fechados: boot.fechamento.fechados, conferidos: boot.conferidos || [], usuarios: boot.usuarios, pagamentos, desde: boot.desde, hoje: hojeK }
+    : { registros: [], pedidos: [], fechados: [], conferidos: [], usuarios: [], pagamentos: [], desde: '', hoje: hojeK }), [boot, registros, pagamentos, gestor, hojeK]);
+  const motivosDe = (mot: string, k: string) => pendencias.conferir.find((c) => c.mot === mot && c.data === k)?.motivos;
 
   // meses fora dos 90 dias do boot são lidos sob demanda; mesEstado diz se já dá para mostrar o mês
   const garantirMes = useCallback(async (mes: string, forcar = false) => {
@@ -386,6 +400,25 @@ function useStore() {
       return { ok: true, local: true, msg: e instanceof ApiErr && e.tipo === 'sessao' ? 'Sua sessão expirou. Entre novamente para enviá-la.' : '' };
     }
   };
+  // dia fora do padrão: "Está certo" (ok) ou "Desfazer". Vale para a versão do dia que o gestor viu
+  const conferir = async (mot: string, data: string, v: string, ok: boolean): Promise<boolean> => {
+    try {
+      await api('PUT', '/conferencias', { mot, data, v, ok });
+      const f = (b: Boot): Boot => ({ ...b, conferidos: [...(b.conferidos || []).filter((x) => !(x.mot === mot && x.data === data)), ...(ok ? [{ mot, data, v }] : [])] });
+      setBoot((b) => (b ? f(b) : b)); await atualizarCache(f);
+      return true;
+    } catch (e) {
+      avisar('Não foi possível concluir', errMsg(e));
+      if (e instanceof ApiErr && e.tipo === 'http') await carregar(); // o dia mudou ou foi excluído
+      return false;
+    }
+  };
+  // rota em andamento: grava antes de mostrar; null apaga
+  const salvarRota = async (r: RotaAtual | null) => {
+    const k = chaveRota(eu!.id);
+    try { if (r) await AsyncStorage.setItem(k, JSON.stringify(r)); else await AsyncStorage.removeItem(k); setRota(r); return true; }
+    catch { avisar('Não foi possível guardar a rota', 'Sem espaço neste aparelho. Anote o horário e lance o dia pelo botão +.'); return false; }
+  };
   // pagamento da quinzena (gestor, exige conexão): devolve a lista do motorista no mês e atualiza a tela
   const marcarPagamento = async (mot: string, mes: string, q: 1 | 2, pago: boolean, valor?: number): Promise<{ ok: boolean; msg?: string }> => {
     try {
@@ -399,7 +432,7 @@ function useStore() {
   const trocarModo = async (mot: boolean) => { await AsyncStorage.setItem('modo_' + eu!.id, mot ? 'motorista' : 'gestor'); setModoMot(mot); };
 
   return { fase, erro, boot, eu: eu!, gestor, modoMot, trocarModo, empresas, registros, desp, restaurarDesp, copiaDesp, pend, recus, pausa, enviarAgora, mesEstado, resolver, versao, offline, base, ultimo, login, sair, acessarDeNovo, trocarConta, cancelarEntrada, carregar,
-    hoje, garantirMes, nome, diaEVersao, meta, metaPend, salvarMeta, pagamentos, marcarPagamento, salvarDia, excluirDia, travado, acao, ontem: () => somaDia(hoje(), -1) };
+    hoje, agora, rota, salvarRota, pendencias, motivosDe, conferir, garantirMes, nome, diaEVersao, meta, metaPend, salvarMeta, pagamentos, marcarPagamento, salvarDia, excluirDia, travado, acao, ontem: () => somaDia(hoje(), -1) };
 }
 const Ctx = createContext<ReturnType<typeof useStore>>(null as any);
 export const StoreProvider = ({ children }: { children: React.ReactNode }) => <Ctx.Provider value={useStore()}>{children}</Ctx.Provider>;

@@ -140,6 +140,63 @@
     for (var t = ms(ultimo) + diaMs; t < ms(hoje); t += diaMs) if (P.semana[semanaDe(iso(t))].freq >= 0.5) perdidos++;
     return { dias: dias, ultimo: ultimo, alerta: perdidos >= 2 || dias >= 14 };
   }
+  /* ---------- quinzenas: o que falta receber (motorista) e pagar (gestor) ---------- */
+  var ultDia = function (mes) { return new Date(Date.UTC(+mes.slice(0, 4), +mes.slice(5, 7), 0, 12)).getUTCDate(); };
+  var quinzena = function (mes, q) { return { mes: mes, q: q, ini: mes + (q === 1 ? '-01' : '-16'), fim: mes + '-' + (q === 1 ? '15' : ultDia(mes)) }; };
+  var quinzenaDe = function (k) { return quinzena(k.slice(0, 7), +k.slice(8) <= 15 ? 1 : 2); };
+  var quinzenaAnterior = function (Q) { return Q.q === 2 ? quinzena(Q.mes, 1) : quinzena(iso(Date.UTC(+Q.mes.slice(0, 4), +Q.mes.slice(5, 7) - 1, 0, 12)).slice(0, 7), 2); };
+  // a corrente e as 3 últimas que já terminaram (todas dentro dos 90 dias que chegam na abertura)
+  var quinzenasRecentes = function (hoje) { var L = [quinzenaDe(hoje)]; while (L.length < 4) L.push(quinzenaAnterior(L[L.length - 1])); return L; };
+  var resumoQuinzena = function (Q, itens, pagamentos) {
+    var D = {}, r = { mes: Q.mes, q: Q.q, ini: Q.ini, fim: Q.fim, ger: 0, ent: 0, dias: 0, pago: false, valor: null, em: '' };
+    itens.forEach(function (x) { if (x.data < Q.ini || x.data > Q.fim) return; D[x.data] = 1; r.ger += +x.ger || 0; r.ent += +x.ent || 0; });
+    r.dias = Object.keys(D).length;
+    var p = (pagamentos || []).find(function (y) { return y.mes === Q.mes && +y.q === Q.q; });
+    if (p) { r.pago = true; r.valor = p.valor == null ? r.ger : +p.valor; r.em = p.em || ''; }
+    return r;
+  };
+  // motorista: itens = [{ data, ger, ent }] e pagamentos SÓ dele. total = ganho bruto do que ainda não foi pago
+  function aReceber(itens, pagamentos, hoje) {
+    var L = quinzenasRecentes(hoje).map(function (Q) { return resumoQuinzena(Q, itens, pagamentos); });
+    var ant = L.slice(1).filter(function (r) { return r.dias || r.pago; });
+    return { atual: L[0], anteriores: ant, total: [L[0]].concat(ant).reduce(function (a, r) { return a + (r.pago ? 0 : r.ger); }, 0) };
+  }
+  // gestor: itens = [{ mot, data, ger, ent }]; quinzenas já terminadas com registros e sem pagamento marcado, da mais antiga para a mais nova
+  function aPagar(itens, pagamentos, hoje) {
+    var ids = {}, out = []; itens.forEach(function (x) { ids[x.mot] = 1; });
+    quinzenasRecentes(hoje).slice(1).reverse().forEach(function (Q) {
+      Object.keys(ids).forEach(function (id) {
+        var r = resumoQuinzena(Q, itens.filter(function (x) { return x.mot === id; }), (pagamentos || []).filter(function (p) { return p.mot === id; }));
+        if (r.dias && !r.pago) { r.mot = id; out.push(r); }
+      });
+    });
+    return out;
+  }
+  /* ---------- conferência automática: lançamentos fora do padrão ---------- */
+  var mediana = function (L) { var s = L.slice().sort(function (a, b) { return a - b; }), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+  // itens = [{ mot, data, dia: { ent, fal, hr, gan, rotas } }]. Devolve [{ mot, data, motivos: [texto] }], do mais recente para o mais antigo
+  function conferirDias(itens) {
+    var por = {}, out = [];
+    var ritmo = function (d) { return +d.hr > 0 && +d.ent > 0 ? d.ent / d.hr : 0; };
+    itens.forEach(function (x) { (por[x.mot] || (por[x.mot] = [])).push(x); });
+    itens.forEach(function (x) {
+      var d = x.dia, ent = +d.ent || 0, fal = +d.fal || 0, hr = +d.hr || 0, m = [], r = ritmo(d);
+      var outros = por[x.mot].filter(function (y) { return y !== x && ritmo(y.dia) > 0; }).map(function (y) { return ritmo(y.dia); });
+      var med = outros.length >= 4 ? mediana(outros) : 0;
+      if (ent + fal > 0 && !hr) m.push('Sem horário de início e término');
+      if (med && r > med * 1.6) m.push(Math.round(r) + ' pacotes por hora em ' + fmtH(hr) + ' (o habitual é ' + Math.round(med) + ')');
+      else if (hr > 0 && hr < 2 && ent >= 30) m.push('Só ' + fmtH(hr) + ' de trabalho para ' + ent + ' pacotes');
+      if (hr > 14) m.push('Jornada de ' + fmtH(hr));
+      if (ent + fal >= 20 && fal / (ent + fal) > 0.3) m.push(Math.round(fal / (ent + fal) * 100) + '% de insucessos');
+      if (ent > 0 && !(+d.gan > 0)) m.push('Sem ganho: confira o valor por pacote');
+      var I = (d.rotas || []).filter(function (t) { return t.ini && t.fim; }).map(function (t) {
+        var a = t.ini.split(':').map(Number), a0 = a[0] * 60 + a[1]; return [a0, a0 + Math.round(horas(t.ini, t.fim) * 60)];
+      }).sort(function (a, b) { return a[0] - b[0]; });
+      if (I.some(function (t, i) { return i && t[0] < I[i - 1][1]; })) m.push('Rotas com horários sobrepostos');
+      if (m.length) out.push({ mot: x.mot, data: x.data, motivos: m });
+    });
+    return out.sort(function (a, b) { return a.data < b.data ? 1 : a.data > b.data ? -1 : 0; });
+  }
   // texto curto do dia, para enviar por mensagem (sem despesas: são só do motorista)
   function resumoTexto(k, d, nome) {
     var n = function (x, c) { return (+x || 0).toFixed(c).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.'); };
@@ -151,5 +208,5 @@
   }
   // nome automático da rota sem nome: A, B, C… (depois de Z: AA, AB…)
   function nomeAuto(i) { var n = i, t = ''; do { t = String.fromCharCode(65 + (n % 26)) + t; n = Math.floor(n / 26) - 1; } while (n >= 0); return 'Rota ' + t; }
-  return { fmtH: fmtH, somaHoras: somaHoras, fimDoDia: fimDoDia, nomeAuto: nomeAuto, projetarMes: projetarMes, ausencia: ausencia, resumoTexto: resumoTexto, horas: horas, rotaHoras: rotaHoras, valRegra: valRegra, regrasAplicadas: regrasAplicadas, bonusAuto: bonusAuto, montarDia: montarDia };
+  return { aReceber: aReceber, aPagar: aPagar, conferirDias: conferirDias, quinzenaDe: quinzenaDe, fmtH: fmtH, somaHoras: somaHoras, fimDoDia: fimDoDia, nomeAuto: nomeAuto, projetarMes: projetarMes, ausencia: ausencia, resumoTexto: resumoTexto, horas: horas, rotaHoras: rotaHoras, valRegra: valRegra, regrasAplicadas: regrasAplicadas, bonusAuto: bonusAuto, montarDia: montarDia };
 });

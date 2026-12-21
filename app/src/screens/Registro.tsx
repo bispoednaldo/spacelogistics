@@ -9,6 +9,7 @@ import { Botao, Campo, Card, Chips, Icone, MesEstado, Par, Seletor, T, TI, s } f
 import { C, E, F } from '../theme';
 import { brl, dataBR, dbr, deBR, horaValida, mascaraData, mascaraHora, num, parseBR } from '../format';
 import { api, errMsg } from '../api';
+import { SeloConferir } from '../analises';
 import { mesclarComNomes, travaSalvar } from '../registroLogica';
 
 const CATS = ['Combustível', 'Alimentação', 'Manutenção', 'Pedágio / Estacionamento', 'Lavagem', 'Multa', 'Outros'];
@@ -16,7 +17,7 @@ type R = { i0?: number; nome: string; emp: string; ent: string; fal: string; par
 const hora = (t: string) => (t.length === 4 ? '0' + t : t);
 const txt = (v?: number) => (v ? String(v).replace('.', ',') : '');
 
-export default function Registro({ data, mot }: { data?: string; mot?: string }) {
+export default function Registro({ data, mot, rota }: { data?: string; mot?: string; rota?: { data: string; ini: string; fim: string } }) {
   const app = useApp(), nav = useNav(), G = app.gestor;
   const motoristas = app.boot!.usuarios.filter((u) => u.motorista && u.ativo);
   const [quem, setQuem] = useState(mot || (G ? motoristas[0]?.id || '' : app.eu.id));
@@ -24,12 +25,15 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
   const dono = app.boot!.usuarios.find((u) => u.id === quem);
   const emps = app.empresas.filter((e) => !dono?.emps.length || dono.emps.includes(e.id));
   const nova = (): R => ({ nome: '', emp: emps[0]?.id || '', ent: '', fal: '', par: '', km: '', ini: '', fim: '', un: txt(emps[0]?.un), fx: txt(emps[0]?.fx), bex: '' });
-  const [quando, setQuando] = useState(dataBR(data || app.hoje()));
+  // vindo do cronômetro: primeira rota já com início e término
+  const primeira = (): R => (rota ? { ...nova(), ini: rota.ini, fim: rota.fim } : nova());
+  const diaNovo = rota?.data || app.hoje();
+  const [quando, setQuando] = useState(dataBR(data || diaNovo));
   const trava = useRef(travaSalvar()).current;
   const [rotas, setRotas] = useState<R[]>(() => antigo ? antigo.rotas.map((r, i0) => ({
     i0,
     nome: r.nome, emp: r.emp, ent: String(r.ent), fal: String(r.fal), par: txt(r.par), km: txt(r.km), ini: r.ini, fim: r.fim, un: txt(r.un), fx: txt(r.fx), bex: txt(r.bex),
-  })) : [nova()]);
+  })) : [primeira()]);
   const [desp, setDesp] = useState(() => (antigo?.desp || []).map((d) => ({ cat: d.cat, val: txt(d.val) })));
   const [calc, setCalc] = useState(false);
   const [despAberta, setDespAberta] = useState(() => (antigo?.desp || []).length > 0);
@@ -48,7 +52,9 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
 
   // rascunho: um dia novo em preenchimento sobrevive a fechar o app (chave por usuário e data, só neste aparelho, vale 24 h)
   const kd = deBR(quando);
-  const chaveUlt = 'rasc_ult_' + app.eu.id;
+  // o rascunho do cronômetro é separado: nem o antigo atropela os horários da rota, nem ele apaga o antigo
+  const pre = rota ? 'rascrota_' : 'rasc_', marca = rota ? rota.data + '|' + rota.ini + '|' + rota.fim : '';
+  const chaveUlt = pre + 'ult_' + app.eu.id;
   const [recuperado, setRecuperado] = useState(false);
   const rasPronto = useRef(false);
   const restaurado = useRef('');
@@ -57,33 +63,33 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
     (async () => {
       try {
         const ult = await AsyncStorage.getItem(chaveUlt);
-        const t = ult ? await AsyncStorage.getItem('rasc_' + app.eu.id + '_' + ult) : null;
+        const t = ult ? await AsyncStorage.getItem(pre + app.eu.id + '_' + ult) : null;
         const r = t ? JSON.parse(t) : null;
-        if (r && Date.now() - r.t < 24 * 3600e3 && Array.isArray(r.rotas) && r.rotas.length) {
+        if (r && (r.marca || '') === marca && Date.now() - r.t < 24 * 3600e3 && Array.isArray(r.rotas) && r.rotas.length) {
           const ok = !G || app.boot!.usuarios.some((u) => u.id === r.quem && u.motorista && u.ativo);
           if (ok) {
             if (G) setQuem(r.quem);
             restaurado.current = JSON.stringify([r.quando, r.rotas, r.desp || []]);
             setQuando(r.quando); setRotas(r.rotas); setDesp(r.desp || []); setDespAberta((r.desp || []).length > 0); setRecuperado(true);
           }
-        } else if (ult) { await AsyncStorage.multiRemove([chaveUlt, 'rasc_' + app.eu.id + '_' + ult]); }
+        } else if (ult) { await AsyncStorage.multiRemove([chaveUlt, pre + app.eu.id + '_' + ult]); }
       } catch { /* sem rascunho */ }
       rasPronto.current = true;
     })();
   }, []);
   useEffect(() => {
     if (data || !rasPronto.current || !sujo.v || agora === restaurado.current) return; // recuperado e ainda intacto: mantém a validade original
-    const chave = 'rasc_' + app.eu.id + '_' + (kd || 'sem-data');
+    const chave = pre + app.eu.id + '_' + (kd || 'sem-data');
     const t = setTimeout(() => {
-      AsyncStorage.multiSet([[chave, JSON.stringify({ t: Date.now(), quem, quando, rotas, desp })], [chaveUlt, kd || 'sem-data']]).catch(() => {});
+      AsyncStorage.multiSet([[chave, JSON.stringify({ t: Date.now(), marca, quem, quando, rotas, desp })], [chaveUlt, kd || 'sem-data']]).catch(() => {});
     }, 700);
     return () => clearTimeout(t);
   }, [agora, quem]);
-  const limparRascunho = () => AsyncStorage.getItem(chaveUlt).then(async (u) => { if (u) await AsyncStorage.multiRemove([chaveUlt, 'rasc_' + app.eu.id + '_' + u]); }).catch(() => {});
+  const limparRascunho = () => AsyncStorage.getItem(chaveUlt).then(async (u) => { if (u) await AsyncStorage.multiRemove([chaveUlt, pre + app.eu.id + '_' + u]); }).catch(() => {});
   const descartarRascunho = () => {
     setRecuperado(false); limparRascunho();
-    setQuando(dataBR(app.hoje())); setRotas([nova()]); setDesp([]); setDespAberta(false);
-    setAoAbrir(JSON.stringify([dataBR(app.hoje()), [nova()], []]));
+    setQuando(dataBR(diaNovo)); setRotas([primeira()]); setDesp([]); setDespAberta(false);
+    setAoAbrir(JSON.stringify([dataBR(diaNovo), [primeira()], []]));
   };
   const mesDigitado = deBR(quando)?.slice(0, 7);
   useEffect(() => { if (mesDigitado) app.garantirMes(mesDigitado); }, [mesDigitado]);
@@ -147,7 +153,7 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
       } finally {
         setIndo(false); trava.sair();
       }
-      if (ok) { sujo.v = false; if (!data) limparRascunho(); nav.voltar(); }
+      if (ok) { sujo.v = false; if (!data) limparRascunho(); if (rota) await app.salvarRota(null); nav.voltar(); }
     };
     if (k > app.hoje()) return avisar('Data no futuro', `${dbr(k)} ainda não chegou.`);
     if (previa.hr > 24) return avisar('Horários impossíveis', 'As rotas somam mais de 24 horas. Confira início e término.');
@@ -171,6 +177,7 @@ export default function Registro({ data, mot }: { data?: string; mot?: string })
           <Seletor rotulo="Empresa" opcoes={emps.map((e) => [e.id, e.nome] as [string, string])} valor={rotas[0].emp} onChange={(v) => { const e = emps.find((x) => x.id === v)!; muda(0, { emp: v, un: txt(e.un), fx: txt(e.fx) }); }} />
       </Par>
 
+      {G && data && app.motivosDe(quem, data) ? <SeloConferir motivos={app.motivosDe(quem, data)!} /> : null}
       {mesDigitado ? <MesEstado mes={mesDigitado} /> : null}
       {recuperado ? (
         <Card accessibilityRole="alert" style={{ borderColor: C.warn, backgroundColor: C.warnBg }}>

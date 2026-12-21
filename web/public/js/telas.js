@@ -23,8 +23,8 @@ function urlGrava(){
 const URL0=location.hash;
 function urlRestaura(){
   try{const p=new URLSearchParams(URL0.slice(1)),v=p.get('v'),id=p.get('id'),m=p.get('m');if(!v)return false;
-    if(!/^[a-z]+$/.test(v)||!document.querySelector('[data-v="'+v+'"]'))return false;
-    if((v==='cfg'||v==='mot'||v==='emp')&&!isG())return false;
+    if(!/^[a-z]+$/.test(v)||(v!=='des'&&!document.querySelector('[data-v="'+v+'"]')))return false;
+    if((v==='cfg'||v==='mot'||v==='emp'||v==='pend')&&!isG()||v==='des'&&isG())return false;
     setView(v);
     if(m&&/^\d{4}-\d{2}$/.test(m)){dkMes=resMes=m;PF.mot.mes=PF.emp.mes=m;month=m;garantirMes(m).then(c=>{if(c)render()})}
     if(id&&(v==='mot'||v==='emp')&&/^[\w-]{1,40}$/.test(id))PF[v].id=id;
@@ -32,27 +32,28 @@ function urlRestaura(){
 }
 function render(){
   if(!eu)return;
-  if((view==='cfg'||view==='mais'||view==='mot'||view==='emp')&&!isG())view='res';
+  if((view==='cfg'||view==='mais'||view==='mot'||view==='emp'||view==='pend')&&!isG()||view==='des'&&isG())view='res';
   document.querySelectorAll('section[id^="v-"]').forEach(x=>x.hidden=x.id!=='v-'+view);
   if(view==='meta'&&(isG()||!eu.motorista))view='res';
   { const pf0=isG()?'g':(eu.motorista?'m':'x');document.documentElement.setAttribute('data-perfil',pf0);try{localStorage.setItem('entregas_perfil',pf0)}catch(e){} if(window.__layout)window.__layout() }
-  { const T={res:'Início',mot:'Motorista',emp:'Empresas',dias:'Dias',rel:'Relatórios',cfg:'Configurações',conta:'Conta',meta:'Meta',mais:'Mais'},pt=$('#ptit');if(pt)pt.textContent=T[view]||'' }
+  { const T={res:'Início',mot:'Motorista',emp:'Empresas',dias:'Dias',rel:'Relatórios',cfg:'Configurações',conta:'Conta',meta:'Meta',mais:'Mais',pend:'Pendências',des:'Meu desempenho'},pt=$('#ptit');if(pt)pt.textContent=T[view]||'' }
   { const ab=$('#add');if(ab)ab.hidden=!isG()&&!(meta.empresas||[]).length }
   document.querySelectorAll('#nav [data-v]').forEach(b=>{const v=b.dataset.v;b.hidden=isG()?(v==='dias'||v==='rel'||v==='meta'):(v==='mot'||v==='emp'||v==='mais')});
   const dk=typeof isDesk==='function'&&isDesk()&&DKV.includes(view);
   $('#cbtn').hidden=isG()&&dk;$('#mpill').hidden=dk||!(isG()&&(view==='res'||view==='mot'||view==='emp'||view==='dias'));{const dm=$('#dmes');if(dm)dm.hidden=!dk}{const dp=$('#dpills');if(dp&&!dk){dp.hidden=true;dp.innerHTML=''}}
   const metb=document.querySelector('#nav [data-v="meta"]');if(metb&&!isG())metb.hidden=!eu.motorista;
   const rm=document.querySelector('[data-rs="m"]');if(rm)rm.hidden=!isG();
-  document.querySelectorAll('#nav [data-v],#cbtn,#side [data-v]').forEach(b=>{const on=b.dataset.v===view||(b.dataset.v==='mais'&&isG()&&['cfg','conta','dias','rel'].includes(view));b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
+  document.querySelectorAll('#nav [data-v],#cbtn,#side [data-v]').forEach(b=>{const on=b.dataset.v===view||(b.dataset.v==='mais'&&isG()&&['cfg','conta','dias','rel','pend'].includes(view))||(b.dataset.v==='res'&&view==='des');b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
+  pintaPend();
   if(dk){dkRender();urlGrava();return}
-  if(view==='res')renderRes();else if(view==='dias')renderDias();else if(view==='rel')fillRelMonths();else if(view==='conta')drawConta();else if(view==='meta')drawMeta();else if(view==='mot'||view==='emp')renderPf(view);;urlGrava()
+  if(view==='res'||view==='des')renderRes();else if(view==='pend')renderPend();else if(view==='dias')renderDias();else if(view==='rel')fillRelMonths();else if(view==='conta')drawConta();else if(view==='meta')drawMeta();else if(view==='mot'||view==='emp')renderPf(view);;urlGrava()
 }
 function setView(v){
-  view=v;if(v==='res')resMes=hoje().slice(0,7);if(v==='mot'||v==='emp')PF[v].mes=hoje().slice(0,7);if(v==='meta')metaD=null;
+  view=v;if(v==='res'||v==='des')resMes=hoje().slice(0,7);if(v==='mot'||v==='emp')PF[v].mes=hoje().slice(0,7);if(v==='meta')metaD=null;
   if(v==='cfg'){cfgS.eid=null;cfgS.ct='fech';openCfg()}
   if(v==='rel')syncRel();
   window.scrollTo(0,0);render();
-  { const b=document.querySelector('#nav [data-v="'+v+'"]'),t=b?b.textContent.trim():{cfg:'Configurações',conta:'Conta',dias:'Dias',rel:'Relatórios'}[v];if(t)anunciar('Tela: '+t) }
+  { const b=document.querySelector('#nav [data-v="'+v+'"]'),t=b?b.textContent.trim():{cfg:'Configurações',conta:'Conta',dias:'Dias',rel:'Relatórios',pend:'Pendências',des:'Meu desempenho'}[v];if(t)anunciar('Tela: '+t) }
 }
 document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>setView(b.dataset.v));
 $('#mp-sel').onchange=()=>{const n=$('#mp-sel').value;
@@ -79,7 +80,7 @@ function carregaAnt(cur){
   const pm=dMes(cur,-1);
   if(!precisaCarga(pm)||compCarga.has(pm))return;
   compCarga.add(pm);compPend.add(pm);
-  garantirMes(pm).then(ch=>{compPend.delete(pm);if(ch&&(view==='res'||view==='mot'||view==='emp'))render()},()=>compPend.delete(pm));
+  garantirMes(pm).then(ch=>{compPend.delete(pm);if(ch&&['res','des','mot','emp'].includes(view))render()},()=>compPend.delete(pm));
 }
 // campo: 'ger' (ganho bruto, gestor) ou 'liq' (líquido, motorista)
 function compHero(cur,s,comp,campo){
@@ -127,13 +128,11 @@ function insucessosHtml(rows,meta){
   return `<div class="card ins"><b>Onde estão os insucessos</b><div>${plu(fal,'insucesso','insucessos')} em ${num(tot,0)} pacotes (${pct(sucT)} de sucesso).</div><div class="mut">Média de ${num(fal/D.length,1)} por dia com registro · ${plu(sem,'dia','dias')} sem nenhum insucesso</div>${gh}</div>`;
 }
 const semanaCurta=k=>['dom','seg','ter','qua','qui','sex','sáb'][new Date(k+'T12:00:00').getDay()];
-// itens de aviso (estruturados): m = texto do celular; t/d/a/ak = título, detalhe, ação e atributo do botão (painel desktop)
+// itens de aviso (desempenho, metas, volume e liberações vencendo; o que pede uma ação do gestor fica em Pendências), estruturados: m = texto do celular; t/d/a/ak = título, detalhe, ação e atributo do botão (painel desktop)
 function avisosItens(list){
   const out=[],mets=metasMot(list);
   porMotorista(list,false).forEach(o=>{const t=o.ent+o.fal,mt=mets[o.id]||0;if(t>=30&&mt>0&&o.ent/t*100<mt)out.push({tone:'bad',m:`${esc(o.nome)}: taxa ${pct(o.ent/t)} (meta ${pf(mt)}%)`,t:`${esc(o.nome)} com taxa de ${pct(o.ent/t)}`,d:`Meta de ${pf(mt)}% · ${num(o.ent,0)} pacotes no mês`,a:'Ver ficha',ak:`data-dx-mot="${esc(o.id)}"`})});
-  const hj=new Date(hoje()+'T12:00:00'),ult={};
-  Object.keys(docs).forEach(k=>Object.keys(docs[k]).forEach(m=>{if(!ult[m]||k>ult[m])ult[m]=k}));
-  USERS.filter(u=>u.motorista&&u.ativo&&ult[u.id]).forEach(u=>{const au=CALC.ausencia(Object.keys(docs).filter(k=>docs[k][u.id]),hoje()),d=au.dias;if(au.alerta)out.push({tone:'warn',m:`${esc(u.nome)}: sem registro há ${d} dias`,t:`${esc(u.nome)} sem registro há ${d} dias`,d:`Último dia lançado: ${dbr(ult[u.id])}`,a:'Ver ficha',ak:`data-dx-mot="${esc(u.id)}"`})});
+  const hj=new Date(hoje()+'T12:00:00');
   // queda de taxa: três últimos dias com registro, todos abaixo da meta do motorista
   const dK=Object.keys(docs).sort().reverse();
   Object.keys(mets).forEach(id=>{const mt=mets[id]||0;if(!(mt>0))return;
@@ -149,16 +148,14 @@ function avisosItens(list){
     if(mAtual&&+h.slice(8)>=8){
       porEmpresa(list,true).forEach(o=>{const mg=+o.metaGanho||0;if(!(mg>0)||!(o.ganho>0))return;const pr=CALC.projetarMes(itensRitmo({emp:o.id}),h);
         if(pr!=null&&pr<mg*.9)out.push({tone:'warn',m:`${esc(o.nome)}: projeção de ${brl(pr)} para a meta de ${brl(mg)}`,t:`Meta de ${esc(o.nome)} em risco`,d:`Projeção do mês ${brl(pr)} (${pct(pr/mg)} da meta de ${brl(mg)})`,a:'Ver empresa',ak:`data-dx-emp="${esc(o.id)}"`})})}}
-  const pa=(PEDIDOS||[]).filter(p=>p.status==='aberto');
-  if(pa.length)out.unshift({tone:'warn',m:`${plu(pa.length,'pedido','pedidos')} de liberação aguardando <button type="button" class="wl" data-ped="1">Ver pedidos</button>`,t:`${plu(pa.length,'pedido','pedidos')} de liberação aguardando`,d:'Motoristas pedindo para editar dias fechados',a:'Ver pedidos',ak:'data-ped="1"'});
   const vence=(fech.liberacoes||[]).filter(l=>{const t=new Date(l.expira.replace(' ','T')+'Z')-Date.now();return t>0&&t<864e5});
   if(vence.length)out.push({tone:'warn',m:`${vence.length===1?'1 liberação de edição vence':vence.length+' liberações de edição vencem'} em menos de 24 h`,t:`${vence.length===1?'1 liberação de edição vence':vence.length+' liberações de edição vencem'} em menos de 24 h`,d:'Confira antes que expirem'});
   return out;
 }
-// celular: cada aviso com ficha abre a ficha (como no computador); o aviso de pedidos já tem o próprio botão
+// celular: cada aviso com ficha abre a ficha (como no computador)
 function avisosGestor(list){
   const L=avisosItens(list),out=L.length;
-  const li=(x,i)=>{const tap=x.ak&&!/data-ped/.test(x.ak);
+  const li=(x,i)=>{const tap=!!x.ak;
     return `<div class="wi${tap?' tap':''}"${i>1?' data-wx hidden':''}${x.tip?` title="${esc(x.tip)}"`:''}${tap?` role="button" tabindex="0" ${x.ak} aria-label="${esc((x.t||'').replace(/<[^>]*>/g,''))}. ${esc(x.a||'Abrir')}${x.tip?'. '+esc(x.tip):''}"`:''}><span>${x.m}</span>${tap?ic('right','sm'):''}</div>`};
   return out?`<div class="warn" role="status"><div class="wh"><b>${ic('alert')} Precisa de atenção · ${out}</b>${out>2?'<button type="button" class="wl" data-wall="1" aria-expanded="false">Ver todos</button>':''}</div>${L.map(li).join('')}</div>`:'';
 }
@@ -279,8 +276,17 @@ function pillMes(cur){
   const d=new Date(+cur.slice(0,4),+cur.slice(5)-1,1);
   $('#mp-t').textContent=cap(d.toLocaleDateString('pt-BR',{month:'short'}).replace('.',''))+' '+cur.slice(0,4);
 }
+// destaque "Líquido no mês" com o anel da meta pessoal
+function heroLiquido(cur,s){
+    const M=lerMeta(),pm=M.mes>0?Math.min(100,Math.max(0,s.liq/M.mes*100)):0,C=2*Math.PI*40;
+    return `<div class="hero rg">${M.mes>0?`<svg aria-hidden="true" width="92" height="92" viewBox="0 0 100 100" style="flex:none"><circle cx="50" cy="50" r="40" fill="none" stroke="var(--hero-trk)" stroke-width="12"/><circle cx="50" cy="50" r="40" fill="none" stroke="${pm>=100?'var(--barra)':'var(--laranja)'}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(pm/100*C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 50 50)"/><text x="50" y="55" text-anchor="middle" font-weight="800" font-size="15" fill="#fff">${pf(pm)}%</text></svg>`:''}
+      <div style="min-width:0"><div class="hl2">Líquido no mês</div><div class="hv m">${brl(s.liq)}</div>${compHero(cur,s,'','liq')}</div></div>`;
+}
+// gestor: Início. Motorista: a tela "Meu desempenho" (o Início dele é curto e fica em fluxo.js)
 function renderRes(){
-  const cur=resMes,isCur=cur===hoje().slice(0,7),G=isG();
+  if(!isG()&&view!=='des'){renderInicioMot();return}
+  rotaRelogio(false);
+  const box=isG()?$('#v-res'):$('#v-des'),cur=resMes,isCur=cur===hoje().slice(0,7),G=isG();
   let comp=G?resEmp:'';
   if(comp&&!((meta.empresas||[]).some(x=>x.id===comp)&&atalhosIds().includes(comp)))comp=resEmp='';
   const em=comp?empresas().find(x=>x.id===comp):null;
@@ -289,19 +295,12 @@ function renderRes(){
   const list=rows.map(r=>r[1]), s=calc(list);
   const pe0=porEmpresa(list,true);
   carregaAnt(cur);
-  let h=chipsHtml(comp)+(G?'':mselHtml());
+  let h=chipsHtml(comp)+(G?'':desTopo()+mselHtml());
   if(G)pillMes(cur);
-  { const est=estadoMes(cur);if(est){$('#v-res').innerHTML=h+est;return} }
-  if(G){$('#v-res').innerHTML=h+dkResHtml(cur,comp).h;return}
+  { const est=estadoMes(cur);if(est){box.innerHTML=h+est;return} }
+  if(G){box.innerHTML=h+dkResHtml(cur,comp).h;return}
   {
-    const M=lerMeta(),pm=M.mes>0?Math.min(100,Math.max(0,s.liq/M.mes*100)):0,C=2*Math.PI*40;
-    h+=`<div class="hero rg">${M.mes>0?`<svg aria-hidden="true" width="92" height="92" viewBox="0 0 100 100" style="flex:none"><circle cx="50" cy="50" r="40" fill="none" stroke="var(--hero-trk)" stroke-width="12"/><circle cx="50" cy="50" r="40" fill="none" stroke="${pm>=100?'var(--barra)':'var(--laranja)'}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(pm/100*C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 50 50)"/><text x="50" y="55" text-anchor="middle" font-weight="800" font-size="15" fill="#fff">${pf(pm)}%</text></svg>`:''}
-      <div style="min-width:0"><div class="hl2">Líquido no mês</div><div class="hv m">${brl(s.liq)}</div>${compHero(cur,s,'','liq')}</div></div>`;
-    if(!(meta.empresas||[]).length)h+=`<div class="card hoje" role="status"><div><b>Nenhuma empresa liberada. Fale com o gestor.</b><div class="mut">Assim que ele liberar uma empresa para você, o registro do dia aparece aqui.</div></div></div>`;
-    else if(isCur){
-      const hk=hoje(),mj=entries[hk];
-      h+=`<div class="card hoje"><div><b>${mj?'Hoje: '+plu(mj.ent,'pacote','pacotes')+' · '+brl((+mj.gan||0)-(+mj.dep||0))+' líquidos':'Hoje ainda sem registro'}</b><div class="mut">${mj?'Toque para conferir ou ajustar.':'Lance os pacotes ao fim da rota.'}</div></div><button type="button" class="p" data-hoje="1">${mj?'Abrir':'Registrar'}</button></div>`;
-    }
+    h+=heroLiquido(cur,s);
   }
   const metaSuc=comp?(+em.metaSuc||0):metaSucPond(pe0.map(o=>({m:+o.metaSuc||0,w:o.ent+o.fal})));
   const sucOk=!isNaN(s.suc)&&metaSuc>0&&s.suc*100>=metaSuc;
@@ -322,7 +321,7 @@ function renderRes(){
     }
   }
   if(!G){const cats={};list.forEach(e=>despDe(e).forEach(d=>cats[d.cat]=(cats[d.cat]||0)+(+d.val||0)));h+=despDonut(Object.entries(cats).sort((a,b)=>b[1]-a[1]),s)}
-  $('#v-res').innerHTML=h;
+  box.innerHTML=h;
 }
 /* ---------- gestor: seções Motorista e Empresas (KPIs, indicadores e desempenho da pessoa/empresa escolhida) ---------- */
 const PF={mot:{id:'',mes:hoje().slice(0,7)},emp:{id:'',mes:hoje().slice(0,7)}};
@@ -422,7 +421,7 @@ function drawMeta(){
 // toques no Resumo (delegação: a tela é redesenhada a cada mudança)
 document.addEventListener('click',ev=>{const b=ev.target.closest('[data-retry]');if(!b)return;const m=b.dataset.retry;delete mesErro[m];const pc=garantirMes(m);render();pc.then(ch=>{if(ch)render()})});
 function reFoco(attr,val){const f=[...document.querySelectorAll('#v-'+view+' ['+attr+']')].find(x=>x.getAttribute(attr)===val);if(f)f.focus({preventScroll:true})}
-$('#v-res').addEventListener('click',ev=>{
+['#v-res','#v-des'].forEach(q=>$(q).addEventListener('click',ev=>{
   const c=ev.target.closest('[data-emp]'),r=ev.target.closest('[data-rk]'),re=ev.target.closest('[data-rke]'),rm=ev.target.closest('[data-rm]'),hj=ev.target.closest('[data-hoje]'),wa=ev.target.closest('[data-wall]'),ra=ev.target.closest('[data-rk-all]'),nr=ev.target.closest('[data-nr]'),pl=ev.target.closest('[data-pl]'),dm=ev.target.closest('[data-dx-mot]'),de=ev.target.closest('[data-dx-emp]');
   if(ra){rankTodos[ra.dataset.rkAll]=!rankTodos[ra.dataset.rkAll];render();reFoco('data-rk-all',ra.dataset.rkAll);return}
   if(nr){abrirNovoEm(nr.dataset.nr);return}
@@ -431,15 +430,14 @@ $('#v-res').addEventListener('click',ev=>{
   if(!isDesk()&&de){setView('emp');PF.emp.id=de.dataset.dxEmp;PF.emp.mes=resMes;render();return}
   if(wa){const ab=wa.getAttribute('aria-expanded')!=='true';document.querySelectorAll('#v-res [data-wx]').forEach(x=>x.hidden=!ab);wa.setAttribute('aria-expanded',String(ab));wa.textContent=ab?'Ver menos':'Ver todos';return}
   const km=ev.target.closest('[data-rkm]');
-  if(ev.target.closest('[data-ped]')){setView('cfg');cfgS.ct='fech';showCfg();return}
   if(km)abrirMot(km.dataset.rkm,(typeof isDesk==='function'&&isDesk())?dkMes:resMes);
   else if(hj){const k=hoje();if(entries[k]){if(travado(k,eu.id))bloqueioAcao(k);else openForm(k,eu.id)}else openForm()}
-  else if(rm){if(rm.disabled)return;const n=dMes(resMes,+rm.dataset.rm);resMes=n;const pc=garantirMes(n);renderRes();reFoco('data-rm',rm.dataset.rm);pc.then(ch=>{if(ch&&view==='res'&&resMes===n)renderRes()})}
+  else if(rm){if(rm.disabled)return;const n=dMes(resMes,+rm.dataset.rm);resMes=n;const pc=garantirMes(n);renderRes();reFoco('data-rm',rm.dataset.rm);pc.then(ch=>{if(ch&&(view==='res'||view==='des')&&resMes===n)renderRes()})}
   else if(re){rankVE=re.dataset.rke;try{localStorage.setItem(RANKE,rankVE)}catch(e){}render();reFoco('data-rke',rankVE)}
   else if(c){resEmp=c.dataset.emp;render();reFoco('data-emp',resEmp)}
   else if(r){rankV=r.dataset.rk;try{localStorage.setItem(RANKK,rankV)}catch(e){}render();reFoco('data-rk',rankV)}
   else if(ev.target.closest('#at-edit'))abrirAtalhos();
-});
+}));
 $('#v-res').addEventListener('keydown',ev=>{if((ev.key==='Enter'||ev.key===' ')&&ev.target.classList&&ev.target.classList.contains('tap')){ev.preventDefault();ev.target.click()}});
 function abrirAtalhos(){
   const E=meta.empresas||[],sel=new Set(atalhosIds()),box=$('#at-list');box.innerHTML='';
@@ -529,9 +527,10 @@ function renderDias(semCarga){
   const rows=diasFiltra(todas), nm=isG();
   const lim=diasLimM,vis=rows.slice(0,lim),bn=bannerMes();
   const cel=(l,v)=>`<div><div class="mut">${l}</div><b>${v}</b></div>`;
+  const CF=isG()?conferirMapa():{};
   const card=([k,mot,e])=>{const l=(+e.gan||0)-(+e.dep||0),t=(+e.ent||0)+(+e.fal||0),lk=travado(k,mot),bon=(+e.bon||0)+(+e.bex||0),ped=lk&&!isG()&&pedAberto(k);
     const emp=[...new Set(rotasDe(e).map(r=>empNome(r.emp,r)))].join(', ');
-    return `<div class="card it dc" role="button" tabindex="0" data-k="${k}" data-m="${esc(mot)}" aria-label="${semanaCurta(k)}, ${dbr(k)}${nm?', '+esc(motNome(mot,(e.rotas||[])[0])):''}${lk?', bloqueado':''}${ped?', pedido de liberação enviado':''}, abrir o dia"><div class="dch"><div class="dcl"><div class="dct">${lk?ic('lock','sm')+' ':''}${semanaCurta(k)}, ${dbr(k)}</div>${nm?`<div class="dcm">${esc(motNome(mot,(e.rotas||[])[0]))}</div>`:''}${emp?`<div class="mut">${esc(emp)}</div>`:''}${ped?'<div class="dcp">Pedido de liberação enviado</div>':''}</div><div class="dcr"><div class="mut">${isG()?'Ganho':'Líquido'}</div><h3>${brl(l)}</h3>${!isG()&&+e.dep>0?`<div class="mut">bruto ${brl(+e.gan||0)}</div>`:''}</div></div><div class="t3">${cel('Entregues',num(e.ent,0))}${cel('Insucessos',num(e.fal,0))}${cel('Taxa',t?pct(e.ent/t):'—')}${cel('Horas',+e.hr?fmtH(e.hr):'—')}${+e.par?cel('Paradas',num(e.par,0)):''}${bon?cel('Bônus',brl(bon)):''}</div></div>`};
+    return `<div class="card it dc" role="button" tabindex="0" data-k="${k}" data-m="${esc(mot)}" aria-label="${semanaCurta(k)}, ${dbr(k)}${nm?', '+esc(motNome(mot,(e.rotas||[])[0])):''}${lk?', bloqueado':''}${ped?', pedido de liberação enviado':''}${CF[mot+'|'+k]?', conferir: '+esc(CF[mot+'|'+k].join('. ')):''}, abrir o dia"><div class="dch"><div class="dcl"><div class="dct">${lk?ic('lock','sm')+' ':''}${semanaCurta(k)}, ${dbr(k)}${seloConf(CF[mot+'|'+k])}</div>${nm?`<div class="dcm">${esc(motNome(mot,(e.rotas||[])[0]))}</div>`:''}${emp?`<div class="mut">${esc(emp)}</div>`:''}${ped?'<div class="dcp">Pedido de liberação enviado</div>':''}</div><div class="dcr"><div class="mut">${isG()?'Ganho':'Líquido'}</div><h3>${brl(l)}</h3>${!isG()&&+e.dep>0?`<div class="mut">bruto ${brl(+e.gan||0)}</div>`:''}</div></div><div class="t3">${cel('Entregues',num(e.ent,0))}${cel('Insucessos',num(e.fal,0))}${cel('Taxa',t?pct(e.ent/t):'—')}${cel('Horas',+e.hr?fmtH(e.hr):'—')}${+e.par?cel('Paradas',num(e.par,0)):''}${bon?cel('Bônus',brl(bon)):''}</div></div>`};
   $('#dias-list').innerHTML=(bn?`<div class="card">${bn}</div>`:'')+diasTotalHtml(rows,false,dkDiasEscopo(month))+(rows.length?vis.map(card).join('')
     +(rows.length>lim?`<button type="button" class="dmais" id="dm-mais">Mostrar mais (${rows.length-lim} restantes)</button>`:'')
     +`<button type="button" class="dmais" id="dm-csv">Compartilhar CSV</button>`

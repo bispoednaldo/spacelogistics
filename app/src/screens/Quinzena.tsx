@@ -11,11 +11,11 @@ import { compartilharPdf, compartilharTexto } from '../arquivos';
 import { htmlRelatorio } from '../relatorio';
 import { calcRelatorio } from './Relatorios';
 
-export default function FechamentoQuinzena() {
+export default function FechamentoQuinzena({ data, id }: { data?: string; id?: string }) {
   const app = useApp(), hoje = app.hoje();
   // abre na última quinzena que já terminou
-  const [mes, setMes] = useState(+hoje.slice(8) > 15 ? hoje.slice(0, 7) : somaMes(hoje.slice(0, 7), -1));
-  const [qz, setQz] = useState<'q1' | 'q2'>(+hoje.slice(8) > 15 ? 'q1' : 'q2');
+  const [mes, setMes] = useState(data || (+hoje.slice(8) > 15 ? hoje.slice(0, 7) : somaMes(hoje.slice(0, 7), -1)));
+  const [qz, setQz] = useState<'q1' | 'q2'>(id === 'q1' || id === 'q2' ? id : +hoje.slice(8) > 15 ? 'q1' : 'q2');
   useEffect(() => { app.garantirMes(mes); }, [mes, app.boot]);
   const pronto = app.mesEstado(mes).estado === 'ok';
   const a = qz === 'q1' ? 1 : 16, b = qz === 'q1' ? 15 : ultimoDia(mes), pd = (n: number) => `${mes}-${String(n).padStart(2, '0')}`;

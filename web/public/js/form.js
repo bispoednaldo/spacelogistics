@@ -279,10 +279,10 @@ function rasGrava(){
     if(!$('#dlg').open||$('#frm').dataset.k)return;
     const tem=rotasDraft.some(r=>r.ent!==''||+r.fal>0||r.ini||r.fim||r.par!=='');
     if(!tem){rasLimpa();return}
-    try{localStorage.setItem(RASK(),JSON.stringify({t:Date.now(),k:$('#f_date').value,mot:formMot,rotas:rotasDraft}))}catch(e){}
+    try{localStorage.setItem(RASK(),JSON.stringify({t:Date.now(),k:$('#f_date').value,mot:formMot,rotas:rotasDraft,...(formRota?{rota:rotaId(formRota)}:{})}))}catch(e){}
   },400);
 }
-let formVer=null,formSnap=null;
+let formVer=null,formSnap=null,formRota=null; // formRota: rota do cronômetro que este formulário vai lançar (apagada do aparelho só quando ele for salvo)
 // celular: o formulário ocupa a tela toda e voltar pergunta antes de descartar o que foi digitado (como no app)
 const celular=()=>{try{return !!(window.matchMedia&&matchMedia('(max-width:600px)').matches)}catch(e){return false}};
 const snapForm=()=>JSON.stringify([$('#f_date').value,formMot,rotasDraft,ddraft]);
@@ -291,7 +291,7 @@ function fechaForm(pergunta){
   if(pergunta&&celular()&&formSujo()&&!confirm('Descartar o que você digitou?\nAs alterações desta tela não foram salvas.'))return false;
   $('#dlg').close();return true;
 }
-function openForm(k,mot){
+function openForm(k,mot,rota){
   if(!(meta.empresas||[]).length){avisoErro(isG()?'Cadastre uma empresa em Configurações › Cadastro de empresas.':'Nenhuma empresa liberada para você. Fale com o gestor.');return}
   const M=meta.motoristas||[];
   if(!M.length){avisoErro('Cadastre um motorista em Configurações › Cadastro de usuários para lançar rotas.');return}
@@ -309,6 +309,8 @@ function openForm(k,mot){
   ddraft=(e&&!isG())?despDe(e).map(d=>({...d,mot:formMot})):[];drawDesp();
   rotasDraft=[];
   rotasDraft=e?rotasDe(e).map((r,i0)=>rotaEdit(r,i0,formMot,E)):[novaRota()];
+  formRota=!k&&rota?rota:null;
+  if(formRota){$('#f_date').value=rota.data;rotasDraft[0].ini=rota.ini;rotasDraft[0].fim=rota.fim||''}
   drawRotas();$('#dbody').hidden=true;$('#dtog').setAttribute('aria-expanded','false');
   $('#del').style.display=k?'':'none';
   $('#frm').dataset.k=k||'';
@@ -317,13 +319,16 @@ function openForm(k,mot){
   // versão do dia no momento em que foi aberto (e não na hora de salvar)
   formVer=e?{chave:formMot+'|'+k,v:VER[formMot+'|'+k]}:null;
   formSnap=snapForm();
-  const ras=!k?rasLer():null;
+  // vindo do cronômetro, só volta o rascunho desta mesma rota: um rascunho antigo não troca a data nem os horários
+  let ras=!k?rasLer():null;if(ras&&formRota&&ras.rota!==rotaId(formRota))ras=null;
   if(ras&&(meta.motoristas||[]).some(x=>x.id===ras.mot)){
+    if(!formRota&&ras.rota){const g=rotaLer();if(g&&rotaId(g)===ras.rota)formRota=g}
     formMot=ras.mot;fm.value=formMot;$('#f_date').value=ras.k&&ras.k<=hoje()?ras.k:hoje();
     rotasDraft=ras.rotas.map(r=>({...r,mot:formMot,mn:motNome(formMot)}));drawRotas();
     $('#fmsg').textContent='Rascunho recuperado. Confira e salve.';$('#fmsg').className='mut';
   }
   $('#f_novo').hidden=!ras;
+  {const c=$('#f_conf'),m=k&&isG()?conferirMapa()[formMot+'|'+k]:null;c.hidden=!m;c.innerHTML=m?seloConf(m)+'<span>'+esc(m.join('. '))+'.</span>':''}
   preview();chkTrava();chkExiste();
   $('#dlg').showModal();
   // foco no primeiro campo a preencher (motorista, para o gestor; senão, entregues)
@@ -336,7 +341,7 @@ function abrirNovoEm(k){
   if($('#frm').dataset.k)return;
   d.value=k;d.dispatchEvent(new Event('input',{bubbles:true}));
 }
-$('#f_novo').onclick=()=>{rasLimpa();$('#f_novo').hidden=true;const k=$('#frm').dataset.k;$('#dlg').close();openForm(k||undefined)};
+$('#f_novo').onclick=()=>{rasLimpa();$('#f_novo').hidden=true;const k=$('#frm').dataset.k,g=formRota;$('#dlg').close();openForm(k||undefined,undefined,g||undefined)};
 ['input','change','click'].forEach(ev=>$('#dlg').addEventListener(ev,rasGrava));
 $('#f_mot').onchange=()=>{
   formMot=$('#f_mot').value;const pm=empsDe(formMot);
@@ -406,6 +411,7 @@ $('#frm').onsubmit=ev=>{
   if(longa&&!confirm(`Uma rota ficou com ${fmtH(longa.hr)} (${longa.ini} às ${longa.fim}). Está certo?`))return;
   lastMot=mot;
   salvando=true;{const sv=$('#sv');if(sv)sv.disabled=true}gravou={k,mot};
+  if(formRota){rotaApaga(formRota);formRota=null}
   rasLimpa();const nNovas=rotasDraft.length;saveEntry(k,v,old&&old!==k?old:'',formVer&&formVer.chave===mot+'|'+(old||k)?formVer.v:undefined); month=k.slice(0,7); $('#dlg').close();
   if(junta)aviso((nNovas>1?'Rotas adicionadas':'Rota adicionada')+' ao dia '+dbr(k)+'.');
 };

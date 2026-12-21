@@ -106,3 +106,7 @@ BEGIN SELECT RAISE(ABORT, 'empresas: valor fora do limite'); END;
 CREATE TRIGGER IF NOT EXISTS trg_empresas_limites_u BEFORE UPDATE ON empresas
 WHEN NEW.un < 0 OR NEW.fx < 0 OR NEW.meta_ganho < 0 OR NEW.meta_suc < 0 OR NEW.meta_suc > 100
 BEGIN SELECT RAISE(ABORT, 'empresas: valor fora do limite'); END;
+
+-- dia fora do padrão já conferido pelo gestor (vale para aquela versão do dia)
+CREATE TABLE IF NOT EXISTS conferencias (usuario_id TEXT NOT NULL, data TEXT NOT NULL, versao TEXT NOT NULL, por_id TEXT,
+     em TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY (usuario_id, data));

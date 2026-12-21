@@ -13,5 +13,5 @@ export type Boot = {
   hoje: string; agora: number; eu: Usuario; config: { empresas: Empresa[] }; cv?: string; usuarios: Usuario[]; desde: string; meses: string[];
   fechamento: { fechados: string[]; liberacoes: Liberacao[] }; pedidos: Pedido[]; dias: Registro[];
   // ausentes em boot antigo ou guardado no aparelho: tratar como indefinido
-  metaPessoal?: MetaPessoal | null; pagamentos?: Pagamento[];
+  metaPessoal?: MetaPessoal | null; pagamentos?: Pagamento[]; conferidos?: { mot: string; data: string; v: string }[];
 };

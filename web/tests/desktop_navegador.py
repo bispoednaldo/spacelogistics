@@ -36,14 +36,14 @@ with sync_playwright() as p:
     assert pg.get_attribute('html','data-layout')=='desk'
     assert pg.is_visible('#side') and not pg.is_visible('#nav') and pg.is_visible('#ptit'),'desktop: menu lateral, sem menu inferior'
     assert pg.inner_text('#ptit')=='Início'
-    for v,t in (('mot','Motorista'),('emp','Empresas'),('dias','Dias'),('rel','Relatórios'),('cfg','Configurações'),('conta','Conta'),('res','Início')):
+    for v,t in (('mot','Motorista'),('emp','Empresas'),('pend','Pendências'),('dias','Dias'),('rel','Relatórios'),('cfg','Configurações'),('conta','Conta'),('res','Início')):
         pg.click(f'#side [data-v={v}]');pg.wait_for_timeout(150);assert pg.inner_text('#ptit')==t and pg.is_visible(f'#v-{v}'),v
         assert 'on' in (pg.get_attribute(f'#side [data-v={v}]','class') or ''),v
     # telas próprias do desktop (não é o layout de celular adaptado)
     pg.click('#side [data-v=res]');pg.wait_for_timeout(150)
     assert pg.is_visible('#dmes') and not pg.is_visible('#mpill'),'mês global na barra superior'
     # Início (layout Híbrido): menu em dois grupos, atalhos de empresa na barra, destaque + indicadores, alertas, gráfico combinado, faixa de dias, rankings
-    assert pg.locator('#side .sgrp').count()==2 and pg.locator('#side .snav .sb').count()==6,'menu: Início/Motorista/Empresas + grupos Acompanhamento e Ajustes'
+    assert pg.locator('#side .sgrp').count()==2 and pg.locator('#side .snav .sb').count()==7,'menu: Início/Motorista/Empresas + grupos Acompanhamento e Ajustes'
     assert pg.is_visible('#dpills') and pg.locator('#dpills [data-dx-comp]').count()==4,'atalhos de empresa na barra superior'
     assert pg.locator('#v-res .hero.dkh').count()==1 and pg.locator('#v-res .kbar .kb').count()==4,'destaque escuro + 4 indicadores'
     assert pg.locator('#v-res .dka .al').count()>=1 and pg.locator('#v-res .dka .bdg').count()==1,'Precisa de atenção em lista'
@@ -130,7 +130,7 @@ with sync_playwright() as p:
     pg4.select_option('#dm-p','2');pg4.wait_for_timeout(100);assert pg4.locator('#dias-list .it').count()==0 and pg4.is_visible('#dias-list [data-dm-x]'),'motorista: 2ª quinzena sem dias'
     assert e4==[],e4
     # p75: tabela .sr (só leitor de tela) não pode alargar a página; "+" clicável; fechamento da quinzena alcançável; alvos de toque
-    TELAS=['res','mot','emp','dias','rel','cfg','conta','mais']
+    TELAS=['res','mot','emp','pend','dias','rel','cfg','conta','mais']
     for w in (360,1100):
         pg5,e5=abrir(b,True,w,800)
         for v in TELAS:
@@ -151,9 +151,20 @@ with sync_playwright() as p:
         assert r['n']>=6 and r['fora']==0 and not r['corte'] and not r['pag'],'fechamento da quinzena a %dpx: %s'%(w,r)
         assert e5==[],e5
     pg5,e5=abrir(b,True,390,844)
-    for v in ('res','rel','dias'):
+    for v in ('res','rel','dias','pend'):
         pg5.evaluate("setView(%r)"%v);pg5.wait_for_timeout(250)
-        peq=pg5.evaluate("[...document.querySelectorAll('#nav .tb:not([hidden]),.tabs button,#fq-csv,.seg button')].filter(x=>x.offsetParent&&x.getBoundingClientRect().height<43.5).map(x=>x.textContent.trim()+':'+Math.round(x.getBoundingClientRect().height))")
+        peq=pg5.evaluate("[...document.querySelectorAll('#nav .tb:not([hidden]),.tabs button,#fq-csv,.seg button,.pcd button,.pdg button')].filter(x=>x.offsetParent&&x.getBoundingClientRect().height<43.5).map(x=>x.textContent.trim()+':'+Math.round(x.getBoundingClientRect().height))")
         assert not peq,'alvos de toque menores que 44 px em %s: %s'%(v,peq)
+    # p87: motorista (Início curto e Meu desempenho) sem estourar a largura e com alvos de 44 px; Início mostra a rota sem rolar
+    for w in (320,390,768,1440):
+        pg6,e6=abrir(b,False,w,844)
+        for v in ('res','des'):
+            pg6.evaluate("setView(%r)"%v);pg6.wait_for_timeout(250)
+            iw,sw=pg6.evaluate("[innerWidth,document.documentElement.scrollWidth]");assert sw<=iw,'%dpx motorista: %s alarga a página (%d)'%(w,v,sw)
+            peq=pg6.evaluate("[...document.querySelectorAll('.rota button,.irc button,.dvolta')].filter(x=>x.offsetParent&&(x.getBoundingClientRect().height<43.5||x.getBoundingClientRect().width<43.5)).map(x=>x.textContent)");assert not peq,peq
+        assert e6==[],e6
+    pg6,e6=abrir(b,False,390,844);pg6.click('[data-rota=ini]');assert 'Desde ' in pg6.inner_text('#rota-t')
+    pg6.reload();pg6.wait_for_selector('#rota-t');assert pg6.is_visible('[data-rota=fim]'),'a rota continua depois de recarregar'
+    pg6.click('[data-rota=fim]');pg6.wait_for_selector('#dlg[open]');assert pg6.evaluate("document.activeElement.dataset.f")=='ent','foco em Entregues';assert e6==[],e6
     b.close()
 print('layout desktop/móvel OK')

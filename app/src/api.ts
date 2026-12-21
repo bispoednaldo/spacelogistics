@@ -43,6 +43,7 @@ export const MSG: Record<string, string> = {
   conflito: 'Este dia foi alterado em outro aparelho. Abra-o de novo e confira.',
   conflito_config: 'As empresas foram alteradas por outra pessoa enquanto você editava. Os dados foram atualizados: abra a empresa de novo e refaça a sua alteração.',
   grande: 'Arquivo grande demais.', backup_invalido: 'Backup inválido.', nao_precisa_de_liberacao: 'Este dia já pode ser editado: não é preciso pedir liberação.', data_invalida: 'Data inválida.', pedido_inexistente: 'Este pedido já foi respondido.',
+  conferencia_invalida: 'Não foi possível marcar a conferência. Atualize os dados.', nao_encontrado: 'Este registro não existe mais. Os dados foram atualizados.',
   empresas_vazias: 'Não é possível salvar sem nenhuma empresa. Mantenha ao menos uma.', empresa_repetida: 'Há duas empresas com o mesmo identificador. Revise o cadastro.',
   caminho_invalido: 'Endereço inválido.', muitos_pedidos: 'Você já tem muitos pedidos abertos. Aguarde o gestor responder.',
   horario_invalido: 'Horário inválido. Use de 00:00 a 23:59.', jornada_impossivel: 'As rotas somam mais de 24 horas. Confira início e término.', data_futura: 'Essa data ainda não chegou.',

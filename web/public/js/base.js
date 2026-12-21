@@ -89,6 +89,7 @@ const MSG={email_invalido:'E-mail inválido.',sem_perfil:'Marque pelo menos um p
   csrf:'Requisição recusada. Atualize a página.',grande:'Arquivo grande demais.',
   meta_invalida:'Meta inválida. Confira os valores.',quinzena_invalida:'Quinzena inválida.',pago_invalido:'Pedido de pagamento inválido.',mes_futuro:'Esse mês ainda não chegou.',valor_invalido:'Valor pago inválido.',valor_implausivel:'Valor fora do permitido.',
   conflito_config:'As empresas foram alteradas por outra pessoa enquanto você editava. A lista foi recarregada: confira e refaça a sua alteração.',
+  conferencia_invalida:'Não foi possível registrar a conferência. Recarregue a página.',
   empresas_vazias:'Não é possível salvar sem nenhuma empresa. Mantenha ao menos uma.',empresa_repetida:'Há duas empresas com o mesmo identificador. Revise o cadastro.',caminho_invalido:'Endereço inválido.',muitos_pedidos:'Você já tem muitos pedidos abertos. Aguarde o gestor responder.',acesso_indisponivel:'Servidor temporariamente indisponível. O que falta enviar continua guardado e será enviado de novo.'};
 const errMsg=e=>e.tipo==='rede'&&e.codigo==='acesso_indisponivel'?MSG.acesso_indisponivel:e.tipo==='rede'?'Sem conexão. A alteração fica pendente e é enviada quando a conexão voltar.':e.tipo==='sessao'?'Sua sessão expirou. Recarregue a página para entrar de novo.':(MSG[e.codigo]||(e.dados&&typeof e.dados.msg==='string'&&e.dados.msg)||'Não foi possível concluir ('+(e.codigo||'erro')+').');
 // anuncia mudanças de tela/mês para leitores de tela
@@ -267,7 +268,7 @@ document.addEventListener('click',async ev=>{
   await flush();await carregar(true);
 });
 // versão do aplicativo web (a mesma do cache em sw.js; um teste confere que as duas andam juntas)
-const WEB_VERSAO='p86';
+const WEB_VERSAO='p87';
 // nova versão do app: o service worker novo assumiu o controle; avisa e deixa recarregar quando não há formulário aberto
 let novaVersaoAvisada=false;
 function avisarNovaVersao(){

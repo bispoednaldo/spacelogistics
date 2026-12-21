@@ -393,7 +393,7 @@ await T('índice por empresa existe (migrations e esquema em runtime)', async ()
   const ix = (await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name='idx_rotas_emp'").all()).results;
   assert.equal(ix.length, 1);
   const fs = await import('node:fs'); const mig = fs.readdirSync(new URL('../migrations/', import.meta.url)).sort();
-  assert.deepEqual(mig, ['0001_esquema_base.sql', '0002_indice_rotas_empresa.sql', '0003_meta_e_limites.sql', '0004_meta_pessoal_e_pagamentos.sql', '0005_gatilhos_limites_idempotente.sql']);
+  assert.deepEqual(mig, ['0001_esquema_base.sql', '0002_indice_rotas_empresa.sql', '0003_meta_e_limites.sql', '0004_meta_pessoal_e_pagamentos.sql', '0005_gatilhos_limites_idempotente.sql', '0006_conferencias.sql']);
 });
 await T('limite de escritas: 121ª em 1 min → 429 com retry-after; leitura não conta', async () => {
   let ultimo;
@@ -605,14 +605,14 @@ await T('retenção da auditoria: uma só regra, 730 dias, na manutenção (grav
   assert.equal((await env.DB.prepare("SELECT COUNT(*) c FROM auditoria WHERE resumo IN ('meio','nova')").first()).c, 2, '600 dias fica (730)');
 });
 await T('esquema: versão já aplicada não roda DDL por requisição; versão antiga reaplica', async () => {
-  assert.equal((await env.DB.prepare("SELECT valor FROM meta WHERE chave='esquema'").first()).valor, '4');
+  assert.equal((await env.DB.prepare("SELECT valor FROM meta WHERE chave='esquema'").first()).valor, '5');
   const sqls = []; const novoWrap = () => ({ _db: env.DB._db, batch: (l) => env.DB.batch(l), prepare: (q) => (sqls.push(q), env.DB.prepare(q)) });
   const r = await handle(new Request('https://app.exemplo.com/api/boot', { headers: { 'cf-access-jwt-assertion': em.emitir(G2) } }), { ...env, DB: novoWrap() });
   assert.equal(r.status, 200); assert.equal(sqls.filter((q) => /^\s*(CREATE|DROP|ALTER|PRAGMA)/i.test(q)).length, 0, 'nenhum DDL/PRAGMA');
   await env.DB.prepare("UPDATE meta SET valor='1' WHERE chave='esquema'").run(); sqls.length = 0;
   await handle(new Request('https://app.exemplo.com/api/boot', { headers: { 'cf-access-jwt-assertion': em.emitir(G2) } }), { ...env, DB: novoWrap() });
   assert.ok(sqls.some((q) => /CREATE TABLE IF NOT EXISTS/i.test(q)), 'refez o esquema');
-  assert.equal((await env.DB.prepare("SELECT valor FROM meta WHERE chave='esquema'").first()).valor, '4');
+  assert.equal((await env.DB.prepare("SELECT valor FROM meta WHERE chave='esquema'").first()).valor, '5');
 });
 await T('migração 0003: CHECKs seguros (gatilhos) recusam negativos e deixam dados antigos em paz', async () => {
   const fs = await import('node:fs'), d = novoD1(new URL('../schema.sql', import.meta.url).pathname);
@@ -874,7 +874,7 @@ await T('8) gatilhos de limites existem em banco criado pela API e o esquema v3 
   const antes = e.DB._db.prepare('SELECT * FROM dias ORDER BY data').all();
   const r = await callE(e, 'chefe@x.com', 'GET', '/api/boot'); assert.equal(r.s, 200);
   assert.deepEqual(nomesGatilhos(e.DB), doEsquema, 'gatilhos criados na 1ª requisição');
-  assert.equal(e.DB._db.prepare("SELECT valor FROM meta WHERE chave='esquema'").get().valor, '4');
+  assert.equal(e.DB._db.prepare("SELECT valor FROM meta WHERE chave='esquema'").get().valor, '5');
   assert.deepEqual(e.DB._db.prepare('SELECT * FROM dias ORDER BY data').all(), antes, 'dados intactos (inclusive o antigo ruim)');
   assert.equal(e.DB._db.prepare('SELECT COUNT(*) c FROM dia_rotas').get().c, 1);
   // 2ª requisição não refaz DDL; reaplicar é idempotente
@@ -926,5 +926,15 @@ await T('9) restauração de backup: horário "99:99" é recusado (v3 e v2); cor
   await new Promise((ok) => setTimeout(ok, 5));
   backup.config.empresas[0].un = 5; assert.equal((await g('POST', '/api/backup', backup)).s, 200); assert.notEqual(await cv(), v0, 'config mudou: versão nova');
   assert.equal(e.DB._db.prepare('SELECT un FROM empresas WHERE id=?').get('ea').un, 5); assert.ok(n0 >= 0);
+});
+await T('conferência: boot do gestor, versão do dia, só gestor, some quando o dia muda', async () => {
+  const P = `/api/dias/${idMaria}/2026-12-17`, mk = (ent) => ({ rotas: [{ emp: 'eb', un: 2, ent, fal: 0, ini: '08:00', fim: '09:00' }] });
+  let r = await call(G2, 'PUT', P, mk(80)); assert.equal(r.s, 200, JSON.stringify(r.j)); const v = r.j.v, C = (b, q = G2) => call(q, 'PUT', '/api/conferencias', { mot: idMaria, data: '2026-12-17', v, ok: true, ...b });
+  const tem = async () => (await call(G2, 'GET', '/api/boot')).j.conferidos.some((x) => x.mot === idMaria && x.data === '2026-12-17');
+  assert.equal(await tem(), false); assert.equal((await C({ v: '0' })).j.erro, 'conflito'); assert.equal((await C({}, 'maria@x.com')).j.erro, 'so_gestor'); assert.equal((await C({ ok: 1 })).j.erro, 'conferencia_invalida'); assert.equal((await C({ data: '2026-12-18' })).s, 404);
+  assert.equal((await C({})).s, 200); assert.equal(await tem(), true); assert.equal((await call('maria@x.com', 'GET', '/api/boot')).j.conferidos, undefined, 'motorista não recebe');
+  assert.equal((await C({ ok: false })).s, 200); assert.equal(await tem(), false); assert.equal((await C({})).s, 200);
+  r = await call(G2, 'PUT', P + '?v=' + encodeURIComponent(v), mk(81)); assert.equal(r.s, 200); assert.equal(await tem(), false, 'dia alterado volta a pedir conferência');
+  assert.equal((await call(G2, 'DELETE', P)).s, 200);
 });
 console.log(`\n${ok} testes de servidor OK`);

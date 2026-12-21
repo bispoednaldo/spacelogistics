@@ -154,7 +154,7 @@ function dkResHtml(m,comp){
   const kp=gsKpis(K,K.length===5?5:K.length>4?3:4),av=comp?'':(mob?avisosGestor(list):dkAvisos(list));
   const dst=dkDestaques(rows,metaSuc),evo=H=>dkEvo(rows,m,metaSuc,mob?340:680,H||(mob?240:330));
   const muitas=!comp&&pe.filter(o=>o.rotas>0).length>1;
-  let h=mob?av+hero+kp+dst+evo():`<div class="hy1">${hero}${kp}</div><div class="hy2"><div class="col">${av}${dst}</div>${evo()}</div>`;
+  let h=mob?(comp?'':cartaoPend())+av+hero+kp+dst+evo():`<div class="hy1">${hero}${kp}</div><div class="hy2"><div class="col">${av}${dst}</div>${evo()}</div>`;
   h+=seisMesesHtml(comp?{emp:comp}:null,'ger',mob?340:980,mob?230:270,mob?metaSuc||0:undefined)+dkPares(dkSemDiaHtml(rows,metaSuc),dkQuinzHtml(rows,m,metaSuc))+(comp?'':dkRentabHtml(rows))+dkPares(insucessosHtml(rows,metaSuc),dkCompMesHtml(m,rows,comp?{emp:comp}:null,'ger','pn'));
   h+=`<div class="hy3 dkrk${muitas?'':' one'}">${rankingHtml(list,comp)}${muitas?rankingHtml(list,comp,'emp'):''}</div>`;
   if(!comp)h+=dkDiasNaoHtml(m,rows,true,'pn');
@@ -321,10 +321,10 @@ function dkDiasTab(){
   const m=dkMes,L0=dkDiasLista(m),[sk,sd]=dkSort.dias,c=dkDiasCols.find(x=>x.k===sk)||dkDiasCols[0];
   const L=[...L0].sort((a,b)=>{const x=c.s(a),y=c.s(b);return(typeof x==='string'?x.localeCompare(y):((isNaN(x)?-1e18:x)-(isNaN(y)?-1e18:y)))*sd||b.k.localeCompare(a.k)});
   const T=L.reduce((a,o)=>({ent:a.ent+(+o.e.ent||0),fal:a.fal+(+o.e.fal||0),hr:CALC.somaHoras([a.hr,o.e.hr]),par:a.par+(+o.e.par||0),bon:a.bon+o.bon,l:a.l+o.liq}),{ent:0,fal:0,hr:0,par:0,bon:0,l:0});
-  const mostra=L.slice(0,dkDLim);
+  const mostra=L.slice(0,dkDLim),CF=conferirMapa();
   const th=dkDiasCols.map(x=>`<th scope="col" class="${x.al||'r'}" aria-sort="${x.k===c.k?(sd>0?'ascending':'descending'):'none'}"><button type="button" data-dx-sort="dias:${x.k}">${x.l}${x.k===c.k?`<span class="ar">${ic(sd>0?'up':'down','sm')}</span>`:''}</button></th>`).join('');
   const tr=mostra.map(o=>{const lk=travado(o.k,o.mot),e=o.e;
-    return `<tr class="lk-row" tabindex="0" role="button" data-dx-dia="${o.k}" data-m="${esc(o.mot)}"><td class="l"><b>${lk?ic('lock','sm')+' ':''}${fd(o.k)}</b>${lk&&pedAberto(o.k)?'<span class="mut sm"> · pedido enviado</span>':''}</td><td class="l">${esc(o.nome)}</td><td class="l mut">${esc(o.emps)}</td><td class="r">${num(e.ent,0)}</td><td class="r">${num(e.fal,0)}</td><td class="r">${isNaN(o.tx)?'—':pf(o.tx*100)+'%'}</td><td class="r">${+e.hr?fmtH(e.hr):'—'}</td><td class="r">${+e.par?num(e.par,0):'—'}</td><td class="r">${o.bon?brl(o.bon):'—'}</td><td class="r"><b>${brl(o.liq)}</b></td></tr>`}).join('');
+    return `<tr class="lk-row" tabindex="0" role="button" data-dx-dia="${o.k}" data-m="${esc(o.mot)}"><td class="l"><b>${lk?ic('lock','sm')+' ':''}${fd(o.k)}</b>${seloConf(CF[o.mot+'|'+o.k])}${lk&&pedAberto(o.k)?'<span class="mut sm"> · pedido enviado</span>':''}</td><td class="l">${esc(o.nome)}</td><td class="l mut">${esc(o.emps)}</td><td class="r">${num(e.ent,0)}</td><td class="r">${num(e.fal,0)}</td><td class="r">${isNaN(o.tx)?'—':pf(o.tx*100)+'%'}</td><td class="r">${+e.hr?fmtH(e.hr):'—'}</td><td class="r">${+e.par?num(e.par,0):'—'}</td><td class="r">${o.bon?brl(o.bon):'—'}</td><td class="r"><b>${brl(o.liq)}</b></td></tr>`}).join('');
   const resta=L.length-mostra.length;
   {const tb=document.getElementById('dx-dtot');if(tb)tb.innerHTML=L.length?diasTotalHtml(L.map(o=>[o.k,o.mot,o.e]),true,dkDiasEscopo(m)):''}
   dkCsvDados.dias={nome:`dias-${m}.csv`,cab:['Data','Motorista','Empresas','Entregues','Insucessos','Taxa de sucesso','Horas (decimal)','Paradas','Bônus','Ganho'],linhas:L.map(o=>[o.k,o.nome,o.emps,o.e.ent||0,o.e.fal||0,isNaN(o.tx)?'':dkNumCsv(o.tx*100)+'%',dkNumCsv(o.e.hr),o.e.par||0,dkNumCsv(o.bon),dkNumCsv(o.liq)])};

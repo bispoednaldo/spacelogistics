@@ -339,6 +339,7 @@ async function manutencao(env) {
       env.DB.prepare("DELETE FROM liberacoes WHERE expira < datetime('now','-30 day')"),
       env.DB.prepare("DELETE FROM pedidos_liberacao WHERE status<>'aberto' AND criado < datetime('now','-90 day')"),
       env.DB.prepare("DELETE FROM auditoria WHERE em < datetime('now','-730 day')"),
+      env.DB.prepare('DELETE FROM conferencias WHERE NOT EXISTS (SELECT 1 FROM dias d WHERE d.usuario_id=conferencias.usuario_id AND d.data=conferencias.data AND d.atualizado=conferencias.versao)'),
     ]);
   } catch (e) { console.error('manutencao', e && e.message); }
 }
@@ -516,12 +517,13 @@ export async function handle(request, env) {
       // leituras independentes em paralelo; config e vínculos são lidos uma vez e reaproveitados
       const [cfg, mapa, cv, fechRows] = await Promise.all([cfgGeral(env), mapaEmps(env), cfgVersao(env), env.DB.prepare('SELECT mes FROM fechamentos ORDER BY mes').all()]);
       const all = await usuariosOut(env, mapa);
-      let usuarios, config, dias, meses, libs, ped;
+      let usuarios, config, dias, meses, libs, ped, conferidos;
       const mesHoje = hojeBR().slice(0, 7);
       const [metaPessoal, pagamentos] = await Promise.all([lerMetaPessoal(env, eu.id),
         lerPagamentos(env, souG ? { desde: mesAtras(mesHoje, MESES_PAG - 1) } : { mot: eu.id })]);
       if (souG) {
         usuarios = all; config = cfg;
+        conferidos = (await env.DB.prepare('SELECT c.usuario_id mot,c.data,c.versao v FROM conferencias c JOIN dias d ON d.usuario_id=c.usuario_id AND d.data=c.data AND d.atualizado=c.versao WHERE c.data>=?').bind(cut).all()).results;
         [dias, meses, libs, ped] = await Promise.all([
           lerDias(env, { de: cut }),
           env.DB.prepare('SELECT DISTINCT substr(data,1,7) m FROM dias ORDER BY m').all(),
@@ -545,7 +547,7 @@ export async function handle(request, env) {
       const fechados = fechRows.results.map((x) => x.mes);
       if (souG) await manutencao(env);
       return J({
-        hoje: hojeBR(), agora: Date.now(), metaPessoal, pagamentos,
+        hoje: hojeBR(), agora: Date.now(), metaPessoal, pagamentos, ...(conferidos ? { conferidos } : {}),
         pedidos: ped.map((x) => ({ id: x.id, mot: x.mot_id, data: x.data, motivo: x.motivo, criado: x.criado, status: x.status || 'aberto' })),
         eu: uOut(eu, mapa[eu.id]), config, cv, usuarios, desde: cut, meses: meses.map((x) => x.m),
         fechamento: { fechados, liberacoes: libs.map((l) => ({ id: l.id, mot: l.mot_id, escopo: l.escopo, ini: l.ini, fim: l.fim, expira: l.expira })) },
@@ -653,7 +655,7 @@ export async function handle(request, env) {
         if (tem.c > 0) return erro(409, 'tem_registros', { dias: tem.c });
         await env.DB.batch([env.DB.prepare('DELETE FROM usuario_empresas WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM metas_pessoais WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM pagamentos WHERE usuario_id=?').bind(alvo.id),
           // sem chave estrangeira: pedidos e liberações de quem saiu ficariam para sempre na tela do gestor
-          env.DB.prepare('DELETE FROM pedidos_liberacao WHERE mot_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM liberacoes WHERE mot_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM usuarios WHERE id=?').bind(alvo.id),
+          env.DB.prepare('DELETE FROM pedidos_liberacao WHERE mot_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM conferencias WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM liberacoes WHERE mot_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM usuarios WHERE id=?').bind(alvo.id),
           audCmd(env, eu, { acao: 'usuario', alvo: alvo.id, resumo: `Excluiu o usuário ${alvo.nome}` })]);
         return J({ ok: true });
       }
@@ -798,6 +800,25 @@ export async function handle(request, env) {
       return J({ ok: true, pagamentos: await lerPagamentos(env, { mot, mes }) });
     }
 
+    // PUT /api/conferencias  { mot, data, v, ok }  (gestor): o dia fora do padrão foi conferido (ok) ou volta para a lista (ok=false)
+    if (seg[0] === 'conferencias' && seg.length === 1 && m === 'PUT') {
+      if (!souG) return erro(403, 'so_gestor');
+      const b = await corpo(request), mot = String(b.mot || ''), data = String(b.data || '');
+      if (!dataReal(data)) return erro(400, 'data_invalida');
+      if (typeof b.ok !== 'boolean') return erro(400, 'conferencia_invalida');
+      const d = await env.DB.prepare('SELECT d.atualizado v,u.nome FROM dias d JOIN usuarios u ON u.id=d.usuario_id WHERE d.usuario_id=? AND d.data=?').bind(mot, data).first();
+      if (!d) return erro(404, 'nao_encontrado');
+      if (b.ok && String(b.v || '') !== d.v) return erro(409, 'conflito', { data, v: d.v }); // o dia mudou depois que o gestor olhou
+      const ja = await env.DB.prepare('SELECT versao FROM conferencias WHERE usuario_id=? AND data=?').bind(mot, data).first();
+      if (b.ok ? !(ja && ja.versao === d.v) : !!ja) {
+        await env.DB.batch([b.ok
+          ? env.DB.prepare("INSERT INTO conferencias (usuario_id,data,versao,por_id,em) VALUES (?,?,?,?,datetime('now')) ON CONFLICT(usuario_id,data) DO UPDATE SET versao=excluded.versao,por_id=excluded.por_id,em=excluded.em").bind(mot, data, d.v, eu.id)
+          : env.DB.prepare('DELETE FROM conferencias WHERE usuario_id=? AND data=?').bind(mot, data),
+        audCmd(env, eu, { acao: 'conferir', alvo: mot, data, resumo: `${b.ok ? 'Conferiu' : 'Voltou para conferência'} o dia ${dbr(data)} de ${d.nome}` })]);
+      }
+      return J({ ok: true });
+    }
+
     // ---- fechamento de mês e liberações (gestor) ----
     // PUT /api/fechamento/:mes  { fechado: true|false }
     if (seg[0] === 'fechamento' && seg.length === 2 && m === 'PUT') {
@@ -859,7 +880,7 @@ export async function handle(request, env) {
       const t0 = Date.now();
       const cols = (await env.DB.prepare('PRAGMA table_info(dias)').all()).results.map((c) => c.name);
       const cont = {};
-      for (const t of ['usuarios', 'empresas', 'dias', 'dia_rotas', 'auditoria', 'liberacoes', 'pedidos_liberacao', 'metas_pessoais', 'pagamentos']) cont[t] = (await env.DB.prepare(`SELECT COUNT(*) c FROM ${t}`).first()).c;
+      for (const t of ['usuarios', 'empresas', 'dias', 'dia_rotas', 'auditoria', 'liberacoes', 'pedidos_liberacao', 'metas_pessoais', 'pagamentos', 'conferencias']) cont[t] = (await env.DB.prepare(`SELECT COUNT(*) c FROM ${t}`).first()).c;
       return J({ ok: true, banco_ms: Date.now() - t0, esquema: { dias_sem_json: !cols.includes('json'), dias_sem_km: !cols.includes('km') }, linhas: cont, hoje: hojeBR(), versao: 'api-3' });
     }
     // POST /api/liberacoes  { mot: id | '*', escopo: dia|semana|mes, data }

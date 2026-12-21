@@ -56,7 +56,7 @@ export default function Dias({ mes: mG, onMes }: { mes?: string; onMes?: (m: str
       ) : null}
       {L.slice(0, limite).map((r) => (
         <CartaoDia key={r.data + r.mot} r={r} liquido={!G} motorista={G ? app.nome(r.mot) : undefined} empresas={empresasDoDia(r, (id) => app.empresas.find((e) => e.id === id)?.nome || '')}
-          bloqueado={app.travado(r.data, r.mot)} pedido={!G && pedidos.includes(r.data)} onPress={() => nav.ir({ tela: 'registro', data: r.data, mot: r.mot })} />
+          bloqueado={app.travado(r.data, r.mot)} pedido={!G && pedidos.includes(r.data)} conferir={G ? app.motivosDe(r.mot, r.data) : undefined} onPress={() => nav.ir({ tela: 'registro', data: r.data, mot: r.mot })} />
       ))}
       {L.length > limite ? <Botao tipo="sec" titulo={`Mostrar mais (${L.length - limite} restantes)`} onPress={() => setLimite((n) => n + 50)} /> : null}
       {!L.length ? <Card><T v="mut">{todas.length ? 'Nenhum registro com esses filtros.' : 'Nenhum registro neste mês.'}</T>
