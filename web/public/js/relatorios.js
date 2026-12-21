@@ -265,7 +265,7 @@ async function salvar(nome,data,msgf=rmsg){
     const u=URL.createObjectURL(new Blob([data],{type:mime}));
     const a=document.createElement('a');a.href=u;a.download=nome;document.body.append(a);a.click();a.remove();
     setTimeout(()=>URL.revokeObjectURL(u),30000);
-    msgf('Arquivo gerado: '+nome+'. Procure na pasta Downloads do aparelho.');
+    msgf('Arquivo gerado: '+nome+'. Procure na pasta Downloads do aparelho.');return true;
   }catch(e){msgf('Não foi possível baixar o arquivo neste navegador. Tente no Chrome ou use "Copiar dados para planilha".')}
 }
 // copiar para a área de transferência com plano B: se o navegador recusar, mostra o texto selecionado (e oferece baixar o arquivo)
@@ -397,6 +397,7 @@ function drawConta(){
     mc.append(mt);box.append(mc);
   }
   if(!isG()&&eu.motorista)box.append(cardDesp());
+  box.append(cardAvisos());
   const tc=mk$('div',null,'card');tc.append(mk$('b','Tema'));
   const tg=mk$('div',null,'tabs');tg.style.margin='8px 0 0';
   [['claro','Claro'],['escuro','Escuro'],['auto','Automático']].forEach(([v,t])=>{const b=mk$('button',t);b.type='button';b.dataset.tema=v;if(v===temaAtual())b.className='on';b.onclick=()=>{setTema(v);tg.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))};tg.append(b)});

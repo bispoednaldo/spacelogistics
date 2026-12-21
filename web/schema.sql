@@ -110,3 +110,8 @@ BEGIN SELECT RAISE(ABORT, 'empresas: valor fora do limite'); END;
 -- dia fora do padrão já conferido pelo gestor (vale para aquela versão do dia)
 CREATE TABLE IF NOT EXISTS conferencias (usuario_id TEXT NOT NULL, data TEXT NOT NULL, versao TEXT NOT NULL, por_id TEXT,
      em TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY (usuario_id, data));
+
+-- aparelhos que recebem notificação (navegador ou app Android)
+CREATE TABLE IF NOT EXISTS aparelhos (id TEXT PRIMARY KEY, usuario_id TEXT NOT NULL, tipo TEXT NOT NULL, destino TEXT NOT NULL,
+     p256dh TEXT NOT NULL DEFAULT '', auth TEXT NOT NULL DEFAULT '', visto TEXT NOT NULL DEFAULT (datetime('now')));
+CREATE INDEX IF NOT EXISTS ix_apar_usu ON aparelhos(usuario_id);

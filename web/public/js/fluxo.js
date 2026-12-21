@@ -99,17 +99,43 @@ function cartaoPend(){
     ...P.pag.map(p=>`${nomeAl(p.mot)}: ${nomeQz(p)} a pagar`),...P.aus.map(p=>`${nomeAl(p.mot)}: sem registro há ${plu(p.dias,'dia','dias')}`)].slice(0,3);
   return `<div class="card pcd"><div class="row sp"><b>${ic('pend')} Pendências · ${P.n}</b><button type="button" class="lnk" data-ir="pend" aria-label="Ver todas as pendências">Ver todas</button></div><ul>${T.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></div>`;
 }
+let pedSel=new Set(); // pedidos de liberação selecionados
 function renderPend(){
   const P=pendencias(),box=$('#v-pend');
-  const g=(t,L)=>L.length?`<section class="pn pdg"><header class="ph"><h3>${t}</h3><span class="bdg">${L.length}</span></header>${L.join('')}</section>`:'';
+  const g=(t,L,ex='')=>L.length?`<section class="pn pdg"><header class="ph"><h3>${t}</h3><span class="bdg">${L.length}</span></header>${ex}${L.join('')}</section>`:'';
+  const varios=P.ped.length>1;pedSel=new Set(P.ped.filter(p=>varios&&pedSel.has(p.id)).map(p=>p.id));
+  // quinzenas com dois ou mais motoristas a pagar: pagar de uma vez
+  const Q={};P.pag.forEach(p=>{(Q[p.mes+'|'+p.q]||(Q[p.mes+'|'+p.q]=[])).push(p)});
+  const lotes=Object.keys(Q).filter(k=>Q[k].length>1).map(k=>`<div class="pdi pdl"><div class="pdt">${cap(nomeQz(Q[k][0]))}: ${Q[k].length} motoristas</div><div class="pdb"><button type="button" class="p" data-pd="varios" data-id="|${k}" aria-label="Pagar vários: ${nomeQz(Q[k][0])}">Pagar vários</button></div></div>`).join('');
+  const selPed=varios?`<div class="pds"><label class="ck"><input type="checkbox" id="pd-all"><span>Marcar todos</span></label><div class="pdb" id="pd-ac" hidden><button type="button" class="p" data-pl2="liberar"></button><button type="button" class="g neg" data-pl2="recusar"></button></div></div>`:'';
+  const cx=p=>varios?`<label class="pdc"><input type="checkbox" data-ped="${esc(p.id)}"${pedSel.has(p.id)?' checked':''}><span class="sr">Selecionar o pedido de ${dbr(p.data)} de ${esc(nomeAl(p.mot))}</span></label>`:'';
   const b=(a,x,t,cls,rot)=>`<button type="button" class="${cls}" data-pd="${a}" data-id="${esc(x)}" aria-label="${esc(rot)}">${t}</button>`;
-  const it=(tit,sub,bts)=>`<div class="pdi"><div class="pdt"><b>${tit}</b><div class="mut">${sub}</div></div><div class="pdb">${bts}</div></div>`;
+  const it=(tit,sub,bts,c='')=>`<div class="pdi">${c}<div class="pdt"><b>${tit}</b><div class="mut">${sub}</div></div><div class="pdb">${bts}</div></div>`;
   box.innerHTML='<h2>Pendências</h2>'+(P.n?'':`<div class="card pdz" role="status">${ic('pend')}<b>Tudo em dia. Nenhuma pendência.</b></div>`)
-    +g('Pedidos de liberação',P.ped.map(p=>{const n=nomeAl(p.mot),d=dbr(p.data);return it(`${esc(n)} · ${d}`,esc(p.motivo||'Sem motivo informado'),b('liberar',p.id,'Liberar','p',`Liberar ${d} para ${n}`)+b('recusar',p.id,'Recusar','g neg',`Recusar o pedido de ${d} de ${n}`))}))
+    +g('Pedidos de liberação',P.ped.map(p=>{const n=nomeAl(p.mot),d=dbr(p.data);return it(`${esc(n)} · ${d}`,esc(p.motivo||'Sem motivo informado'),b('liberar',p.id,'Liberar','p',`Liberar ${d} para ${n}`)+b('recusar',p.id,'Recusar','g neg',`Recusar o pedido de ${d} de ${n}`),cx(p))}),selPed)
     +g('Dias para conferir',P.conf.map(p=>{const n=nomeAl(p.mot),d=dbr(p.data),i=p.mot+'|'+p.data;return it(`${esc(n)} · ${d}`,p.motivos.map(esc).join('<br>'),b('dia',i,'Abrir dia','',`Abrir o dia ${d} de ${n}`)+b('certo',i,'Está certo','',`Está certo: dia ${d} de ${n}`))}))
-    +g('Quinzenas a pagar',P.pag.map(p=>{const n=nomeAl(p.mot),i=[p.mot,p.mes,p.q].join('|');return it(`${esc(n)} · ${nomeQz(p)}`,`<b class="pdv">${brl(p.ger)}</b> · ${plu(p.dias,'dia','dias')}`,b('pago',i,'Marcar como pago','p',`Marcar como pago: ${n}, ${nomeQz(p)}`)+b('fech',i,'Ver fechamento','',`Ver o fechamento da ${nomeQz(p)}`))}))
+    +g('Quinzenas a pagar',P.pag.map(p=>{const n=nomeAl(p.mot),i=[p.mot,p.mes,p.q].join('|');return it(`${esc(n)} · ${nomeQz(p)}`,`<b class="pdv">${brl(p.ger)}</b> · ${plu(p.dias,'dia','dias')}`,b('pago',i,'Marcar como pago','p',`Marcar como pago: ${n}, ${nomeQz(p)}`)+b('fech',i,'Ver fechamento','',`Ver o fechamento da ${nomeQz(p)}`))}),lotes)
     +g('Sem registro',P.aus.map(p=>{const n=nomeAl(p.mot);return it(esc(n),`Sem registro há ${plu(p.dias,'dia','dias')} · último em ${dbr(p.ultimo)}`,b('ficha',p.mot+'|'+p.ultimo,'Ver ficha','',`Ver a ficha de ${n}`))}));
+  pintaPedSel();
 }
+function pintaPedSel(){
+  const t=$('#pd-all');if(!t)return;const n=pedSel.size,L=document.querySelectorAll('#v-pend [data-ped]'),ac=$('#pd-ac');
+  t.checked=n===L.length;t.indeterminate=n>0&&n<L.length;ac.hidden=!n;
+  ac.querySelector('[data-pl2=liberar]').textContent='Liberar '+n;ac.querySelector('[data-pl2=recusar]').textContent='Recusar '+n;
+}
+$('#v-pend').addEventListener('change',ev=>{
+  const t=ev.target;
+  if(t.id==='pd-all')document.querySelectorAll('#v-pend [data-ped]').forEach(i=>{i.checked=t.checked;pedSel[t.checked?'add':'delete'](i.dataset.ped)});
+  else if(t.dataset.ped)pedSel[t.checked?'add':'delete'](t.dataset.ped);else return;
+  pintaPedSel();
+});
+$('#v-pend').addEventListener('click',async ev=>{
+  const b=ev.target.closest('[data-pl2]');if(!b)return;const acao=b.dataset.pl2,ids=[...pedSel];if(!ids.length)return;
+  if(acao==='recusar'&&!confirm(`Recusar ${plu(ids.length,'pedido','pedidos')} de liberação?`))return;
+  const bs=$('#pd-ac').querySelectorAll('button');bs.forEach(x=>{x.disabled=true});
+  try{const r=await api('POST','/pedidos/lote',{ids,acao});pedSel.clear();await carregar(true);aviso(acao==='liberar'?plu(r.respondidos,'pedido liberado','pedidos liberados')+' por 7 dias.':plu(r.respondidos,'pedido recusado','pedidos recusados')+'.')}
+  catch(e){bs.forEach(x=>{x.disabled=false});avisoErro(semRede(e));if(e.tipo==='http')await carregar(true)}
+});
 const semRede=e=>e.tipo==='rede'?'Sem conexão. Tente de novo quando a conexão voltar.':errMsg(e);
 async function conferir(mot,data,v,ok){
   await api('PUT','/conferencias',{mot,data,v,ok});
@@ -121,11 +147,8 @@ $('#v-pend').addEventListener('click',async ev=>{
   const bt=ev.target.closest('[data-pd]');if(!bt)return;const a=bt.dataset.pd,id=bt.dataset.id,x=id.split('|');
   if(a==='dia'){openForm(x[1],x[0]);return}
   if(a==='ficha'){abrirMot(x[0],x[1].slice(0,7));return}
-  if(a==='pago'||a==='fech'){
-    const abre=()=>{fqMes=x[1];fqQz='q'+x[2]};
-    if(a==='pago'){abre();abrirPagto(x[0])}
-    else{setView('rel');abre();fqRender();const f=$('#fq');if(f&&f.scrollIntoView)f.scrollIntoView({block:'start'})} // depois do setView, que volta à quinzena corrente
-    return}
+  if(a==='pago'){fqMes=x[1];fqQz='q'+x[2];abrirPagto(x[0]);return}
+  if(a==='fech'||a==='varios'){irFechamento(x[1],x[2]);if(a==='varios')ltAbre('pagar');return}
   const linha=bt.closest('.pdi'),bs=linha.querySelectorAll('button');bs.forEach(b=>b.disabled=true);
   try{
     if(a==='certo'){

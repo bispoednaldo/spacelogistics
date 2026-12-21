@@ -12,6 +12,7 @@ import { useTema } from '../tema';
 import { compartilharTexto } from '../arquivos';
 import { dataBR } from '../format';
 import { ICONES } from '../icones';
+import CartaoNotificacoes from '../cartaoNotificacoes';
 
 // menu em blocos com título: usado no "Mais" e em Configurações
 export type ItemMenu = { icone: keyof typeof ICONES; titulo: string; sub: string; rota: Rota; aviso?: number };
@@ -105,6 +106,7 @@ export function Conta() {
           <Abas opcoes={[['g', 'Gestor'], ['m', 'Motorista']]} valor={app.modoMot ? 'm' : 'g'} onChange={(v) => app.trocarModo(v === 'm')} />
         </Card>
       ) : null}
+      <CartaoNotificacoes />
       {!app.gestor ? (
         <Card>
           <T v="b">Despesas deste aparelho</T>

@@ -11,6 +11,7 @@ import { chaveRota, lerRota, type RotaAtual } from './rotaAtual';
 import type { Boot, Desp, Dia, MetaPessoal, Pagamento, Registro } from './types';
 import { somaDia, ultimoDia } from './format';
 import { esquecer, sujo } from './lembrar';
+import { aoSair } from './notificacoes';
 
 // último aviso de erro/envio: o Alert some ao tocar fora ou ao trocar de tela, então o texto completo
 // e a hora ficam também na tela Início até a pessoa fechar
@@ -217,6 +218,7 @@ function useStore() {
     await concluirLogin(b);
   };
   const sair = async () => {
+    if (uid.current) aoSair(uid.current); // tira este aparelho dos avisos, sem segurar a saída
     epoca.current++;
     // a sessão fica guardada para "Acessar novamente"; "Entrar com outro e-mail" é que a apaga
     await AsyncStorage.setItem('saiu', '1');
@@ -429,10 +431,20 @@ function useStore() {
       return { ok: true };
     } catch (e) { return { ok: false, msg: msgErro(e) }; }
   };
+  // vários pagamentos da mesma quinzena numa transação só (exige conexão). Sem valor: vale o ganho bruto de cada um
+  const pagarVarios = async (mes: string, q: 1 | 2, mots: string[]): Promise<{ ok: boolean; marcados: number; msg?: string }> => {
+    try {
+      const r = await api('PUT', '/pagamentos/lote', { mes, q, itens: mots.map((mot) => ({ mot })) });
+      const f = (p: Pagamento[]) => [...p.filter((x) => x.mes !== mes), ...(r.pagamentos as Pagamento[])];
+      setPagamentos(f);
+      await atualizarCache((b) => ({ ...b, pagamentos: f(b.pagamentos || []) }));
+      return { ok: true, marcados: +r.marcados || 0 };
+    } catch (e) { return { ok: false, marcados: 0, msg: msgErro(e) }; }
+  };
   const trocarModo = async (mot: boolean) => { await AsyncStorage.setItem('modo_' + eu!.id, mot ? 'motorista' : 'gestor'); setModoMot(mot); };
 
   return { fase, erro, boot, eu: eu!, gestor, modoMot, trocarModo, empresas, registros, desp, restaurarDesp, copiaDesp, pend, recus, pausa, enviarAgora, mesEstado, resolver, versao, offline, base, ultimo, login, sair, acessarDeNovo, trocarConta, cancelarEntrada, carregar,
-    hoje, agora, rota, salvarRota, pendencias, motivosDe, conferir, garantirMes, nome, diaEVersao, meta, metaPend, salvarMeta, pagamentos, marcarPagamento, salvarDia, excluirDia, travado, acao, ontem: () => somaDia(hoje(), -1) };
+    hoje, agora, rota, salvarRota, pendencias, motivosDe, conferir, garantirMes, nome, diaEVersao, meta, metaPend, salvarMeta, pagamentos, marcarPagamento, pagarVarios, salvarDia, excluirDia, travado, acao, ontem: () => somaDia(hoje(), -1) };
 }
 const Ctx = createContext<ReturnType<typeof useStore>>(null as any);
 export const StoreProvider = ({ children }: { children: React.ReactNode }) => <Ctx.Provider value={useStore()}>{children}</Ctx.Provider>;

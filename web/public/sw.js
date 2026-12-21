@@ -1,5 +1,5 @@
-const V='spacelogistics-p87';
-const FILES=['./','./index.html','./manifest.json','./icon-192.png','./icon-512.png','./icon-maskable-512.png','./icon-monochrome-512.png','./apple-touch-icon.png','./favicon-48.png','./fonts/inter-latin-wght-normal.woff2','./fonts/inter-latin-ext-wght-normal.woff2','./fonts/space-grotesk-latin-700-normal.woff2','./fonts/space-grotesk-latin-ext-700-normal.woff2','./fonts/space-grotesk-latin-500-normal.woff2','./fonts/space-grotesk-latin-ext-500-normal.woff2','./fonts/ibm-plex-mono-latin-500-normal.woff2','./app.css','./desk.css','./js/tema.js','./js/base.js','./js/dados.js','./js/telas.js','./js/form.js','./js/config.js','./js/desktop.js','./js/fluxo.js','./js/analises.js','./js/relatorios.js','./js/sw-registro.js','./lib/calc.js','./lib/jspdf.umd.min.js','./lib/xlsx.full.min.js'];
+const V='spacelogistics-p88';
+const FILES=['./','./index.html','./manifest.json','./icon-192.png','./icon-512.png','./icon-maskable-512.png','./icon-monochrome-512.png','./apple-touch-icon.png','./favicon-48.png','./fonts/inter-latin-wght-normal.woff2','./fonts/inter-latin-ext-wght-normal.woff2','./fonts/space-grotesk-latin-700-normal.woff2','./fonts/space-grotesk-latin-ext-700-normal.woff2','./fonts/space-grotesk-latin-500-normal.woff2','./fonts/space-grotesk-latin-ext-500-normal.woff2','./fonts/ibm-plex-mono-latin-500-normal.woff2','./app.css','./desk.css','./js/tema.js','./js/base.js','./js/dados.js','./js/telas.js','./js/form.js','./js/config.js','./js/desktop.js','./js/fluxo.js','./js/lotes.js','./js/analises.js','./js/relatorios.js','./js/sw-registro.js','./lib/calc.js','./lib/jspdf.umd.min.js','./lib/xlsx.full.min.js'];
 const PRAZO=4000; // rede primeiro, mas com sinal fraco não espera mais que isso: usa a cópia desta mesma versão
 const critico=f=>/\.(css|js)$/.test(f)&&!/\/lib\/(jspdf|xlsx)/.test(f)||f==='./manifest.json'||f==='./'||f==='./index.html'; // a própria página também é crítica: sem ela o app não abre offline logo após instalar
 // só guarda respostas que realmente vieram deste site (nunca a tela de login do Access)
@@ -63,4 +63,19 @@ self.addEventListener('fetch',e=>{
     if(boa(res)){const c=clean(res.clone());caches.open(V).then(x=>x.put(req,c))}
     return res;
   })));
+});
+
+// notificações: todo envio precisa mostrar algo (exigência dos navegadores), mesmo se o conteúdo vier ilegível
+self.addEventListener('push',e=>{
+  let d={};try{d=e.data.json()||{}}catch(x){}
+  e.waitUntil(self.registration.showNotification(String(d.titulo||'Space Logistics'),{body:String(d.texto||'Há uma novidade. Toque para abrir.'),lang:'pt-BR',icon:'./icon-192.png',badge:'./icon-monochrome-512.png',tag:String(d.tag||'geral'),renotify:true,data:{ir:d.ir}}));
+});
+const TELA={inicio:'res',pendencias:'pend',dias:'dias'};
+self.addEventListener('notificationclick',e=>{
+  e.notification.close();const ir=(e.notification.data||{}).ir;
+  e.waitUntil((async()=>{
+    const L=(await self.clients.matchAll({type:'window',includeUncontrolled:true})).filter(c=>/^\/(index\.html)?$/.test(new URL(c.url).pathname)),c=L.find(x=>x.focused)||L[0];
+    if(c)try{await c.focus();c.postMessage({tipo:'aviso',ir});return}catch(x){}
+    await self.clients.openWindow('./#v='+(TELA[ir]||'res'));
+  })());
 });

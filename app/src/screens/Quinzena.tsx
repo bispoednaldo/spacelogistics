@@ -10,8 +10,9 @@ import { csv } from '../csv';
 import { compartilharPdf, compartilharTexto } from '../arquivos';
 import { htmlRelatorio } from '../relatorio';
 import { calcRelatorio } from './Relatorios';
+import PassosFechamento from './PassosFechamento';
 
-export default function FechamentoQuinzena({ data, id }: { data?: string; id?: string }) {
+export default function FechamentoQuinzena({ data, id, pagar }: { data?: string; id?: string; pagar?: boolean }) {
   const app = useApp(), hoje = app.hoje();
   // abre na última quinzena que já terminou
   const [mes, setMes] = useState(data || (+hoje.slice(8) > 15 ? hoje.slice(0, 7) : somaMes(hoje.slice(0, 7), -1)));
@@ -49,7 +50,7 @@ export default function FechamentoQuinzena({ data, id }: { data?: string; id?: s
     [`Total · ${nomeQz}`, num(tot.dias), num(tot.ent), num(tot.fal), tot.ent + tot.fal ? pct(tot.suc) : '', num(tot.bon, 2), num(tot.ger, 2), `${nPagos} de ${nComGanho} pagos · a pagar ${num(totAPagar, 2)}`, num(totPago, 2)],
   ]), 'text/csv');
   // o PDF é o mesmo relatório nominal da tela Relatórios (quinzena, por motorista)
-  const pdf = async (id: string, ger: number) => { if (app.mesEstado(mes).estado !== 'ok') return avisar('Mês ainda carregando', 'Aguarde o mês terminar de carregar para gerar o PDF.'); const rel = calcRelatorio(app, { mes, per: 'q', qz, esc: 'm', quem: id }); await compartilharPdf(htmlRelatorio({ ...rel.dadosPdf(), status: `Status do pagamento: ${statusTxt(id, 1)}${pago(id) ? ' · ' + brl(valorPago(id, ger)) : ''}` }), rel.arquivo); };
+  const pdf = async (id: string, ger: number) => { if (app.mesEstado(mes).estado !== 'ok') { avisar('Mês ainda carregando', 'Aguarde o mês terminar de carregar para gerar o PDF.'); return false; } const rel = calcRelatorio(app, { mes, per: 'q', qz, esc: 'm', quem: id }); return compartilharPdf(htmlRelatorio({ ...rel.dadosPdf(), status: `Status do pagamento: ${statusTxt(id, 1)}${pago(id) ? ' · ' + brl(valorPago(id, ger)) : ''}` }), rel.arquivo); };
 
   return (
     <>
@@ -60,6 +61,10 @@ export default function FechamentoQuinzena({ data, id }: { data?: string; id?: s
       </Card>
       <MesEstado mes={mes} />
       {pronto ? <>
+        {L.length ? (
+          <PassosFechamento key={mes + qz} mes={mes} q={qn} ini={pd(a)} fim={pd(b)} abrirPagar={!!pagar && mes === data && qz === id}
+            linhas={linhas.filter(({ x }) => x.dias).map(({ id, nome, x }) => ({ id, nome, ger: x.ger, pago: !!pago(id) }))} pdf={pdf} />
+        ) : null}
         <T v="mut">{nomeQz}. Ganho bruto de cada motorista: pacotes, valor fixo e bônus.</T>
         {linhas.map(({ id, nome, x }) => (
           <Card key={id}>

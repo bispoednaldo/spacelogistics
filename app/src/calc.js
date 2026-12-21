@@ -197,6 +197,14 @@
     });
     return out.sort(function (a, b) { return a.data < b.data ? 1 : a.data > b.data ? -1 : 0; });
   }
+  // dias da semana (0 = domingo) em que a pessoa costuma trabalhar nas últimas 8 semanas: para lembrar só nesses dias
+  function diasHabituais(datas, hoje) {
+    if (!datas.length) return [];
+    var por = {}; datas.forEach(function (k) { por[k] = 0; });
+    var pri = datas.slice().sort()[0], ontem = iso(ms(hoje) - diaMs), de = iso(Math.max(ms(pri), ms(hoje) - 56 * diaMs));
+    if (ms(ontem) - ms(de) < 13 * diaMs) return []; // menos de 2 semanas de histórico: ainda não dá para saber
+    return padrao(por, de, ontem).semana.map(function (p, i) { return p.freq >= 0.5 ? i : -1; }).filter(function (i) { return i >= 0; });
+  }
   // texto curto do dia, para enviar por mensagem (sem despesas: são só do motorista)
   function resumoTexto(k, d, nome) {
     var n = function (x, c) { return (+x || 0).toFixed(c).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.'); };
@@ -208,5 +216,5 @@
   }
   // nome automático da rota sem nome: A, B, C… (depois de Z: AA, AB…)
   function nomeAuto(i) { var n = i, t = ''; do { t = String.fromCharCode(65 + (n % 26)) + t; n = Math.floor(n / 26) - 1; } while (n >= 0); return 'Rota ' + t; }
-  return { aReceber: aReceber, aPagar: aPagar, conferirDias: conferirDias, quinzenaDe: quinzenaDe, fmtH: fmtH, somaHoras: somaHoras, fimDoDia: fimDoDia, nomeAuto: nomeAuto, projetarMes: projetarMes, ausencia: ausencia, resumoTexto: resumoTexto, horas: horas, rotaHoras: rotaHoras, valRegra: valRegra, regrasAplicadas: regrasAplicadas, bonusAuto: bonusAuto, montarDia: montarDia };
+  return { diasHabituais: diasHabituais, aReceber: aReceber, aPagar: aPagar, conferirDias: conferirDias, quinzenaDe: quinzenaDe, fmtH: fmtH, somaHoras: somaHoras, fimDoDia: fimDoDia, nomeAuto: nomeAuto, projetarMes: projetarMes, ausencia: ausencia, resumoTexto: resumoTexto, horas: horas, rotaHoras: rotaHoras, valRegra: valRegra, regrasAplicadas: regrasAplicadas, bonusAuto: bonusAuto, montarDia: montarDia };
 });

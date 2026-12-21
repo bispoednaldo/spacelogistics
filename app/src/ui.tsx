@@ -35,7 +35,7 @@ export const T = ({ children, v = 't', cor, style }: { children: React.ReactNode
 // texto com ícone Bootstrap na frente (no lugar de setas e sinais digitados)
 export const TI = ({ n, children, v = 'b', cor, size = 13, style }: { n?: keyof typeof ICONES | null; children: React.ReactNode; v?: 't' | 'b' | 'mut'; cor?: string; size?: number; style?: any }) => (
   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-    {n ? <Icone n={n} size={size} cor={cor || C.tx} /> : null}
+    {n ? <View style={{ width: size, flexShrink: 0 }}><Icone n={n} size={size} cor={cor || C.tx} /></View> : null}
     <T v={v} cor={cor} style={[{ flexShrink: 1 }, style]}>{children}</T>
   </View>
 );
@@ -62,6 +62,13 @@ export function Botao({ titulo, onPress, tipo = 'primario', off, style, rotulo, 
 export const Discreto = ({ titulo, rotulo, cor, onPress }: { titulo: string; rotulo?: string; cor?: string; onPress: () => unknown }) => (
   <Pressable accessibilityRole="button" accessibilityLabel={rotulo} onPress={() => { onPress(); }} style={({ pressed }) => [{ minHeight: 44, paddingHorizontal: E.s2, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.6 }]}>
     <T v="b" cor={cor || C.act} style={{ fontSize: 14 }}>{titulo}</T>
+  </Pressable>
+);
+// caixa de seleção com texto: a linha inteira é a área de toque
+export const Marca = ({ on, onPress, rotulo, children }: { on: boolean; onPress: () => void; rotulo: string; children: React.ReactNode }) => (
+  <Pressable accessibilityRole="checkbox" accessibilityLabel={rotulo} accessibilityState={{ checked: on }} onPress={onPress} style={({ pressed }) => [{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: E.s3 }, pressed && { opacity: 0.6 }]}>
+    <Icone n={on ? 'marcado' : 'desmarcado'} size={20} cor={on ? C.act : C.mut} />
+    <View style={{ flex: 1 }}>{children}</View>
   </Pressable>
 );
 export const Selo = ({ n, children, ok }: { n?: keyof typeof ICONES | null; children: React.ReactNode; ok?: boolean }) => (

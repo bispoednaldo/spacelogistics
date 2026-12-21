@@ -86,8 +86,11 @@ function showGate(tipo,email,txt){
   g.append(c);g.hidden=false;
 }
 const hideGate=()=>{$('#gate').hidden=true};
-function sair(){limparCache();try{sessionStorage.removeItem(RECK)}catch(e){}location.href='/cdn-cgi/access/logout'}
-async function init(){setSt();await carregar();if(eu)urlRestaura()}
+// com notificações ativas, o aparelho deixa de receber antes de sair (espera no máximo 2 s)
+async function sair(){
+  if(avMarca())try{await prazo(avDesativa(),2000)}catch(e){}
+  limparCache();try{sessionStorage.removeItem(RECK)}catch(e){}location.href='/cdn-cgi/access/logout'}
+async function init(){setSt();await carregar();if(eu){urlRestaura();avRenova()}}
 // o servidor refaz as contas; a versão dele (retornada) é a que vale
 async function putDia(k,mot,v,de,ver){
   if(de&&docs[de]){delete docs[de][mot];if(!Object.keys(docs[de]).length)delete docs[de]}

@@ -30,6 +30,7 @@ import { Conta, Mais } from './src/screens/Mais';
 import Quinzena from './src/screens/Quinzena';
 import MeuDesempenho from './src/screens/MeuDesempenho';
 import Pendencias from './src/screens/Pendencias';
+import { useAvisos } from './src/avisosApp';
 
 export default function App() {
   const [ok] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, SpaceGrotesk_500Medium, SpaceGrotesk_700Bold, IBMPlexMono_500Medium });
@@ -148,6 +149,7 @@ function Raiz() {
     return () => h.remove();
   }, [pilha]);
   useEffect(() => { setPilha([{ tela: 'inicio' }]); }, [app.gestor, app.fase]);
+  useAvisos((r) => setPilha(r.tela === 'inicio' ? [r] : [{ tela: 'inicio' }, r])); // depois da linha de cima: ela volta ao Início
 
   if (app.fase !== 'pronto') return <Entrada key={tema} />;
   const r = pilha[pilha.length - 1];

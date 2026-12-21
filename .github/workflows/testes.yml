@@ -40,6 +40,7 @@ jobs:
         run: |
           mkdir -p /tmp/esb && cd /tmp/esb && npm init -y >/dev/null && npm install --no-audit --no-fund esbuild
           cd "$GITHUB_WORKSPACE" && NODE_PATH=/tmp/esb/node_modules node app/tests/quinzena_pdf.test.mjs
+          cd "$GITHUB_WORKSPACE" && NODE_PATH=/tmp/esb/node_modules node app/tests/lembrete.test.mjs
 
   # Chromium de verdade com a CSP do _headers. Por enquanto NÃO bloqueia o APK (continue-on-error): vira obrigatório quando estiver estável.
   navegador:

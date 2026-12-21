@@ -583,19 +583,19 @@ function fqRender(){
   if(est){dkCsvDados.fechamento=null;box.innerHTML=`<section class="pn fq">${cab}${est}</section>`;const b=$('#fq-csv');if(b)b.disabled=true;return}
   const {L,T}=fqLinhas(),vazio=!T.dias.length,per=fqPer(fqMes,fqQz),f=n=>dkNumCsv(n),qn=qNum(fqQz),cob=pagMesCoberto(fqMes);
   // pago = valor informado (sem valor, o ganho bruto da quinzena); a pagar = ganho bruto de quem ainda não foi pago
-  let nPago=0,vPago=0,vPagar=0;const pgDe=x=>x.R.dias.length&&cob?pagDe(x.id,fqMes,qn):null;
-  L.forEach(x=>{if(!x.R.dias.length)return;const p=pgDe(x);if(p){nPago++;vPago+=pagValor(p,x.R.s.ger)}else vPagar+=x.R.s.ger});
+  let nPago=0,vPago=0;const pgDe=x=>x.R.dias.length&&cob?pagDe(x.id,fqMes,qn):null;
+  L.forEach(x=>{if(!x.R.dias.length)return;const p=pgDe(x);if(p){nPago++;vPago+=pagValor(p,x.R.s.ger)}});
   const nCom=L.filter(x=>x.R.dias.length).length;
   const stTxt=x=>{const p=pgDe(x);return !x.R.dias.length||!cob?'':p?'Pago em '+emBR(p.em):'A pagar'};
   const tr=L.map(x=>{const s=x.R.s,tem=x.R.dias.length>0,p=pgDe(x);
     const stc=!tem?'':!cob?'<span class="mut sm">—</span>':`<span class="fqw"><button type="button" class="ghost sm fqp${p?' on':''}" data-fq-pago="${esc(x.id)}" aria-pressed="${!!p}" aria-label="${p?'Pago em '+emBR(p.em)+'. Alterar o pagamento de ':'Marcar como pago: '}${esc(x.nome)}">${p?'Pago':'Marcar pago'}</button><span class="mut sm fqs">${p?'Pago em '+emBR(p.em)+' · '+brl(pagValor(p,s.ger)):'A pagar'}</span></span>`;
     return `<tr><td><b>${esc(x.nome)}</b>${tem?'':'<span class="mut sm"> · sem registros</span>'}</td><td class="r" data-l="Dias">${tem?s.dias:'—'}</td><td class="r" data-l="Pacotes">${tem?num(s.ent,0):'—'}</td><td class="r" data-l="Taxa de sucesso">${tem?pct(s.suc):'—'}</td><td class="r" data-l="Bônus">${tem&&s.bonus?brl(s.bonus):'—'}</td><td class="r" data-l="Ganho bruto"><b>${tem?brl(s.ger):'—'}</b></td><td class="r fqst" data-l="Status">${stc}</td><td class="r">${tem?`<button type="button" class="ghost sm" data-fq-pdf="${esc(x.id)}" aria-label="PDF de ${esc(x.nome)}">PDF</button>`:''}</td></tr>`}).join('');
   const t=T.s;
-  const tot=vazio?'':`<tr class="tot"><td><b>Total</b></td><td class="r" data-l="Dias">${t.dias}</td><td class="r" data-l="Pacotes">${num(t.ent,0)}</td><td class="r" data-l="Taxa de sucesso">${pct(t.suc)}</td><td class="r" data-l="Bônus">${t.bonus?brl(t.bonus):'—'}</td><td class="r" data-l="Ganho bruto"><b>${brl(t.ger)}</b></td><td></td><td></td></tr>`;
+  const tot=vazio?'':`<tr class="tot"><td><b>Total</b></td><td class="r" data-l="Dias">${t.dias}</td><td class="r" data-l="Pacotes">${num(t.ent,0)}</td><td class="r" data-l="Taxa de sucesso">${pct(t.suc)}</td><td class="r" data-l="Bônus">${t.bonus?brl(t.bonus):'—'}</td><td class="r" data-l="Ganho bruto"><b>${brl(t.ger)}</b></td><td class="r fqst" data-l="Status">${cob&&nPago?`<span class="fqs">${brl(vPago)} pagos</span>`:''}</td><td></td></tr>`;
   dkCsvDados.fechamento=vazio?null:{nome:`fechamento-${fqMes}-${fqQz}.csv`,cab:['Motorista','Dias','Pacotes','Taxa de sucesso','Bônus','Ganho bruto','Status','Valor pago'],
     linhas:[...L.filter(x=>x.R.dias.length).map(x=>{const p=pgDe(x);return [x.nome,x.R.s.dias,x.R.s.ent,isNaN(x.R.s.suc)?'':f(x.R.s.suc*100)+'%',f(x.R.s.bonus||0),f(x.R.s.ger),stTxt(x),p?f(pagValor(p,x.R.s.ger)):'']}),['Total',t.dias,t.ent,isNaN(t.suc)?'':f(t.suc*100)+'%',f(t.bonus||0),f(t.ger),cob?`${nPago} de ${nCom} pagos`:'',cob?f(vPago):'']]};
   box.innerHTML=`<section class="pn fq">${cab}<div class="mut" style="margin:0 0 8px" id="fq-per">${per}</div>`+(vazio?'<div class="mut">Sem registros nesta quinzena. Escolha outro mês ou quinzena.</div>'
-    :(cob?`<div class="fqr" role="group" aria-label="Pagamento da quinzena"><div><span class="mut">Total pago</span><b>${brl(vPago)}</b><span class="mut sm">${nPago} de ${plu(nCom,'motorista','motoristas')}</span></div><div><span class="mut">A pagar</span><b>${brl(vPagar)}</b><span class="mut sm">${plu(nCom-nPago,'motorista','motoristas')}</span></div></div>`:'<div class="mut sm" style="margin:0 0 8px">O status de pagamento está disponível para os últimos 7 meses.</div>')
+    :(cob?passosHtml(L.filter(x=>x.R.dias.length)):'<div class="mut sm" style="margin:0 0 8px">O status de pagamento está disponível para os últimos 7 meses.</div>')
     +`<div class="tw"><table class="dt rs"><thead><tr><th scope="col" class="l">Motorista</th><th scope="col" class="r">Dias</th><th scope="col" class="r">Pacotes</th><th scope="col" class="r">Taxa de sucesso</th><th scope="col" class="r">Bônus</th><th scope="col" class="r">Ganho bruto</th><th scope="col" class="r">Status</th><th scope="col" class="r"><span class="sr">PDF</span></th></tr></thead><tbody>${tr}${tot}</tbody></table></div>`)+`</section>`;
   const b=$('#fq-csv');if(b)b.disabled=vazio;
 }
@@ -645,16 +645,24 @@ document.addEventListener('change',ev=>{
   if(t.id==='fq-mes')fqMes=t.value;else fqQz=t.value;
   const m0=fqMes,pc=garantirMes(m0);fqRender();pc.then(ch=>{if(ch&&fqMes===m0)fqRender()});
 });
+// PDF nominal da quinzena; enviar=true abre o compartilhamento do aparelho (sem ele, baixa). Devolve se o arquivo saiu
+async function fqPdf(id,mes,qz,enviar){
+  try{
+    if(mesCarregando.has(mes)){aviso('O mês ainda está carregando. Aguarde um instante.');return false}await garantirMes(mes);if(mesErro[mes]){avisoErro('Não foi possível carregar o mês. Tente de novo.');return false}
+    const R=relData(qz,mes,{t:'m',id});
+    if(!R.dias.length){avisoErro('Sem registros deste motorista na quinzena.');return false}
+    if(!await carregarLib('pdf')){avisoErro('A biblioteca de PDF não carregou. Verifique a conexão e tente de novo.');return false}
+    const nome=R.arquivo+'.pdf',pdf=pdfRel(R);
+    if(enviar&&navigator.canShare&&!isDesk())try{
+      const f=new File([pdf],nome,{type:'application/pdf'});
+      if(navigator.canShare({files:[f]})){await navigator.share({files:[f],title:nome});return true}
+    }catch(e){if(e&&e.name==='AbortError')return false} // a pessoa desistiu; outro erro: baixa o arquivo
+    return !!await salvar(nome,pdf,aviso);
+  }catch(e){avisoErro('Erro ao gerar o PDF.');return false}
+}
 document.addEventListener('click',async ev=>{
   const b=ev.target.closest&&ev.target.closest('[data-fq-pdf]');if(!b)return;
-  const id=b.dataset.fqPdf,mes=fqMes,qz=fqQz;b.disabled=true;   // mês e quinzena ficam fixos no toque, mesmo que o filtro mude depois
-  try{
-    if(mesCarregando.has(mes)){aviso('O mês ainda está carregando. Aguarde um instante.');return}await garantirMes(mes);if(mesErro[mes]){avisoErro('Não foi possível carregar o mês. Tente de novo.');return}
-    const R=relData(qz,mes,{t:'m',id});
-    if(!R.dias.length){avisoErro('Sem registros deste motorista na quinzena.');return}
-    if(!await carregarLib('pdf')){avisoErro('A biblioteca de PDF não carregou. Verifique a conexão e tente de novo.');return}
-    await salvar(R.arquivo+'.pdf',pdfRel(R),aviso);
-  }catch(e){avisoErro('Erro ao gerar o PDF.')}finally{b.disabled=false}
+  b.disabled=true;try{await fqPdf(b.dataset.fqPdf,fqMes,fqQz)}finally{b.disabled=false} // mês e quinzena ficam fixos no toque, mesmo que o filtro mude depois
 });
 // ao abrir Relatórios: a quinzena corrente; se ainda não tem registros e a anterior tem, abre na anterior
 function quinzenaInicial(){

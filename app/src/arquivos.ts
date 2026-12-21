@@ -5,8 +5,8 @@ import * as Print from 'expo-print';
 import { avisar } from './store';
 
 // falha ao gerar ou compartilhar precisa aparecer para quem tocou no botão
-const comAviso = <A extends unknown[]>(f: (...a: A) => Promise<void>) => (...a: A) =>
-  f(...a).catch(() => avisar('Não foi possível exportar', 'Tente de novo.'));
+const comAviso = <A extends unknown[]>(f: (...a: A) => Promise<void>) => (...a: A): Promise<boolean> =>
+  f(...a).then(() => true, () => { avisar('Não foi possível exportar', 'Tente de novo.'); return false; });
 
 async function texto(nome: string, conteudo: string, mimeType: string) {
   if (Platform.OS === 'web') {

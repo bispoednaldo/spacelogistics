@@ -42,6 +42,16 @@ jobs:
         run: |
           # o app só oferece a atualização se o número subir: 100 + número do build
           node -e 'const fs=require("fs"),j=require("./app.json");j.expo.android.versionCode=100+Number(process.env.GITHUB_RUN_NUMBER);fs.writeFileSync("app.json",JSON.stringify(j,null,2))'
+      - name: Firebase (opcional)
+        env:
+          GSJ: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          # sem o segredo o APK sai igual, só sem os avisos do servidor
+          if [ -n "$GSJ" ]; then
+            printf '%s' "$GSJ" > app/google-services.json
+            node -e 'let j;try{j=JSON.parse(require("fs").readFileSync("app/google-services.json","utf8"))}catch{console.error("GOOGLE_SERVICES_JSON não é um JSON válido");process.exit(1)}if(!(j.client||[]).some(c=>c.client_info?.android_client_info?.package_name==="br.com.spacelogistics.entregas")){console.error("GOOGLE_SERVICES_JSON é de outro aplicativo");process.exit(1)}'
+            echo "Firebase configurado"
+          else echo "Sem Firebase"; fi
       - name: Gerar o projeto Android
         working-directory: app
         run: npx expo prebuild -p android --no-install

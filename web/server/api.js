@@ -2,6 +2,7 @@
 // Autenticação: Cloudflare Access (JWT). Autorização: tabela `usuarios`, gerida pelo gestor no app.
 import CALC from '../public/lib/calc.js'; // o mesmo cálculo do app: o servidor refaz a conta ao salvar
 import { TABELAS, MIGRAR, VERSAO_ESQUEMA } from './esquema.js';
+import { avisar, chavePublica, chaveOk, contaFcm, destinoWebOk, idAparelho, idsGestores, MAX_APARELHOS } from './avisos.js';
 import { lerConfig, cmdsConfig, empsDe, mapaEmps, cmdsEmps, cmdsDias, cmdApagarDia, lerDias, lerDiaV, estavel, novaVersao, lerMetaPessoal, cmdMetaPessoal, lerPagamentos, cmdsPagamentos } from './repo.js';
 
 // Configuração do Access: aceita os nomes TEAM_DOMAIN/POLICY_AUD ou os equivalentes em português (DOMINIO_EQUIPE/POLITICA_AUD,
@@ -323,6 +324,8 @@ function valorPago(v) {
   if (x < 0 || x > 1e6) throw new ValorInvalido('valor', `Valor pago: ${x} fora do permitido (0 a 1000000)`);
   return { v: Math.round(x * 100) / 100 };
 }
+const msgPedido = (acao, D) => ({ titulo: acao === 'liberar' ? 'Edição liberada' : 'Pedido recusado', texto: acao === 'liberar' ? `Você já pode editar ${D.length > 1 ? 'os dias ' : 'o dia '}${D.map(dbr).join(', ')}. Vale por 7 dias.` : `O gestor recusou o pedido ${D.length > 1 ? 'dos dias ' : 'do dia '}${D.map(dbr).join(', ')}.`, ir: 'dias', tag: 'pedido-' + D[0] });
+const msgPago = (mes, q) => ({ titulo: 'Quinzena paga', texto: `A ${q}ª quinzena de ${mes.slice(5)}/${mes.slice(0, 4)} foi marcada como paga.`, ir: 'inicio', tag: 'pago-' + mes + '-' + q });
 const resumoPag = (nome, mes, q, a, b) => {
   const per = `${q}ª quinzena de ${mes.slice(5)}/${mes.slice(0, 4)}`;
   if (!b) return `Desfez o pagamento da ${per} de ${nome}`;
@@ -339,6 +342,7 @@ async function manutencao(env) {
       env.DB.prepare("DELETE FROM liberacoes WHERE expira < datetime('now','-30 day')"),
       env.DB.prepare("DELETE FROM pedidos_liberacao WHERE status<>'aberto' AND criado < datetime('now','-90 day')"),
       env.DB.prepare("DELETE FROM auditoria WHERE em < datetime('now','-730 day')"),
+      env.DB.prepare("DELETE FROM aparelhos WHERE visto < datetime('now','-180 day')"),
       env.DB.prepare('DELETE FROM conferencias WHERE NOT EXISTS (SELECT 1 FROM dias d WHERE d.usuario_id=conferencias.usuario_id AND d.data=conferencias.data AND d.atualizado=conferencias.versao)'),
     ]);
   } catch (e) { console.error('manutencao', e && e.message); }
@@ -481,7 +485,9 @@ async function restaurarDias(env, eu, lista) {
 }
 
 /* ---------------- roteador ---------------- */
-export async function handle(request, env) {
+export async function handle(request, env, ctx) {
+  // o aviso sai depois da resposta (ctx.waitUntil); sem ctx, como nos testes, espera
+  const avisa = async (ids, msg) => { const p = (async () => avisar(env, typeof ids === 'function' ? await ids() : ids, msg))().catch(() => {}); if (ctx && ctx.waitUntil) ctx.waitUntil(p); else await p; };
   try {
     const url = new URL(request.url);
     // %zz e afins: caminho malformado é 400, antes de qualquer outra coisa (banco, esquema, autenticação)
@@ -655,7 +661,7 @@ export async function handle(request, env) {
         if (tem.c > 0) return erro(409, 'tem_registros', { dias: tem.c });
         await env.DB.batch([env.DB.prepare('DELETE FROM usuario_empresas WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM metas_pessoais WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM pagamentos WHERE usuario_id=?').bind(alvo.id),
           // sem chave estrangeira: pedidos e liberações de quem saiu ficariam para sempre na tela do gestor
-          env.DB.prepare('DELETE FROM pedidos_liberacao WHERE mot_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM conferencias WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM liberacoes WHERE mot_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM usuarios WHERE id=?').bind(alvo.id),
+          env.DB.prepare('DELETE FROM pedidos_liberacao WHERE mot_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM conferencias WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM aparelhos WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM liberacoes WHERE mot_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM usuarios WHERE id=?').bind(alvo.id),
           audCmd(env, eu, { acao: 'usuario', alvo: alvo.id, resumo: `Excluiu o usuário ${alvo.nome}` })]);
         return J({ ok: true });
       }
@@ -792,12 +798,66 @@ export async function handle(request, env) {
       } else if (!ant) {
         await lote(env, [...cmdsPagamentos(env, [{ mot, mes, q, valor: vp.v, em: new Date().toISOString().replace('T', ' ').slice(0, 19), por: eu.id }]),
           aud(null, { mot, mes, q, valor: vp.v, por: eu.id })]);
+        await avisa([mot], msgPago(mes, q));
       } else if (b.valor !== undefined && vp.v !== ant.valor) {
         // valor novo/alterado: regrava (quem e quando passam a ser desta gravação); sem `valor` no pedido, repetir "pago" não muda nada
         await lote(env, [...cmdsPagamentos(env, [{ mot, mes, q, valor: vp.v, em: new Date().toISOString().replace('T', ' ').slice(0, 19), por: eu.id }]),
           aud(ant, { mot, mes, q, valor: vp.v, por: eu.id })]);
       }
       return J({ ok: true, pagamentos: await lerPagamentos(env, { mot, mes }) });
+    }
+
+    // PUT /api/pagamentos/lote  { mes, q, itens: [{ mot, valor? }] }  (gestor): marca vários como pagos numa só transação; quem já estava pago não muda
+    if (seg[0] === 'pagamentos' && seg[1] === 'lote' && seg.length === 2 && m === 'PUT') {
+      if (!souG) return erro(403, 'so_gestor');
+      const b = await corpo(request), mes = String(b.mes || ''), q = b.q, itens = Array.isArray(b.itens) ? b.itens : [];
+      if (!MES_OK.test(mes)) return erro(400, 'mes_invalido');
+      if (q !== 1 && q !== 2) return erro(400, 'quinzena_invalida');
+      if (mes > hojeBR().slice(0, 7)) return erro(400, 'mes_futuro');
+      if (!itens.length || itens.length > 100) return erro(400, 'pago_invalido');
+      const [us, atuais] = await Promise.all([env.DB.prepare('SELECT id,nome FROM usuarios WHERE motorista=1').all(), lerPagamentos(env, { mes })]);
+      const nomes = new Map(us.results.map((u) => [u.id, u.nome])), ja = new Set(atuais.filter((x) => x.q === q).map((x) => x.mot)), novos = new Map();
+      for (const x of itens) {
+        const mot = String((x && x.mot) || ''); if (!nomes.has(mot)) return erro(400, 'motorista_inexistente');
+        const vp = valorPago(x.valor); if (vp.e) return vp.e;
+        if (!ja.has(mot)) novos.set(mot, vp.v);
+      }
+      const em = new Date().toISOString().replace('T', ' ').slice(0, 19), L = [...novos].map(([mot, valor]) => ({ mot, mes, q, valor, em, por: eu.id }));
+      if (L.length) {
+        await lote(env, [...cmdsPagamentos(env, L), ...L.map((x) => { const p = { mot: x.mot, mes, q, valor: x.valor, por: eu.id }; return audCmd(env, eu, { acao: 'pagamento', alvo: x.mot, data: mes + (q === 1 ? '-01' : '-16'), resumo: resumoPag(nomes.get(x.mot), mes, q, null, p), depois: p }); })]);
+        await avisa(L.map((x) => x.mot), msgPago(mes, q));
+      }
+      return J({ ok: true, marcados: L.length, pagamentos: await lerPagamentos(env, { mes }) });
+    }
+
+    // ---- notificações: cada um registra os próprios aparelhos ----
+    // GET /api/avisos -> chave do navegador e se o envio para o app está configurado
+    if (seg[0] === 'avisos' && seg.length === 1 && m === 'GET') {
+      const n0 = (await env.DB.prepare('SELECT COUNT(*) c FROM aparelhos WHERE usuario_id=?').bind(eu.id).first()).c;
+      return J({ chave: await chavePublica(env), app: !!contaFcm(env), aparelhos: n0 });
+    }
+    // POST /api/avisos  { tipo:'web', destino, p256dh, auth } | { tipo:'fcm', destino }
+    if (seg[0] === 'avisos' && seg.length === 1 && m === 'POST') {
+      const b = await corpo(request), tipo = b.tipo, destino = String(b.destino || '');
+      if (tipo === 'web' ? !(destinoWebOk(destino) && chaveOk(b.p256dh, 65) && chaveOk(b.auth, 16)) : !(tipo === 'fcm' && /^[\w:-]{20,600}$/.test(destino))) return erro(400, 'aparelho_invalido');
+      const id = await idAparelho(destino); // o mesmo aparelho em outra conta passa para a conta atual
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO aparelhos (id,usuario_id,tipo,destino,p256dh,auth,visto) VALUES (?,?,?,?,?,?,datetime('now')) ON CONFLICT(id) DO UPDATE SET usuario_id=excluded.usuario_id,p256dh=excluded.p256dh,auth=excluded.auth,visto=excluded.visto")
+          .bind(id, eu.id, tipo, destino, tipo === 'web' ? b.p256dh : '', tipo === 'web' ? b.auth : ''),
+        env.DB.prepare(`DELETE FROM aparelhos WHERE usuario_id=? AND id<>? AND id NOT IN (SELECT id FROM aparelhos WHERE usuario_id=? ORDER BY visto DESC, id LIMIT ${MAX_APARELHOS})`).bind(eu.id, id, eu.id),
+      ]);
+      return J({ ok: true });
+    }
+    // DELETE /api/avisos  { destino }: este aparelho deixa de receber
+    if (seg[0] === 'avisos' && seg.length === 1 && m === 'DELETE') {
+      const b = await corpo(request);
+      await env.DB.prepare('DELETE FROM aparelhos WHERE id=? AND usuario_id=?').bind(await idAparelho(String(b.destino || '')), eu.id).run();
+      return J({ ok: true });
+    }
+    // POST /api/avisos/teste: envia um aviso para os aparelhos de quem pediu
+    if (seg[0] === 'avisos' && seg[1] === 'teste' && seg.length === 2 && m === 'POST') {
+      const r = await avisar(env, [eu.id], { titulo: 'Space Logistics', texto: 'As notificações estão funcionando.', ir: 'inicio', tag: 'teste' });
+      return J({ ok: r.ok > 0, enviados: r.ok, falhas: r.falha });
     }
 
     // PUT /api/conferencias  { mot, data, v, ok }  (gestor): o dia fora do padrão foi conferido (ok) ou volta para a lista (ok=false)
@@ -855,7 +915,27 @@ export async function handle(request, env) {
         const x = await env.DB.prepare("SELECT id FROM pedidos_liberacao WHERE mot_id=? AND data=? AND status='aberto'").bind(eu.id, data).first();
         return J({ ok: true, id: x ? x.id : id, repetido: true });
       }
+      await avisa(async () => (await idsGestores(env)).filter((g) => g !== eu.id), { titulo: 'Pedido de liberação', texto: `${eu.nome || 'Um motorista'} pediu para editar o dia ${dbr(data)}.`, ir: 'pendencias', tag: 'pedido-' + id });
       return J({ ok: true, id });
+    }
+    // POST /api/pedidos/lote  { ids: [], acao: 'liberar' | 'recusar' }  (gestor): responde vários de uma vez, numa só transação
+    if (seg[0] === 'pedidos' && seg[1] === 'lote' && seg.length === 2 && m === 'POST') {
+      if (!souG) return erro(403, 'so_gestor');
+      const b = await corpo(request), acao = String(b.acao || ''), ids = [...new Set((Array.isArray(b.ids) ? b.ids : []).map(String))];
+      if (!['liberar', 'recusar'].includes(acao)) return erro(400, 'acao_invalida');
+      if (!ids.length || ids.length > 50) return erro(400, 'pedido_inexistente');
+      const P = (await env.DB.prepare(`SELECT p.*,u.nome FROM pedidos_liberacao p LEFT JOIN usuarios u ON u.id=p.mot_id WHERE p.status='aberto' AND p.id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all()).results;
+      if (!P.length) return erro(404, 'pedido_inexistente');
+      const cmds = [];
+      for (const pd of P) {
+        if (acao === 'liberar') cmds.push(...(await cmdsLiberar(env, eu, pd.mot_id, pd.nome || 'motorista', 'dia', pd.data)).cmds);
+        else cmds.push(env.DB.prepare("UPDATE pedidos_liberacao SET status='recusado',resolvido=datetime('now') WHERE id=?").bind(pd.id),
+          audCmd(env, eu, { acao: 'recusar_pedido', alvo: pd.mot_id, data: pd.data, resumo: `Recusou o pedido de liberação do dia ${dbr(pd.data)}` }));
+      }
+      await lote(env, cmds);
+      const por = {}; P.forEach((pd) => { (por[pd.mot_id] || (por[pd.mot_id] = [])).push(pd.data); });
+      for (const [mot, D] of Object.entries(por)) await avisa([mot], msgPedido(acao, D.sort()));
+      return J({ ok: true, respondidos: P.length });
     }
     // POST /api/pedidos/:id  { acao: 'liberar' | 'recusar' }
     if (seg[0] === 'pedidos' && seg.length === 2 && m === 'POST') {
@@ -868,10 +948,12 @@ export async function handle(request, env) {
       if (acao === 'recusar') {
         await env.DB.batch([env.DB.prepare("UPDATE pedidos_liberacao SET status='recusado',resolvido=datetime('now') WHERE id=?").bind(pd.id),
           audCmd(env, eu, { acao: 'recusar_pedido', alvo: pd.mot_id, data: pd.data, resumo: `Recusou o pedido de liberação do dia ${dbr(pd.data)}` })]);
+        await avisa([pd.mot_id], msgPedido('recusar', [pd.data]));
         return J({ ok: true });
       }
       const L = await cmdsLiberar(env, eu, pd.mot_id, (mot && mot.nome) || 'motorista', 'dia', pd.data);
       await env.DB.batch(L.cmds);
+      await avisa([pd.mot_id], msgPedido('liberar', [pd.data]));
       return J({ ok: true, ini: L.ini, fim: L.fim, id: L.id });
     }
     // GET /api/saude (gestor): confere banco, esquema e volume de dados

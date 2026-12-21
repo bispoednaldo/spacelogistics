@@ -753,7 +753,7 @@ await T('B) pagamento: gestor marca/desmarca no Fechamento (valor opcional, tota
   const mot = btn.dataset.fqPago; btn.click(); assert.equal(X.q('#dlg-pg').open, true); assert.match(X.q('#pg-ok').textContent, /Confirmar pago/);
   X.type(X.q('#pg-valor'), 'abc'); X.q('#pg-ok').click(); assert.match(X.q('#pg-msg').textContent, /inválido/);
   X.type(X.q('#pg-valor'), '123,45'); X.q('#pg-ok').click(); await sleep(150);
-  assert.equal(X.q('#dlg-pg').open, false); const r = X.q(`#fq [data-fq-pago="${mot}"]`); assert.equal(r.getAttribute('aria-pressed'), 'true'); assert.match(X.q('#fq').textContent, /Pago em \d\d\/\d\d/); assert.match(X.q('#fq .fqr').textContent, /Total pago/);
+  assert.equal(X.q('#dlg-pg').open, false); const r = X.q(`#fq [data-fq-pago="${mot}"]`); assert.equal(r.getAttribute('aria-pressed'), 'true'); assert.match(X.q('#fq').textContent, /Pago em \d\d\/\d\d/); assert.match(X.q('#fq tr.tot').textContent, /R\$.* pagos/);
   const csv = X.js('dkCsvDados.fechamento'); assert.ok(csv.cab.includes('Status')); assert.ok(csv.linhas.some((l) => /^Pago em/.test(l[csv.cab.indexOf('Status')]) && l[csv.cab.indexOf('Valor pago')] === '123,45'));
   assert.equal((await bootDe('chefe@x.com')).pagamentos.length, 1);
   r.click(); assert.equal(X.q('#pg-un').hidden, false); X.q('#pg-un').click(); assert.match(X.q('#pg-un').textContent, /Confirmar/); X.q('#pg-un').click(); await sleep(150);
@@ -1193,14 +1193,14 @@ await T('p87 rota: iniciar, encerrar, lançar; a rota guardada só some quando o
   X.q('[data-hoje]').click(); assert.equal(X.q('#dlg').open, true, 'sem cronômetro abre o formulário'); assert.equal(X.lab('Início').value, ''); X.q('#x').click();
   X.js(`(()=>{docs=X_bak;rebuild();render();return 1})()`);
   X.q('[data-rota=ini]').click();
-  assert.deepEqual(JSON.parse(RK(X)), { data: k, ini: '12:00' }, 'horário de Brasília'); assert.match(X.q('#v-res .rota').textContent, /Rota em andamentoDesde 12:00 · 0h00min/); assert.equal(X.q('#rota-a').hidden, true);
+  { const r = JSON.parse(RK(X)); assert.equal(r.data, k); assert.match(r.ini, /^12:0\d$/, 'horário de Brasília (o relógio do teste anda com a execução)'); } assert.match(X.q('#v-res .rota').textContent, /Rota em andamentoDesde 12:0\d · 0h00min/); assert.equal(X.q('#rota-a').hidden, true);
   assert.equal(Object.keys(JSON.parse(X.js('JSON.stringify(localStorage)'))).some((c) => c.startsWith('entregas_pendentes') ), false, 'nada vai ao servidor');
   X.js('(SKEW+=185*6e4,render(),1)'); assert.match(X.q('#rota-t').textContent, /Desde 12:00 · 3h05min/);
   // rascunho antigo não atropela a rota
   X.js(`openForm()`); X.type(X.lab('Entregues'), '77'); X.q('#dlg').close();
   X.js(`setView('res')`); X.q('[data-rota=fim]').click(); await sleep(60);
-  assert.equal(JSON.parse(RK(X)).fim, '15:05'); assert.equal(X.q('#dlg').open, true); assert.equal(X.q('#f_date').value, k); assert.equal(X.lab('Início').value, '12:00'); assert.equal(X.lab('Término').value, '15:05'); assert.equal(X.lab('Entregues').value, '', 'sem o rascunho antigo'); assert.equal(X.d.activeElement, X.lab('Entregues'));
-  X.q('#dlg').close(); X.js('render()'); assert.match(X.q('#v-res .rota').textContent, /Rota encerrada: 12:00 às 15:05Falta lançar os pacotes\./); assert.ok(RK(X), 'fechar o formulário não perde a rota');
+  assert.equal(JSON.parse(RK(X)).fim, '15:05'); assert.equal(X.q('#dlg').open, true); assert.equal(X.q('#f_date').value, k); assert.match(X.lab('Início').value, /^12:0\d$/); assert.equal(X.lab('Término').value, '15:05'); assert.equal(X.lab('Entregues').value, '', 'sem o rascunho antigo'); assert.equal(X.d.activeElement, X.lab('Entregues'));
+  X.q('#dlg').close(); X.js('render()'); assert.match(X.q('#v-res .rota').textContent, /Rota encerrada: 12:0\d às 15:05Falta lançar os pacotes\./); assert.ok(RK(X), 'fechar o formulário não perde a rota');
   // outro lançamento salvo não apaga a rota
   X.js('rasLimpa()'); X.js('openForm()'); X.type(X.lab('Entregues'), '15'); preenche(X); X.type(X.q('#f_date'), k); await envia(X); assert.equal(X.q('#dlg').open, false, X.q('#ferr').textContent); assert.ok(RK(X), 'salvar outro formulário mantém a rota');
   X.js(`setView('res')`); X.btn(X.q('#v-res .rota'), 'Lançar pacotes').click(); await sleep(30); X.type(X.lab('Entregues'), '20'); preenche(X); const n = X.js(`entries['${k}'].rotas.length`); await envia(X);
@@ -1266,6 +1266,59 @@ await T('p87 selo Conferir na lista de Dias (celular e computador), com o motivo
     X.js("(month='2026-11',setView('dias'),1)"); if (desk) { X.q('#dm-prev').click(); await sleep(150); } const s = X.d.querySelectorAll('#v-dias .selc'); assert.equal(s.length, 1, desk ? 'computador' : 'celular'); assert.match(s[0].textContent, /Conferir: .*pacotes/); if (!desk) assert.match(s[0].closest('[role=button]').getAttribute('aria-label'), /conferir: .*pacotes/);
   }
   const V = await abrir('joao@x.com'); await sleep(40); V.view('dias'); assert.equal(V.d.querySelectorAll('.selc').length, 0, 'motorista não vê o selo');
+});
+// ---------- p88: passos do fechamento, lotes e notificações ----------
+const montaLote = `(()=>{const mk=n=>({id:'mx'+n,nome:'Motorista '+n,email:n+'@y.com',motorista:true,ativo:true,emps:[]}),M=[1,2,3].map(mk);USERS=M;meta.motoristas=M;
+  const d=(m,e)=>({ent:e,fal:0,gan:e*2,dep:0,hr:5,desp:[],bonL:[],rotas:[{emp:empresas()[0].id,mot:m,ent:e,fal:0,un:2,ini:'08:00',fim:'13:00'}]});docs={'2026-11-20':{mx1:d('mx1',100),mx2:d('mx2',50)},'2026-11-21':{mx1:d('mx1',100)}};VER={};PAGTOS=[];fech.fechados=[];ultBoot.conferidos=[];
+  PEDIDOS=[20,21,22].map(x=>({id:'p'+x,mot:'mx1',data:'2026-11-'+x,motivo:'esqueci',status:'aberto'}));rebuild();render();return 1})()`;
+const espia = (X, R) => { const ped = [], f = X.w.fetch; X.w.fetch = async (u, o = {}) => { if (X.w.__modo === 'offline') throw new TypeError('Failed to fetch'); const k = Object.keys(R).find((r) => u.endsWith(r)); if (!k && u.endsWith('/boot')) return { type: 'basic', status: 200, ok: true, headers: new Headers({ 'content-type': 'application/json' }), json: async () => { throw 1 } }; if (!k) return f(u, o); ped.push({ u, m: o.method, b: o.body ? JSON.parse(o.body) : null }); return { type: 'basic', status: 200, ok: true, headers: new Headers({ 'content-type': 'application/json' }), json: async () => R[k] }; }; return ped; };
+await T('p88 Fechamento: passos, seleção, pagar vários, sem conexão nada muda', async () => {
+  const X = await abrir('chefe@x.com'); await sleep(60); X.js(montaLote); X.js("(irFechamento('2026-11','2'),1)"); const pg = (m) => ({ mot: m, mes: '2026-11', q: 2, valor: null, em: '2026-12-01 10:00:00' });
+  const ped = espia(X, { '/pagamentos/lote': { ok: true, marcados: 1, pagamentos: [pg('mx1'), pg('mx2')] } }), li = () => [...X.d.querySelectorAll('.pso li')].map((l) => l.textContent.replace(/\u00a0/g, ' '));
+  assert.equal(li().length, 4); assert.match(li()[0], /Conferir os dias3 pendências nesta quinzenaVer pendências/); assert.match(li()[1], /0 de 2 pagos · R\$ 500,00 a pagarPagar vários/); assert.match(li()[2], /0 de 2 enviados/); assert.match(li()[3], /Fechar o mês/);
+  X.btn(X.q('.pso'), 'Pagar vários').click(); assert.equal(X.q('#dlg-lt').open, true); assert.equal(X.d.querySelectorAll('#lt-l input:checked').length, 2, 'sem registros não entra'); assert.equal(X.q('#lt-ok').textContent, 'Marcar 2 como pagos'); assert.match(X.q('#lt-tot').textContent, /^2 selecionados · R\$.500,00/);
+  X.q('#lt-all').click(); assert.equal(X.q('#lt-ok').disabled, true); assert.equal(X.q('#lt-all').textContent, 'Marcar todos'); const c = X.q('#lt-l [data-lt=mx2]'); c.checked = true; c.dispatchEvent(new X.w.Event('change', { bubbles: true })); assert.equal(X.q('#lt-ok').textContent, 'Marcar 1 como pago'); X.q('#lt-all').click();
+  X.w.__modo = 'offline'; X.q('#lt-ok').click(); await sleep(40); assert.match(X.q('#lt-msg').textContent, /^Sem conexão\. Nenhum pagamento/); assert.equal(X.js('PAGTOS.length+obMeus().length'), 0); assert.equal(X.q('#dlg-lt').open, true); X.w.__modo = 'ok';
+  X.q('#lt-ok').click(); await sleep(40); assert.deepEqual(ped[0].b, { mes: '2026-11', q: 2, itens: [{ mot: 'mx1' }, { mot: 'mx2' }] }); assert.equal(X.q('#dlg-lt').open, false); assert.match(X.q('#toast').textContent, /1 marcado\. Os outros já estavam pagos\./);
+  X.js('(fqRender(),1)'); assert.match(li()[1], /Feito: .*Todos pagos\.$/);
+  X.js("(fqMes='2026-12',fqQz='q1',docs['2026-12-01']=docs['2026-11-20'],rebuild(),fqRender(),1)"); assert.match(X.q('.pso').textContent, /Esta quinzena termina em 15\/12\. Os valores ainda podem mudar\./); assert.equal(li().length, 3); X.btn(X.q('.pso'), 'Pagar vários').click(); assert.match(X.q('#lt-txt').textContent, /termina em 15\/12/); X.q('#lt-x').click();
+  X.js("(fqMes='2026-10',fqRender(),1)"); assert.equal(X.q('.pso'), null, 'sem registros, sem passos');
+});
+await T('p88 Enviar PDFs: marca só o que saiu, por quinzena, neste aparelho', async () => {
+  const X = await abrir('chefe@x.com'); await sleep(60); X.js(montaLote); X.js("(irFechamento('2026-11','2'),window.__r=false,fqPdf=async()=>window.__r,1)");
+  X.btn(X.q('.pso'), 'Enviar PDFs').click(); assert.match(X.q('#lt-txt').textContent, /A marca de enviado fica só neste aparelho\./); assert.equal(X.q('#lt-foot').hidden, true); const b = () => X.q('#lt-l [data-lt-pdf=mx1]');
+  b().click(); await sleep(20); assert.equal(b().textContent, 'Enviar PDF', 'desistiu: não marca'); X.w.__r = true; b().click(); await sleep(20); assert.equal(b().textContent, 'Enviar de novo'); assert.match(X.q('#lt-l').textContent, /Motorista 1 Enviado/);
+  X.js("(fqRender(),1)"); assert.match(X.q('.pso').textContent, /1 de 2 enviados/); assert.equal(X.js("envLer('2026-11','q1').length"), 0);
+});
+await T('p88 Fechar o mês pelos passos avisa o que falta pagar', async () => {
+  const X = await abrir('chefe@x.com'); await sleep(60); X.js(montaLote); X.js("(irFechamento('2026-11','2'),1)"); let t = ''; X.w.confirm = (x) => { t = x; return false; }; X.btn(X.q('.pso'), 'Fechar o mês').click(); assert.match(t, /^Ainda há 2 a pagar\. Fechar novembro/);
+  X.js("(fech.fechados=['2026-11'],fqRender(),1)"); assert.match(X.q('.pso li:last-child').textContent, /Mês fechado\.$/);
+});
+await T('p88 Pendências: seleção de pedidos, liberar/recusar vários, pagar vários da mesma quinzena', async () => {
+  const X = await abrir('chefe@x.com'); await sleep(60); X.js(montaLote); X.js("(setView('pend'),carregar=async()=>1,1)"); const R = { '/pedidos/lote': { ok: true, respondidos: 2 } }, ped = espia(X, R), mud = (e, v) => { e.checked = v; e.dispatchEvent(new X.w.Event('change', { bubbles: true })); };
+  assert.equal(X.q('#pd-ac').hidden, true); mud(X.q('[data-ped=p20]'), true); assert.equal(X.q('#pd-all').indeterminate, true); mud(X.q('[data-ped=p21]'), true); X.js('(renderPend(),1)'); assert.equal(X.d.querySelectorAll('[data-ped]:checked').length, 2, 'seleção continua ao redesenhar');
+  let perg = ''; X.w.confirm = (x) => { perg = x; return false; }; X.btn(X.q('#pd-ac'), 'Recusar 2').click(); await sleep(20); assert.match(perg, /Recusar 2 pedidos/); assert.equal(ped.length, 0);
+  X.btn(X.q('#pd-ac'), 'Liberar 2').click(); await sleep(20); assert.deepEqual(ped[0].b, { ids: ['p20', 'p21'], acao: 'liberar' }); assert.match(X.q('#toast').textContent, /2 pedidos liberados por 7 dias\./);
+  X.js('(renderPend(),1)'); mud(X.q('#pd-all'), true); assert.ok(X.btn(X.q('#pd-ac'), 'Liberar 3')); X.w.confirm = () => true; R['/pedidos/lote'].respondidos = 1; X.btn(X.q('#pd-ac'), 'Recusar 3').click(); await sleep(20); assert.match(X.q('#toast').textContent, /1 pedido recusado\./);
+  X.js('(PEDIDOS=PEDIDOS.slice(0,1),renderPend(),1)'); assert.equal(X.q('#pd-all'), null, 'um só: sem seleção');
+  assert.match(X.q('.pdl').textContent, /2ª quinzena de novembro: 2 motoristas/); X.btn(X.q('#v-pend'), 'Pagar vários').click(); assert.equal(X.js('view+fqMes+fqQz'), 'rel2026-11q2'); assert.equal(X.q('#dlg-lt').open, true);
+});
+await T('p88 Notificações: sem suporte, ativar, testar, trocar de chave, renovar por semana, desativar ao sair, bloqueada', async () => {
+  const X = await abrir('joao@x.com'); await sleep(60); X.view('conta'); assert.match(X.q('.avc').textContent, /Este navegador não recebe notificações\./); assert.match(X.q('.avc').textContent, /O lembrete para lançar o dia funciona no app para Android\./);
+  const w = X.w, ch = Buffer.alloc(65, 4).toString('base64url'), R = { '/avisos': { chave: ch, ok: true }, '/avisos/teste': { ok: true } }, ped = espia(X, R); let sub = null, fora = 0, n = 0; const buf = (t) => w.Uint8Array.from(Buffer.alloc(t, 7)).buffer;
+  const pm = { getSubscription: async () => sub, subscribe: async (o) => (sub = { endpoint: 'https://fcm.googleapis.com/' + ++n, options: { applicationServerKey: o.applicationServerKey.buffer }, getKey: (k) => buf(k === 'auth' ? 16 : 65), unsubscribe: async () => { fora++; sub = null; return true; } }) }, reg = { pushManager: pm };
+  Object.defineProperty(w.navigator, 'serviceWorker', { value: { ready: Promise.resolve(reg), getRegistration: async () => reg, addEventListener() {} }, configurable: true }); w.PushManager = class {}; w.Notification = { permission: 'default', requestPermission: async () => (w.Notification.permission = 'granted') };
+  X.view('conta'); await sleep(20); assert.equal(ped.length, 0, 'nada antes do toque'); X.btn(X.q('.avc'), 'Ativar neste aparelho').click(); await sleep(60); const p = ped.find((x) => x.m === 'POST'); assert.equal(p.b.destino, 'https://fcm.googleapis.com/1'); assert.equal(Buffer.from(p.b.p256dh, 'base64url').length, 65); assert.match(X.q('.avc').textContent, /Notificações ativadas\./);
+  X.btn(X.q('.avc'), 'Enviar um teste').click(); await sleep(40); assert.match(X.q('.avc').textContent, /Teste enviado\./);
+  const c = ped.length; await X.js('avRenova()'); assert.equal(ped.length, c, 'menos de uma semana: não regrava'); R['/avisos'].chave = Buffer.alloc(65, 5).toString('base64url'); X.js("(avGrava({u:eu.id,t:Date.now()-8*864e5}),1)"); await X.js('avRenova()'); await sleep(30); assert.equal(fora, 1); assert.equal(sub.endpoint, 'https://fcm.googleapis.com/2', 'chave nova: assinatura nova');
+  await X.js('prazo(avDesativa(),2000)'); assert.equal(ped.at(-1).m, 'DELETE'); assert.equal(sub, null); assert.equal(X.js('avMarca()'), null);
+  w.Notification.permission = 'denied'; X.view('conta'); await sleep(20); assert.match(X.q('.avc').textContent, /As notificações estão bloqueadas neste aparelho\. Libere nas configurações\./); assert.equal(X.q('.avc button'), null);
+});
+await T('p88 service worker: mostra sempre, abre a tela certa', async () => {
+  const L = {}, mostr = [], abertas = [], msgs = []; let cs = []; const self = { addEventListener: (t, f) => (L[t] = f), registration: { showNotification: async (...a) => mostr.push(a) }, clients: { matchAll: async () => cs, openWindow: async (u) => abertas.push(u) } };
+  vm.runInNewContext(fs.readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8'), { self, URL, location: new URL('https://a.com/'), caches: {}, console }); const vai = async (t, e) => { let p; L[t]({ ...e, waitUntil: (x) => (p = x) }); await p; };
+  await vai('push', { data: { json: () => ({ titulo: 'T', texto: 'x', ir: 'dias', tag: 'a' }) } }); await vai('push', { data: null }); assert.equal(mostr[0][0], 'T'); assert.equal(mostr[0][1].data.ir, 'dias'); assert.equal(mostr[1][0], 'Space Logistics');
+  const n = (ir) => ({ notification: { close() {}, data: { ir } } }); await vai('notificationclick', n('pendencias')); assert.equal(abertas[0], './#v=pend'); cs = [{ url: 'https://a.com/#v=res', focus: async () => {}, postMessage: (m) => msgs.push(m) }]; await vai('notificationclick', n('dias')); assert.equal(abertas.length, 1); assert.equal(msgs[0].ir, 'dias');
 });
 console.log(`\n${ok} testes de front-end OK`);
 process.exit(0);

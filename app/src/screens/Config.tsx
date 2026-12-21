@@ -86,6 +86,15 @@ function Usuarios() {
   );
 }
 
+// fecha ou reabre o mês, depois de confirmar. `antes`: frase mostrada no começo da confirmação
+export async function pedirFechamento(app: ReturnType<typeof useApp>, mes: string, fechado: boolean, antes = '') {
+  await app.garantirMes(mes);
+  const L = app.registros.filter((r) => r.data.startsWith(mes));
+  const semReg = app.boot!.usuarios.filter((u) => u.motorista && u.ativo && !L.some((r) => r.mot === u.id)).map((u) => u.nome);
+  confirmar(fechado ? 'Reabrir mês' : 'Fechar mês',
+    antes + (fechado || !L.length ? nomeMes(mes) : `${nomeMes(mes)}: ${L.length} registros, ${L.reduce((a, r) => a + r.dia.fal, 0)} insucessos.${semReg.length ? ' Sem registro: ' + semReg.join(', ') + '.' : ''}`),
+    () => app.acao('PUT', `/fechamento/${mes}`, { fechado: !fechado }));
+}
 function Fechamento() {
   const app = useApp(), hoje = app.hoje();
   const [mot, setMot] = useState('*');
@@ -93,14 +102,7 @@ function Fechamento() {
   const [data, setData] = useState(dataBR(app.ontem()));
   const F = app.boot!.fechamento, abertos = app.boot!.pedidos.filter((p) => p.status === 'aberto');
   const meses = [...new Set([hoje.slice(0, 7), somaMes(hoje.slice(0, 7), -1), somaMes(hoje.slice(0, 7), -2), ...app.boot!.meses, ...F.fechados])].sort().reverse();
-  const fechar = async (mes: string, fechado: boolean) => {
-    await app.garantirMes(mes);
-    const L = app.registros.filter((r) => r.data.startsWith(mes));
-    const semReg = app.boot!.usuarios.filter((u) => u.motorista && u.ativo && !L.some((r) => r.mot === u.id)).map((u) => u.nome);
-    confirmar(fechado ? 'Reabrir mês' : 'Fechar mês',
-      fechado || !L.length ? nomeMes(mes) : `${nomeMes(mes)}: ${L.length} registros, ${L.reduce((a, r) => a + r.dia.fal, 0)} insucessos.${semReg.length ? ' Sem registro: ' + semReg.join(', ') + '.' : ''}`,
-      () => app.acao('PUT', `/fechamento/${mes}`, { fechado: !fechado }));
-  };
+  const fechar = (mes: string, fechado: boolean) => pedirFechamento(app, mes, fechado);
   return (
     <>
       <T v="mut">Com o mês fechado, os motoristas não incluem, editam nem excluem dias dele. Para corrigir um dia, libere a edição.</T>

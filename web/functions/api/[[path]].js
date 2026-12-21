@@ -1,2 +1,3 @@
 import { handle } from '../../server/api.js';
-export const onRequest = ({ request, env }) => handle(request, env);
+// o contexto vai junto para as notificações saírem depois da resposta (waitUntil)
+export const onRequest = (ctx) => handle(ctx.request, ctx.env, ctx);
