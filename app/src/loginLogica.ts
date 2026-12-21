@@ -1,14 +1,15 @@
 // Decisões puras do login pelo navegador (sem dependências do React Native, testáveis em Node).
 export type Modo = 'app' | 'web';
 // Tempo no primeiro plano, sem retorno do navegador, antes de mostrar a ajuda na tela de entrada.
-export const ESPERA_AJUDA_MS = 6000;
+export const ESPERA_AJUDA_MS = 4000;
 // Link final que o aplicativo recebe (também quando o retorno passou antes pela página https).
 export const RETORNO_APP = 'gestaoentregas://oauth';
 
-// Tentativa 1 usa o link do aplicativo; após cada falha seguida a tentativa alterna. Se o último login que deu certo
-// foi por um dos caminhos, começa por ele.
+// A 1ª tentativa volta pela página https do site (o Chrome do Android não bloqueia esse redirecionamento e a página
+// tem um botão "Voltar ao app"); após cada falha seguida alterna para o link direto do app. Se o último login que
+// deu certo foi pelo link direto, começa por ele.
 export function escolherRetorno(falhasSeguidas: number, ultimoOk?: Modo | null): Modo {
-  const inicio: Modo = ultimoOk === 'web' ? 'web' : 'app';
+  const inicio: Modo = ultimoOk === 'app' ? 'app' : 'web';
   const outro: Modo = inicio === 'app' ? 'web' : 'app';
   return falhasSeguidas % 2 === 0 ? inicio : outro;
 }

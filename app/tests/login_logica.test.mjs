@@ -12,17 +12,17 @@ const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'll-')), 'll.mjs');
 await esbuild.build({ entryPoints: [path.join(src, 'loginLogica.ts')], bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'error' });
 const { escolherRetorno, retornoWeb, analisarRetorno, param, ESPERA_AJUDA_MS } = await import(pathToFileURL(out));
 
-// ordem: 1ª tentativa pelo link do app, depois alterna
-assert.equal(escolherRetorno(0), 'app');
-assert.equal(escolherRetorno(1), 'web');
-assert.equal(escolherRetorno(2), 'app');
-assert.equal(escolherRetorno(3, null), 'web');
-// se o web foi o último que funcionou, começa por ele
-assert.equal(escolherRetorno(0, 'web'), 'web');
-assert.equal(escolherRetorno(1, 'web'), 'app');
+// ordem: 1ª tentativa pelo site (https), depois alterna
+assert.equal(escolherRetorno(0), 'web');
+assert.equal(escolherRetorno(1), 'app');
+assert.equal(escolherRetorno(2), 'web');
+assert.equal(escolherRetorno(3, null), 'app');
+// se o link direto do app foi o último que funcionou, começa por ele
 assert.equal(escolherRetorno(0, 'app'), 'app');
+assert.equal(escolherRetorno(1, 'app'), 'web');
+assert.equal(escolherRetorno(0, 'web'), 'web');
 assert.equal(retornoWeb('https://x.pages.dev/'), 'https://x.pages.dev/oauth-retorno');
-assert.equal(ESPERA_AJUDA_MS, 6000);
+assert.equal(ESPERA_AJUDA_MS, 4000);
 
 const E = 'abc123', usados = new Set();
 const ok = 'gestaoentregas://oauth?code=C1&state=abc123';

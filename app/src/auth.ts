@@ -170,6 +170,7 @@ async function tentativa(base: string, meta: { authorization_endpoint: string; t
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ client_name: 'Space Logistics (app)', redirect_uris: [uri], token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'] }),
   }, 'registro do aplicativo');
+  if (!reg.ok && modo === 'web') { registrarLogin(`Access recusou o retorno pelo site (código ${reg.status}): usando o link do app`); throw new ErroReinicio(); }
   if (!reg.ok) throw new Error(`O servidor recusou o acesso do aplicativo (código ${reg.status}). Avise o gestor.`);
   const { client_id } = await reg.json(); registrarLogin('aplicativo registrado no Access');
   const req = new AuthSession.AuthRequest({ clientId: client_id, redirectUri: uri, usePKCE: true, scopes: [], extraParams: { resource: base } });
