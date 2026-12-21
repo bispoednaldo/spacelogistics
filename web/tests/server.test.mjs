@@ -733,4 +733,11 @@ await T('excluir usuário limpa meta e pagamentos dele', async () => {
   assert.equal((await env.DB.prepare('SELECT COUNT(*) c FROM metas_pessoais WHERE usuario_id=?').bind(id).first()).c, 0);
   assert.equal((await env.DB.prepare('SELECT COUNT(*) c FROM pagamentos WHERE usuario_id=?').bind(id).first()).c, 0);
 });
+await T('Access configurado pelos nomes em português (DOMINIO_EQUIPE/POLITICA_AUD) e com espaços sobrando', async () => {
+  const e2 = { ...env, TEAM_DOMAIN: undefined, POLICY_AUD: undefined, DOMINIO_EQUIPE: ' ' + TEAM + ' ', POLITICA_AUD: AUD + '\n' };
+  const r = await handle(new Request('https://a.com/api/boot', { headers: { 'cf-access-jwt-assertion': em.emitir('chefe@x.com') } }), e2);
+  assert.equal(r.status, 200);
+  const r2 = await handle(new Request('https://a.com/api/boot', { headers: { 'cf-access-jwt-assertion': em.emitir('chefe@x.com') } }), { ...e2, POLITICA_AUD: 'outra' });
+  assert.equal(r2.status, 401);
+});
 console.log(`\n${ok} testes de servidor OK`);

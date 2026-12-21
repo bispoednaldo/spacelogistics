@@ -4,6 +4,10 @@ import CALC from '../public/lib/calc.js'; // o mesmo cálculo do app: o servidor
 import { TABELAS, MIGRAR, VERSAO_ESQUEMA } from './esquema.js';
 import { lerConfig, cmdsConfig, empsDe, mapaEmps, cmdsEmps, cmdsDias, cmdApagarDia, lerDias, lerDiaV, estavel, novaVersao, lerMetaPessoal, cmdMetaPessoal, lerPagamentos, cmdsPagamentos } from './repo.js';
 
+// Configuração do Access: aceita os nomes TEAM_DOMAIN/POLICY_AUD ou os equivalentes em português (DOMINIO_EQUIPE/POLITICA_AUD,
+// como o painel do Cloudflare traduzido pode ter sido preenchido); espaços sobrando no valor colado são ignorados.
+const teamDe = (env) => String(env.TEAM_DOMAIN || env.DOMINIO_EQUIPE || '').trim();
+const audDe = (env) => String(env.POLICY_AUD || env.POLITICA_AUD || '').trim();
 const nomeLetra = (i) => { let n = i, t = ''; do { t = String.fromCharCode(65 + (n % 26)) + t; n = Math.floor(n / 26) - 1; } while (n >= 0); return t; };
 const J = (obj, status = 200) =>
   new Response(JSON.stringify(obj), {
@@ -55,7 +59,7 @@ export async function verificarJwt(token, env) {
   if (!head || typeof head !== 'object' || !pay || typeof pay !== 'object') throw new Error('formato');
   if (head.alg !== 'RS256') throw new Error('alg');
   if (typeof head.kid !== 'string' || !KID_OK.test(head.kid)) throw new Error('kid');
-  const team = env.TEAM_DOMAIN, nk = team + '|' + head.kid;
+  const team = teamDe(env), nk = team + '|' + head.kid;
   let jwk = (await chaves(team, false)).find((k) => k.kid === head.kid);
   if (!jwk) {
     if ((jwksNeg.get(nk) || 0) > Date.now()) throw new Error('kid'); // kid desconhecido visto há pouco: sem nova busca
@@ -74,7 +78,7 @@ export async function verificarJwt(token, env) {
   if (pay.nbf && pay.nbf > agora + 60) throw new Error('nbf');
   if (pay.iss !== `https://${team}`) throw new Error('iss');
   const aud = Array.isArray(pay.aud) ? pay.aud : [pay.aud];
-  if (!aud.includes(env.POLICY_AUD)) throw new Error('aud');
+  if (!aud.includes(audDe(env))) throw new Error('aud');
   const email = String(pay.email || '').trim().toLowerCase();
   if (!email) throw new Error('sem email');
   return email;
@@ -84,7 +88,7 @@ async function emailDaRequisicao(request, env) {
   // atalho de desenvolvimento: só com DEV_EMAIL definido (.dev.vars) E host local
   const host = new URL(request.url).hostname;
   if (env.DEV_EMAIL && (host === 'localhost' || host === '127.0.0.1')) return String(env.DEV_EMAIL).trim().toLowerCase();
-  if (!env.TEAM_DOMAIN || !env.POLICY_AUD || /^(SUA-|COLE-)/.test(env.TEAM_DOMAIN + env.POLICY_AUD)) {
+  if (!teamDe(env) || !audDe(env) || /^(SUA-|COLE-)/.test(teamDe(env) + audDe(env))) {
     const e = new Error('config'); e.config = true; throw e;
   }
   const t = request.headers.get('cf-access-jwt-assertion');
