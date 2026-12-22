@@ -36,3 +36,5 @@ Sai do Worker `spacelogistics-agenda` (pasta `agenda/`), porque o Pages não tem
 ## Alertas e IA
 
 `web/public/lib/alertas.js` (igual a `app/src/alertas.js`) calcula e decide o que avisar. A IA (Workers AI, cota gratuita) só reescreve o contexto e a sugestão, depois da resposta do servidor, sem receber o nome do motorista. Texto com número que não está nos dados é descartado e vale o texto padrão. Limite: 60 textos por dia. As despesas do motorista nunca saem do aparelho: os alertas sobre elas são calculados lá.
+
+Três agentes em `web/server/ia.js`: **Shidō** escreve para o gestor, o **parceiro de rota** escreve para o motorista e o **Maestro** revisa os dois. O código lista os problemas que enxerga (número fora dos dados, causa dada como certa, diferença inventada, pressa), o Maestro corrige em até duas voltas e o código confere de novo. Reprovado, sem resposta ou ainda com problema: sai o texto padrão.

@@ -56,6 +56,8 @@ async function abrir(email, { modo = 'ok', storage, session, desk } = {}) {
   const q = (s) => d.querySelector(s);
   const lab = (t) => [...d.querySelectorAll('#rotas label')].find((l) => l.textContent.startsWith(t)).nextSibling;
   const js = (src) => { const s = d.createElement('script'); s.textContent = `window.__o=(function(){return ${src}})()`; d.body.appendChild(s); return w.__o };
+  // máquina lenta: espera a abertura terminar (dados ou tela de acesso) em vez de confiar só no tempo fixo
+  if (modo === 'ok') for (let i = 0; i < 100 && !js('!!eu') && q('#gate').hidden; i++) await sleep(30);
   return { w, d, ev, type, btn, q, lab, js, view: (v) => { q(`[data-v=${v}]`).click(); }, tab: (a, v) => q(`[data-${a}="${v}"]`).click() };
 }
 let ok = 0; const T = async (n, f) => { await f(); ok++; console.log('✓', n); };
@@ -779,7 +781,7 @@ await T('C) Últimos 6 meses: gestor (filtro de empresa) e motorista; carregamen
   const M0 = await abrir('chefe@x.com'); M0.view('res'); await sleep(150); assert.equal(M0.js('isDesk()'), false); const Xo = X; X = M0;
   assert.equal(X.q('#v-res .pn.s6'), null); assert.match(X.q('#v-res .s6a').textContent, /Barras: ganho bruto do mês\. Abaixo de cada mês: taxa de sucesso\./); assert.equal(X.d.querySelectorAll('#v-res .s6a .s6c').length, 12);
   assert.equal(X.q('#v-res table.qz'), null, 'Quinzenas: sem tabela no celular'); assert.match(X.q('#v-res .qza').textContent, /Ganho bruto/); assert.doesNotMatch(X.q('#v-res .qza').textContent, /Ganho líquido/);
-  const V = await abrir('joao@x.com'); await sleep(60); V.js("setView('des')"); await sleep(100); assert.match(V.q('#v-des .s6a').textContent, /ganho líquido do mês/); assert.equal(V.d.querySelectorAll('#v-des .s6a .s6c').length, 12, '6 colunas de valor + 6 de taxa');
+  const V = await abrir('joao@x.com'); await sleep(60); V.js("setView('des')"); for (let i = 0; i < 100 && !V.q('#v-des .s6a'); i++) { await sleep(30); if (i % 10 === 9) V.js('(render(),1)'); } assert.match(V.q('#v-des .s6a').textContent, /ganho líquido do mês/); assert.equal(V.d.querySelectorAll('#v-des .s6a .s6c').length, 12, '6 colunas de valor + 6 de taxa');
 });
 await T('D) Volume em queda: -25% ou mais, ≥3 dias em cada janela, por motorista e por empresa, tocável', async () => {
   const X = await abrir('chefe@x.com'); X.view('res'); injeta(X);
@@ -1196,16 +1198,17 @@ await T('p87 rota: iniciar, encerrar, lançar; a rota guardada só some quando o
   X.q('[data-rota=ini]').click();
   { const r = JSON.parse(RK(X)); assert.equal(r.data, k); assert.match(r.ini, /^12:0\d$/, 'horário de Brasília (o relógio do teste anda com a execução)'); } assert.match(X.q('#v-res .rota').textContent, /Rota em andamentoDesde 12:0\d · 0h00min/); assert.equal(X.q('#rota-a').hidden, true);
   assert.equal(Object.keys(JSON.parse(X.js('JSON.stringify(localStorage)'))).some((c) => c.startsWith('entregas_pendentes') ), false, 'nada vai ao servidor');
-  X.js('(SKEW+=185*6e4,render(),1)'); assert.match(X.q('#rota-t').textContent, /Desde 12:00 · 3h05min/);
+  const maisH = (h, m) => { const [a, c] = h.split(':').map(Number), t = a * 60 + c + m; return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); }, ini0 = JSON.parse(RK(X)).ini, fim0 = maisH(ini0, 185);
+  X.js('(SKEW+=185*6e4,render(),1)'); assert.match(X.q('#rota-t').textContent, /Desde 12:0\d · 3h05min/);
   // rascunho antigo não atropela a rota
   X.js(`openForm()`); X.type(X.lab('Entregues'), '77'); X.q('#dlg').close();
   X.js(`setView('res')`); X.q('[data-rota=fim]').click(); await sleep(60);
-  assert.equal(JSON.parse(RK(X)).fim, '15:05'); assert.equal(X.q('#dlg').open, true); assert.equal(X.q('#f_date').value, k); assert.match(X.lab('Início').value, /^12:0\d$/); assert.equal(X.lab('Término').value, '15:05'); assert.equal(X.lab('Entregues').value, '', 'sem o rascunho antigo'); assert.equal(X.d.activeElement, X.lab('Entregues'));
-  X.q('#dlg').close(); X.js('render()'); assert.match(X.q('#v-res .rota').textContent, /Rota encerrada: 12:0\d às 15:05Falta lançar os pacotes\./); assert.ok(RK(X), 'fechar o formulário não perde a rota');
+  assert.equal(JSON.parse(RK(X)).fim, fim0); assert.equal(X.q('#dlg').open, true); assert.equal(X.q('#f_date').value, k); assert.match(X.lab('Início').value, /^12:0\d$/); assert.equal(X.lab('Término').value, fim0); assert.equal(X.lab('Entregues').value, '', 'sem o rascunho antigo'); assert.equal(X.d.activeElement, X.lab('Entregues'));
+  X.q('#dlg').close(); X.js('render()'); assert.match(X.q('#v-res .rota').textContent, new RegExp(`Rota encerrada: ${ini0} às ${fim0}Falta lançar os pacotes\.`)); assert.ok(RK(X), 'fechar o formulário não perde a rota');
   // outro lançamento salvo não apaga a rota
   X.js('rasLimpa()'); X.js('openForm()'); X.type(X.lab('Entregues'), '15'); preenche(X); X.type(X.q('#f_date'), k); await envia(X); assert.equal(X.q('#dlg').open, false, X.q('#ferr').textContent); assert.ok(RK(X), 'salvar outro formulário mantém a rota');
   X.js(`setView('res')`); X.btn(X.q('#v-res .rota'), 'Lançar pacotes').click(); await sleep(30); X.type(X.lab('Entregues'), '20'); preenche(X); const n = X.js(`entries['${k}'].rotas.length`); await envia(X);
-  assert.equal(X.q('#dlg').open, false, X.q('#ferr').textContent); assert.equal(RK(X), null, 'rota lançada sai do aparelho'); assert.equal(X.js(`entries['${k}'].rotas.length`), n + 1, 'soma ao dia'); assert.equal(X.js(`entries['${k}'].rotas.slice(-1)[0].ini`), '12:00');
+  assert.equal(X.q('#dlg').open, false, X.q('#ferr').textContent); assert.equal(RK(X), null, 'rota lançada sai do aparelho'); assert.equal(X.js(`entries['${k}'].rotas.length`), n + 1, 'soma ao dia'); assert.equal(X.js(`entries['${k}'].rotas.slice(-1)[0].ini`), ini0);
 });
 await T('p87 rota: cancelar e descartar pedem confirmação; aviso de 16 h; aparelho sem armazenamento; sem empresa', async () => {
   const X = await abrir('joao@x.com'); await sleep(60); let perg = [];

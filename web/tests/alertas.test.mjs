@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import ALERTAS from '../public/lib/alertas.js';
 import { handle, _limpaLimite } from '../server/api.js';
 import { agenda } from '../server/agenda.js';
-import { textoOk, lerResposta } from '../server/ia.js';
+import { textoOk, lerResposta, maestro, problemas } from '../server/ia.js';
 import { novoD1, comVersao } from './d1shim.mjs';
 import { criarEmissor } from './jwt.mjs';
 let ok = 0; const T = async (n, f) => { _limpaLimite(); await f(); ok++; console.log('✓', n); };
@@ -52,6 +52,17 @@ await T('IA: só aceita números dos dados, tamanho e vocabulário', () => {
   assert.deepEqual(ALERTAS.texto({ chave: 'c', marca: '1', ctx: ['A.', 'B.'], sug: 's' }, [{ chave: 'c', marca: '2', contexto: 'ia', sugestao: 'ia' }]), { contexto: 'A. B.', sugestao: 's', ia: false });
 });
 
+await T('Maestro: aprova, corrige, insiste uma vez, reprova; o que sobra com erro não sai', async () => {
+  const D = JSON.stringify({ fato: '92,2% em 4 dias. Antes, 97,0%.', observacoes: ['67% vieram do dia 14/12.'] }), bom = { contexto: 'Pode ter relação com o dia 14/12.', sugestao: 'Confira o dia 14/12.' }, ruim = { contexto: 'Caiu 4,8 pontos em 14/12.', sugestao: bom.sugestao };
+  const roda = async (R, t, p = 'gestor') => { const v = []; const r = await maestro({ AI: { run: async (m, o) => { v.push(JSON.parse(o.messages[1].content)); const x = R[v.length - 1]; if (!x) throw new Error('fora'); return { response: x }; } } }, p, D, t); return { r, v }; };
+  let x = await roda([{ veredito: 'aprovado', contexto: 'outra coisa qualquer', sugestao: 'outra coisa' }], bom); assert.deepEqual(x.r, bom, 'aprovado: texto do autor');
+  x = await roda([{ veredito: 'corrigido', ...bom }], ruim); assert.deepEqual(x.r, bom); assert.match(x.v[0].problemas[0], /número que não está nos dados: 4,8/);
+  x = await roda([{ veredito: 'corrigido', motivo: 'data trocada', ...bom }, { veredito: 'corrigido', contexto: 'Falta confirmar o dia 14/12.', sugestao: bom.sugestao }], bom); assert.equal(x.r.contexto, 'Falta confirmar o dia 14/12.'); assert.match(x.v[1].problemas[0], /não corrigiu: data trocada/);
+  assert.equal((await roda([{ veredito: 'aprovado', ...ruim }, { veredito: 'aprovado', ...ruim }], ruim)).r, null, 'aprovar com número inventado não vale'); assert.equal((await roda([{ veredito: 'reprovado', ...bom }], bom)).r, null); assert.equal((await roda([], bom)).r, null, 'sem Maestro não sai');
+  assert.match(problemas({ contexto: 'A queda de 92,2% pode ter relação com a rota.', sugestao: bom.sugestao }, D)[0], /não o tamanho da mudança/); assert.deepEqual(problemas({ contexto: 'A queda para 92,2% pode ter relação com a rota.', sugestao: bom.sugestao }, D), []);
+  assert.match(problemas({ contexto: 'A rota causou a queda.', sugestao: bom.sugestao }, D)[0], /causa dada como certa/); assert.equal(problemas({ contexto: 'Você foi melhor que todos.', sugestao: 'Acelere amanhã.' }, D, 'motorista').length, 2);
+});
+
 const TEAM = 'equipe.cloudflareaccess.com', em = criarEmissor(TEAM, 'aud'); const _d = Date.now, t0 = _d(); Date.now = () => Date.UTC(2026, 11, 17, 9) + (_d() - t0);
 let push = []; globalThis.fetch = async (u) => { u = String(u); if (u.includes('/certs')) return Response.json(em.jwks); push.push(u); return new Response('', { status: 201 }); };
 const DB = novoD1(new URL('../schema.sql', import.meta.url).pathname), env = { DB, TEAM_DOMAIN: TEAM, POLICY_AUD: 'aud', GESTOR_INICIAL: 'g@x.com', PERMITIR_DATA_FUTURA: '1' };
@@ -67,12 +78,12 @@ await T('API: responder, motivo, desfazer; só gestor; motorista não recebe res
   assert.equal((await P({ resp: '' })).j.respostas.length, 0);
 });
 await T('IA no boot: escreve depois da resposta, sem nome do motorista, uma vez; resposta ruim vira texto padrão', async () => {
-  const pedidos = []; let saida = '{"contexto":"A queda pode ter relação com o dia 14/12.","sugestao":"Confira os insucessos do dia 14/12."}';
+  const pedidos = []; let saida = '{"veredito":"aprovado","contexto":"A queda pode ter relação com o dia 14/12.","sugestao":"Confira os insucessos do dia 14/12."}';
   env.AI = { run: async (m, o) => { pedidos.push(o.messages[1].content); return { choices: [{ message: { content: saida } }] }; } };
   const boot = async () => { const f = []; const r = await call('g@x.com', 'GET', '/api/boot', null, { waitUntil: (p) => f.push(p) }); await Promise.all(f); return r.j; };
-  await boot(); assert.ok(pedidos.length >= 2); assert.ok(pedidos.every((p) => !p.includes('Zeddie')), pedidos.join()); const n = pedidos.length;
+  await boot(); assert.ok(pedidos.length >= 2); assert.ok(pedidos.every((p) => !p.includes('Zeddie')), pedidos.join()); assert.ok(pedidos.some((p) => p.includes('destinatario')), 'passou pelo Maestro'); const n = pedidos.length;
   const j = await boot(); assert.equal(pedidos.length, n, 'não repete'); const a = ALERTAS.gestor({ dias: j.dias, usuarios: j.usuarios, empresas: j.config.empresas, resp: j.alertaRespostas, hoje: j.hoje }).find((x) => x.tipo === 'taxa_queda'); assert.equal(ALERTAS.texto(a, j.alertaTextos).ia, true); assert.match(ALERTAS.texto(a, j.alertaTextos).contexto, /pode ter relação/);
-  DB._db.exec('DELETE FROM alerta_textos'); saida = '{"contexto":"Caiu 77 pontos.","sugestao":"x"}'; await boot(); const t = ALERTAS.texto(a, (await boot()).alertaTextos); assert.match(t.contexto, /67% dos insucessos/); assert.equal(t.sugestao, a.sug);
+  DB._db.exec('DELETE FROM alerta_textos'); saida = '{"veredito":"aprovado","contexto":"Caiu 77 pontos.","sugestao":"x"}'; await boot(); const t = ALERTAS.texto(a, (await boot()).alertaTextos); assert.match(t.contexto, /67% dos insucessos/); assert.equal(t.sugestao, a.sug);
   DB._db.exec("DELETE FROM alerta_textos; UPDATE meta SET valor='2026-12-17|60' WHERE chave='ia_uso'"); const m = pedidos.length; await boot(); assert.equal(pedidos.length, m, 'limite diário');
 });
 await T('6h: um resumo por gestor, não repete no mesmo dia, IA fora do ar não impede', async () => {
