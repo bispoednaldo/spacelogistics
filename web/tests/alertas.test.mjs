@@ -99,6 +99,6 @@ await T('6h: um resumo por gestor, não repete no mesmo dia, IA fora do ar não 
   DB._db.prepare("INSERT INTO aparelhos (id,usuario_id,tipo,destino,p256dh,auth) VALUES ('a',?,'web','https://fcm.googleapis.com/x',?,?)").run(u, Buffer.from(await crypto.subtle.exportKey('raw', par.publicKey)).toString('base64url'), Buffer.alloc(16, 1).toString('base64url'));
   DB._db.exec("DELETE FROM meta WHERE chave='ia_uso'"); env.AI = { run: async () => { throw new Error('fora'); } }; push = [];
   const t = Date.UTC(2026, 11, 17, 9); let r = await agenda(env, t); assert.equal(r.gestores, 1); assert.equal(r.avisos, 1); assert.equal(push.length, 1);
-  assert.deepEqual(await agenda(env, t), { repetida: true }); assert.equal(push.length, 1); r = await agenda(env, t + 864e5); assert.equal(r.avisos, 1);
+  assert.deepEqual(await agenda(env, t), { repetida: true }); assert.equal(push.length, 1); r = await agenda(env, t + 864e5); assert.equal(r.avisos, 0, 'ninguém lançou o dia anterior: não envia nada'); assert.equal(r.gestores, 0); assert.equal(push.length, 1);
 });
 console.log(`\n${ok} testes de alertas OK`);
