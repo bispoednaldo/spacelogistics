@@ -432,7 +432,7 @@ document.addEventListener('input',ev=>{if(isDesk()&&ev.target&&ev.target.id==='d
 document.addEventListener('change',ev=>{const t=ev.target;if(!isDesk()||!t)return;if(t.id==='dx-e'){dkDEmp=t.value;dkDLim=100;dkDiasTab()}else if(t.id==='dx-p'){dkDPer=t.value;dkDLim=100;dkDiasTab()}});
 
 // atalhos de teclado (só no desktop do gestor, fora de campos de texto e de janelas abertas)
-const DK_ATALHOS='Atalhos: N registrar dia · ← → mês · 1 a 6 seções · / buscar em Dias · ? esta ajuda';
+const DK_ATALHOS='Atalhos: N registrar dia · setas esquerda e direita trocam o mês · 1 a 6 seções · / buscar em Dias · ? esta ajuda';
 document.addEventListener('keydown',ev=>{
   if(!isDesk()||ev.ctrlKey||ev.metaKey||ev.altKey)return;
   const t=ev.target,tag=t&&t.tagName;if(tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT'||(t&&t.isContentEditable))return;

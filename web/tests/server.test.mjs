@@ -232,7 +232,7 @@ await T('manutenção apaga o que venceu; /saude (gestor) e erro com identificad
 await T('histórico de edições: quem, quando, o quê; só gestor vê; reenvio igual não duplica', async () => {
   assert.equal((await call('carlos@x.com', 'GET', '/api/auditoria')).j.erro, 'so_gestor');
   let a = (await call('chefe@x.com', 'GET', `/api/auditoria?mot=${idCar}&data=2026-12-04`)).j.itens;
-  assert.equal(a.length, 2); assert.equal(a[0].por_nome, 'Carlos'); assert.match(a[0].resumo, /Editou o dia: .*pacotes 10→12/); assert.equal(a[1].por_nome, 'chefe'); assert.match(a[1].resumo, /Criou o dia: 10 pacotes, ganho R\$ 70,00/);
+  assert.equal(a.length, 2); assert.equal(a[0].por_nome, 'Carlos'); assert.match(a[0].resumo, /Editou o dia: .*pacotes de 10 para 12/); assert.equal(a[1].por_nome, 'chefe'); assert.match(a[1].resumo, /Criou o dia: 10 pacotes, ganho R\$ 70,00/);
   assert.ok(a[0].em && a[0].acao === 'dia');
   const n0 = (await call('chefe@x.com', 'GET', '/api/auditoria?limite=200')).j.itens.length;
   await call('carlos@x.com', 'PUT', `/api/dias/${idCar}/2026-12-04`, { rotas: [{ emp: 'ea', ent: 12, fal: 1 }] });
@@ -326,7 +326,7 @@ await T('despesas nunca ficam no D1 nem chegam ao gestor (dia, boot, /dias, back
   // texto antigo do histórico é limpo na leitura
   await env.DB.prepare("INSERT INTO auditoria (por_id,por_nome,acao,resumo) VALUES ('x','x','dia','Editou o dia: pacotes 1→2; despesas R$ 0,00→R$ 40,00; km 1→2')").run();
   const h = (await call('g2@x.com', 'GET', '/api/auditoria?limite=200')).j.itens.map((i) => i.resumo).join('|');
-  assert.equal(h.includes('despesas'), false); assert.match(h, /pacotes 1→2.*km 1→2/);
+  assert.equal(h.includes('despesas'), false); assert.match(h, /pacotes 1 para 2.*km 1 para 2/);
 });
 
 await T('tabelas próprias: empresas, regras, vínculos e o dia em colunas (sem JSON)', async () => {

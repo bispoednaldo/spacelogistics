@@ -279,10 +279,10 @@ function resumoDia(a, b) {
   if (!a && b) return `Criou o dia: ${b.ent} pacotes, ganho ${brl(b.gan)}`;
   if (a && !b) return `Excluiu o dia: ${a.ent} pacotes, ganho ${brl(a.gan)}`;
   const m = [];
-  if (a.ent !== b.ent) m.push(`pacotes ${a.ent}→${b.ent}`);
-  if (a.fal !== b.fal) m.push(`insucessos ${a.fal}→${b.fal}`);
-  if (Math.abs((a.gan || 0) - b.gan) > 0.004) m.push(`ganho ${brl(a.gan)}→${brl(b.gan)}`);
-  if (a.hr !== b.hr) m.push(`horas ${CALC.fmtH(a.hr)}→${CALC.fmtH(b.hr)}`);
+  if (a.ent !== b.ent) m.push(`pacotes de ${a.ent} para ${b.ent}`);
+  if (a.fal !== b.fal) m.push(`insucessos de ${a.fal} para ${b.fal}`);
+  if (Math.abs((a.gan || 0) - b.gan) > 0.004) m.push(`ganho de ${brl(a.gan)} para ${brl(b.gan)}`);
+  if (a.hr !== b.hr) m.push(`horas de ${CALC.fmtH(a.hr)} para ${CALC.fmtH(b.hr)}`);
   return 'Editou o dia: ' + (m.length ? m.join('; ') : 'ajustes nas rotas');
 }
 // comando de auditoria (vai junto com a alteração, na mesma transação)
@@ -295,7 +295,7 @@ function resumoConfig(a, b) {
   b.empresas.forEach((e) => {
     const o = am[e.id];
     if (!o) { out.push('nova empresa ' + e.nome); return; }
-    const ch = ['nome', 'un', 'fx', 'metaGanho', 'metaSuc'].filter((f) => o[f] !== e[f]).map((f) => `${ROTULO[f]} ${o[f]}→${e[f]}`);
+    const ch = ['nome', 'un', 'fx', 'metaGanho', 'metaSuc'].filter((f) => o[f] !== e[f]).map((f) => `${ROTULO[f]} de ${o[f]} para ${e[f]}`);
     if (JSON.stringify(o.regras) !== JSON.stringify(e.regras)) ch.push('regras de bônus');
     if (ch.length) out.push(e.nome + ': ' + ch.join(', '));
   });
@@ -1027,7 +1027,7 @@ export async function handle(request, env, ctx) {
       if (data) { w.push('data=?'); a.push(data); }
       if (antes) { w.push('id<?'); a.push(antes); }
       const r = (await env.DB.prepare(`SELECT id,em,por_id,por_nome,alvo_id,data,acao,resumo FROM auditoria ${w.length ? 'WHERE ' + w.join(' AND ') : ''} ORDER BY id DESC LIMIT ${lim + 1}`).bind(...a).all()).results;
-      return J({ itens: r.slice(0, lim).map((x) => ({ ...x, resumo: String(x.resumo || '').replace(/;? ?despesas R\$[^;|]*/g, '') })), mais: r.length > lim });
+      return J({ itens: r.slice(0, lim).map((x) => ({ ...x, resumo: String(x.resumo || '').replace(/;? ?despesas R\$[^;|]*/g, '').replace(/→/g, ' para ') })), mais: r.length > lim });
     }
 
     // POST /api/recalcular  (gestor): refaz bônus e ganho de todos os dias com as regras atuais
@@ -1050,7 +1050,7 @@ export async function handle(request, env, ctx) {
           if (Math.abs(b.gan - (+a.gan || 0)) > 0.004 || estavel(b.bonE) !== estavel(a.bonE)) {
             if (fechados.has(mes)) { preservados++; continue; } // mês fechado não muda em lote
             itens.push({ id: r.mot, data: r.data, dia: b, v: r.atualizado,
-              aud: audCmd(env, eu, { acao: 'recalcular', alvo: r.mot, data: r.data, resumo: `Recalculou o bônus: ganho ${brl(a.gan)}→${brl(b.gan)}`, antes: semDesp(a), depois: b }) });
+              aud: audCmd(env, eu, { acao: 'recalcular', alvo: r.mot, data: r.data, resumo: `Recalculou o bônus: ganho de ${brl(a.gan)} para ${brl(b.gan)}`, antes: semDesp(a), depois: b }) });
           }
         }
         const R = await gravarGuardado(env, itens);
