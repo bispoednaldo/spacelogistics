@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import ALERTAS from '../public/lib/alertas.js';
 import { handle, _limpaLimite } from '../server/api.js';
-import { agenda } from '../server/agenda.js';
+import { agenda, avisoFechamento } from '../server/agenda.js';
 import { textoOk, lerResposta, maestro, problemas } from '../server/ia.js';
 import { novoD1, comVersao } from './d1shim.mjs';
 import { criarEmissor } from './jwt.mjs';
@@ -100,5 +100,11 @@ await T('6h: um resumo por gestor, não repete no mesmo dia, IA fora do ar não 
   DB._db.exec("DELETE FROM meta WHERE chave='ia_uso'"); env.AI = { run: async () => { throw new Error('fora'); } }; push = [];
   const t = Date.UTC(2026, 11, 17, 9); let r = await agenda(env, t); assert.equal(r.gestores, 1); assert.equal(r.avisos, 1); assert.equal(push.length, 1);
   assert.deepEqual(await agenda(env, t), { repetida: true }); assert.equal(push.length, 1); r = await agenda(env, t + 864e5); assert.equal(r.avisos, 0, 'ninguém lançou o dia anterior: não envia nada'); assert.equal(r.gestores, 0); assert.equal(push.length, 1);
+  // k(21) = segunda, sem lançamento no domingo: só o fechamento da semana; na segunda seguinte não houve semana e nada sai
+  r = await agenda(env, Date.UTC(2026, 11, 21, 9)); assert.equal(r.avisos, 1); assert.equal(push.length, 2); r = await agenda(env, Date.UTC(2026, 11, 28, 9)); assert.equal(r.avisos, 0); assert.equal(push.length, 2);
+  const S = (dias, hoje) => avisoFechamento(ALERTAS.resumo({ dias, usuarios: U, hoje }));
+  let f = S(queda, '2026-12-21'); assert.equal(f.titulo, 'Fechamento da semana'); assert.match(f.texto, /^175 pacotes · /); assert.doesNotMatch(f.texto, /Nenhum dia|pendência/);
+  f = S(base, '2026-12-16'); assert.equal(f.titulo, 'Fechamento da quinzena'); assert.equal(f.texto, 'Quinzena encerrada com 6 dias lançados. Veja o fechamento no app.'); assert.equal(S(base, '2026-12-17'), null);
+  f = S(mk([[25, 50, 1], [27, 50, 1]], 'z').map((x) => ({ ...x, data: x.data.replace('2026-12', '2027-01') })), '2027-02-01'); assert.equal(f.titulo, 'Fechamento da semana e da quinzena'); assert.doesNotMatch(f.texto, /R\$/);
 });
 console.log(`\n${ok} testes de alertas OK`);

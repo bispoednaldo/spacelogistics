@@ -31,7 +31,7 @@ Os avisos não trazem valores em dinheiro, porque aparecem na tela bloqueada. Se
 
 ## Resumo das 6h
 
-Sai do Worker `spacelogistics-agenda` (pasta `agenda/`), porque o Pages não tem agendador. Roda às 9h UTC, usa o mesmo banco e precisa do próprio segredo `FCM_CONTA` para avisar o app Android; sem ele, só o navegador recebe. Repetir a execução no mesmo dia não envia de novo. Se ninguém lançou o dia anterior, nenhuma notificação sai, nem na segunda ou na virada da quinzena.
+Sai do Worker `spacelogistics-agenda` (pasta `agenda/`), porque o Pages não tem agendador. Roda às 9h UTC, usa o mesmo banco e precisa do próprio segredo `FCM_CONTA` para avisar o app Android; sem ele, só o navegador recebe. Repetir a execução no mesmo dia não envia de novo. Se ninguém lançou o dia anterior, nenhuma notificação sai. Exceção para o gestor: na segunda e nos dias 1 e 16, se houve lançamento no período, vai só o fechamento da semana ou da quinzena.
 
 ## Alertas e IA
 
