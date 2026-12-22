@@ -83,7 +83,7 @@ export function Campo({ rotulo, erro, style, ...p }: TextInputProps & { rotulo: 
     <View style={[{ flexShrink: 0 }, style as any]}>
       <Text maxFontSizeMultiplier={1.5} style={s.rot}>{rotulo}</Text>
       <TextInput maxFontSizeMultiplier={1.5} placeholderTextColor={C.mut} accessibilityLabel={msg ? `${rotulo}, ${msg}` : rotulo} accessibilityState={{ disabled: p.editable === false }} {...p}
-        style={[s.input, !!msg && { borderColor: C.err, borderWidth: 2 }, p.editable === false && { backgroundColor: C.bg, color: C.mut }]} />
+        style={[s.input, p.multiline && { minHeight: 96, paddingVertical: 10, lineHeight: 22 }, !!msg && { borderColor: C.err, borderWidth: 2 }, p.editable === false && { backgroundColor: C.bg, color: C.mut }]} />
       {msg ? <Text maxFontSizeMultiplier={1.5} accessibilityLiveRegion="polite" style={{ fontFamily: F.tm, fontSize: 13, color: C.errText, marginTop: E.s1 }}>{msg}</Text> : null}
     </View>
   );

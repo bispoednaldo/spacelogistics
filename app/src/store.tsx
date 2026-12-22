@@ -428,6 +428,20 @@ function useStore() {
       return false;
     }
   };
+  // mensagens do gestor para os motoristas (não entram na fila: sem conexão, mostra o erro)
+  const mudarBoot = async (f: (b: Boot) => Boot) => { setBoot((b) => (b ? f(b) : b)); await atualizarCache(f); };
+  const enviarRecado = async (id: string, para: string[], texto: string): Promise<{ ok: boolean; semAviso: string[]; msg?: string }> => {
+    try { const r = await api('POST', '/recados', { id, para, texto }); await mudarBoot((b) => ({ ...b, recadosEnviados: r.recadosEnviados })); return { ok: true, semAviso: r.semAviso || [] }; }
+    catch (e) { return { ok: false, semAviso: [], msg: msgErro(e) }; }
+  };
+  const apagarRecado = async (id: string) => {
+    try { const r = await api('DELETE', `/recados/${id}`); await mudarBoot((b) => ({ ...b, recadosEnviados: r.recadosEnviados })); }
+    catch (e) { avisar('Não foi possível apagar', errMsg(e)); }
+  };
+  const lerRecado = async (id: string) => {
+    try { const r = await api('PUT', `/recados/${id}/lido`); await mudarBoot((b) => ({ ...b, recados: (b.recados || []).map((x) => (x.id === id ? { ...x, lido: r.lido } : x)) })); }
+    catch (e) { avisar('Não foi possível concluir', errMsg(e)); if (e instanceof ApiErr && e.tipo === 'http') await carregar(); }
+  };
   // resp: 'resolvido' | 'inutil' | '' (desfaz)
   const responderAlerta = async (a: Alerta, resp: Resposta['resp'] | '', motivo = ''): Promise<boolean> => {
     try {
@@ -471,7 +485,7 @@ function useStore() {
   const trocarModo = async (mot: boolean) => { await AsyncStorage.setItem('modo_' + eu!.id, mot ? 'motorista' : 'gestor'); setModoMot(mot); };
 
   return { fase, erro, boot, eu: eu!, gestor, modoMot, trocarModo, empresas, registros, desp, restaurarDesp, copiaDesp, pend, recus, pausa, enviarAgora, mesEstado, resolver, versao, offline, base, ultimo, login, sair, acessarDeNovo, trocarConta, cancelarEntrada, carregar,
-    hoje, agora, rota, salvarRota, alertas, resumoDia, responderAlerta, pendencias, motivosDe, conferir, garantirMes, nome, diaEVersao, meta, metaPend, salvarMeta, pagamentos, marcarPagamento, pagarVarios, salvarDia, excluirDia, travado, acao, ontem: () => somaDia(hoje(), -1) };
+    hoje, agora, rota, salvarRota, alertas, resumoDia, responderAlerta, enviarRecado, apagarRecado, lerRecado, pendencias, motivosDe, conferir, garantirMes, nome, diaEVersao, meta, metaPend, salvarMeta, pagamentos, marcarPagamento, pagarVarios, salvarDia, excluirDia, travado, acao, ontem: () => somaDia(hoje(), -1) };
 }
 const Ctx = createContext<ReturnType<typeof useStore>>(null as any);
 export const StoreProvider = ({ children }: { children: React.ReactNode }) => <Ctx.Provider value={useStore()}>{children}</Ctx.Provider>;

@@ -24,10 +24,11 @@ O arquivo do passo 3 dá acesso de envio: não vai para o repositório nem para 
 | Motorista pede para editar um dia | Gestores |
 | Gestor libera ou recusa o pedido | O motorista |
 | Quinzena marcada como paga | O motorista |
+| Gestor envia uma mensagem na tela Alertas | Os motoristas escolhidos (o texto aparece na notificação) |
 | Todo dia às 6h: resumo do dia anterior | Gestores |
 | Às 6h, se bateu recorde no dia anterior ou, na segunda, se a taxa subiu | O motorista |
 
-Os avisos não trazem valores em dinheiro, porque aparecem na tela bloqueada. Se o envio falhar, a ação continua valendo.
+Os avisos automáticos não trazem valores em dinheiro, porque aparecem na tela bloqueada. Se o envio falhar, a ação continua valendo.
 
 ## Resumo das 6h
 

@@ -39,6 +39,7 @@ export const MSG: Record<string, string> = {
   ultimo_gestor: 'É preciso manter pelo menos um gestor ativo.', tem_registros: 'Este usuário tem registros. Desative-o em vez de excluir.',
   empresa_nao_liberada: 'Empresa não liberada para o motorista.', empresa_invalida: 'Empresa inexistente. Atualize os dados.', so_gestor: 'Apenas gestores podem fazer isso.',
   mes_fechado: 'Mês fechado. Peça ao gestor para liberar.', retroativo: 'Lançamento retroativo: peça ao gestor para liberar este dia.',
+  recado_texto: 'Escreva a mensagem, com até 300 caracteres.', recado_destino: 'Escolha ao menos um motorista.', recado_invalido: 'Não foi possível enviar. Tente de novo.',
   motivo_obrigatorio: 'Informe o motivo.',
   conflito: 'Este dia foi alterado em outro aparelho. Abra-o de novo e confira.',
   conflito_config: 'As empresas foram alteradas por outra pessoa enquanto você editava. Os dados foram atualizados: abra a empresa de novo e refaça a sua alteração.',

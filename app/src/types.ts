@@ -16,4 +16,7 @@ export type Boot = {
   // ausentes em boot antigo ou guardado no aparelho: tratar como indefinido
   metaPessoal?: MetaPessoal | null; pagamentos?: Pagamento[]; conferidos?: { mot: string; data: string; v: string }[];
   alertaTextos?: TextoIA[]; alertaRespostas?: Resposta[];
+  recados?: Recado[]; recadosEnviados?: RecadoEnviado[];
 };
+export type Recado = { id: string; texto: string; de: string; em: string; lido: string | null };
+export type RecadoEnviado = { id: string; texto: string; de: string; em: string; para: { mot: string; lido: string }[] };

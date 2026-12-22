@@ -85,6 +85,7 @@ const MSG={email_invalido:'E-mail inválido.',sem_perfil:'Marque pelo menos um p
   so_proprios_dados:'Você só pode alterar os seus próprios registros.',sem_rotas:'Inclua ao menos uma rota.',backup_invalido:'Backup inválido.',motorista_inexistente:'Motorista não encontrado.',
   horario_invalido:'Horário inválido. Use de 00:00 a 23:59.',jornada_impossivel:'As rotas somam mais de 24 horas. Confira início e término.',data_futura:'Essa data ainda não chegou.',
   erro_interno:'O servidor não conseguiu gravar este envio.',config_invalida:'Configuração inválida. Recarregue a página.',
+  recado_texto:'Escreva a mensagem, com até 300 caracteres.',recado_destino:'Escolha ao menos um motorista.',recado_invalido:'Não foi possível enviar. Atualize a página e tente de novo.',
   pedido_inexistente:'Este pedido já foi respondido.',aparelho_invalido:'Este navegador não foi aceito para notificações.',motivo_obrigatorio:'Informe o motivo do pedido.',mes_fechado:'Este mês está fechado. Peça ao gestor para liberar a edição.',retroativo:'Lançamento retroativo: peça ao gestor para liberar este dia.',periodo_invalido:'Período inválido.',mes_invalido:'Mês inválido.',escopo_invalido:'Escolha dia, semana ou mês.',data_invalida:'Data inválida.',conflito:'Este dia foi alterado em outro lugar.',data_ocupada:'Já existe um registro na nova data. Abra-o para editar.',
   csrf:'Requisição recusada. Atualize a página.',grande:'Arquivo grande demais.',
   meta_invalida:'Meta inválida. Confira os valores.',quinzena_invalida:'Quinzena inválida.',pago_invalido:'Pedido de pagamento inválido.',mes_futuro:'Esse mês ainda não chegou.',valor_invalido:'Valor pago inválido.',valor_implausivel:'Valor fora do permitido.',
@@ -268,7 +269,7 @@ document.addEventListener('click',async ev=>{
   await flush();await carregar(true);
 });
 // versão do aplicativo web (a mesma do cache em sw.js; um teste confere que as duas andam juntas)
-const WEB_VERSAO='p89';
+const WEB_VERSAO='p90';
 // nova versão do app: o service worker novo assumiu o controle; avisa e deixa recarregar quando não há formulário aberto
 let novaVersaoAvisada=false;
 function avisarNovaVersao(){

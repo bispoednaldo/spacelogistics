@@ -30,14 +30,14 @@ function resumoHtml(r){
 }
 // Início: o alerta mais importante (motorista) ou o resumo de ontem em uma linha e o alerta mais importante (gestor)
 function cartaoAlertas(){
-  const L=alertas(),r=resumoDia(),tem=r&&!r.vazio;if(!L.length&&!tem)return '';
-  const todos=L.length>1||tem;
-  return `<section class="card alc" aria-labelledby="alc-t"><div class="row sp"><b id="alc-t">${ic('ideia')} Alertas${L.length?' · '+L.length:''}</b>${todos?`<button type="button" class="lnk" data-ir="ale" aria-label="Ver todos os alertas">Ver todos</button>`:''}</div>${tem?`<p class="mut" style="margin:0 0 var(--s2)">${esc(r.titulo)}: ${esc(r.dia)}</p>`:''}${L.length?alertaHtml(L[0],''):''}</section>`;
+  const L=alertas(),r=resumoDia(),tem=r&&!r.vazio,R=msgNovos(),n=L.length+R.length;if(!n&&!tem)return '';
+  const todos=n>1||tem;
+  return `<section class="card alc" aria-labelledby="alc-t"><div class="row sp"><b id="alc-t">${ic('ideia')} Alertas${n?' · '+n:''}</b>${todos?`<button type="button" class="lnk" data-ir="ale" aria-label="Ver todos os alertas">Ver todos</button>`:''}</div>${tem?`<p class="mut" style="margin:0 0 var(--s2)">${esc(r.titulo)}: ${esc(r.dia)}</p>`:''}${R.length?recadoHtml(R[0],''):L.length?alertaHtml(L[0],''):''}</section>`;
 }
 function renderAle(){
   const L=alertas(),r=resumoDia();
   $('#v-ale').innerHTML=(isG()?'<h2>Alertas</h2>':`<div class="destp"><button type="button" class="dvolta" data-ir="res" aria-label="Voltar ao Início">${ic('left')}</button><h2>Alertas</h2></div>`)
-    +`<div class="ale-l">${r?resumoHtml(r):''}${L.map(a=>alertaHtml(a)).join('')||`<div class="card pdz" role="status">${ic('feito')}<b>Nenhum alerta novo. Quando algo mudar, aparece aqui.</b></div>`}</div>`
+    +`<div class="ale-l">${r?resumoHtml(r):''}${isG()?msgForm():msgNovos().map(x=>recadoHtml(x)).join('')}${L.map(a=>alertaHtml(a)).join('')||(msgNovos().length?'':`<div class="card pdz" role="status">${ic('feito')}<b>Nenhum alerta novo. Quando algo mudar, aparece aqui.</b></div>`)}${isG()?'':msgLidos()}</div>`
     +`<p class="mut ale-n">Os números são calculados pelo sistema. O contexto e as sugestões podem ser escritos por IA.</p>`;
 }
 const aleRepinta=()=>{render();if(aleFoco){const x=document.querySelector(aleFoco);if(x)x.focus({preventScroll:true});aleFoco=''}};

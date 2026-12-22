@@ -35,7 +35,7 @@ export default function CartaoNotificacoes() {
       <TI n="sino" size={16}>Notificações</TI>
       {bloq ? <TI n="alerta" v="t" cor={C.warnText}>{BLOQ}</TI> : null}
       {semEnvio ? <T v="mut">{G ? 'O envio para o app ainda não está configurado.' : 'Os avisos do gestor ainda não estão configurados.'}</T> : <>
-        <T v="mut">{G ? 'Receba um aviso quando chegar um pedido de liberação.' : 'Receba um aviso quando o gestor responder um pedido seu ou marcar a sua quinzena como paga.'}</T>
+        <T v="mut">{G ? 'Receba um aviso quando chegar um pedido de liberação.' : 'Receba um aviso quando o gestor mandar uma mensagem, responder um pedido seu ou marcar a sua quinzena como paga.'}</T>
         {ativo ? <>
           <Botao tipo="sec" titulo="Enviar um teste" onPress={() => fazer(async () => { if (!(await api('POST', '/avisos/teste')).ok) throw new Error('falha'); }, 'Teste enviado.')} />
           <Botao tipo="sec" titulo="Desativar neste aparelho" onPress={async () => { if (await fazer(() => desativarAvisos(u), 'Notificações desativadas.')) setAtivo(false); }} />

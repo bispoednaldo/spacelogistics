@@ -69,6 +69,10 @@ export const TABELAS = [
      resp TEXT NOT NULL, motivo TEXT NOT NULL DEFAULT '', em TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY (usuario_id, chave))`,
   `CREATE TABLE IF NOT EXISTS alerta_textos (usuario_id TEXT NOT NULL, chave TEXT NOT NULL, marca TEXT NOT NULL,
      contexto TEXT NOT NULL DEFAULT '', sugestao TEXT NOT NULL DEFAULT '', em TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY (usuario_id, chave))`,
+  // mensagens do gestor para os motoristas: uma linha por destinatário, com a hora da leitura
+  `CREATE TABLE IF NOT EXISTS recados (lote TEXT NOT NULL, para_id TEXT NOT NULL, de_id TEXT NOT NULL, de_nome TEXT NOT NULL DEFAULT '',
+     texto TEXT NOT NULL, em TEXT NOT NULL DEFAULT (datetime('now')), lido TEXT, PRIMARY KEY (lote, para_id))`,
+  'CREATE INDEX IF NOT EXISTS ix_rec_para ON recados(para_id, em)',
   // aparelhos que recebem notificação: navegador (web) ou app Android (fcm)
   `CREATE TABLE IF NOT EXISTS aparelhos (id TEXT PRIMARY KEY, usuario_id TEXT NOT NULL, tipo TEXT NOT NULL, destino TEXT NOT NULL,
      p256dh TEXT NOT NULL DEFAULT '', auth TEXT NOT NULL DEFAULT '', visto TEXT NOT NULL DEFAULT (datetime('now')))`,
@@ -99,7 +103,8 @@ export const TABELAS = [
 // 5 = tabela conferencias (só acrescenta)
 // 6 = tabela aparelhos (só acrescenta)
 // 7 = tabelas alerta_respostas e alerta_textos (só acrescenta)
-export const VERSAO_ESQUEMA = 7;
+// 8 = tabela recados (só acrescenta)
+export const VERSAO_ESQUEMA = 8;
 
 const N = (c, p, d = 0) => `COALESCE(json_extract(${c},'${p}'),${d})`;
 const T = (c, p) => `COALESCE(json_extract(${c},'${p}'),'')`;

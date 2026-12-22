@@ -7,6 +7,7 @@ import { useNav, type Rota } from '../nav';
 import { Botao, Card, Discreto, Icone, T, TI } from '../ui';
 import { C, E } from '../theme';
 import { plural } from '../stats';
+import { CartaoRecado, EnviarRecado, RecadosLidos, recadosNovos } from '../recados';
 
 const duas = { flexDirection: 'row', flexWrap: 'wrap', gap: E.s2 } as const, meia = { flexGrow: 1, flexBasis: '45%' } as const;
 const nb = (t: string) => t.replace(/R\$ /g, 'R$\u00a0'); // valor não quebra no meio da linha
@@ -48,16 +49,16 @@ function Corpo({ a, noInicio, feito }: { a: Alerta; noInicio?: boolean; feito?: 
 
 // Início: o resumo de ontem em uma linha (gestor) e o alerta mais importante
 export function CartaoAlertas() {
-  const app = useApp(), nav = useNav(), L = app.alertas, r = app.resumoDia, tem = r && !r.vazio ? r : null;
-  if (!L.length && !tem) return null;
+  const app = useApp(), nav = useNav(), L = app.alertas, r = app.resumoDia, tem = r && !r.vazio ? r : null, R = recadosNovos(app), n = L.length + R.length;
+  if (!n && !tem) return null;
   return (
     <Card>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <TI n="ideia" size={18} style={{ fontSize: 16 }}>{L.length ? `Alertas · ${L.length}` : 'Alertas'}</TI>
-        {L.length > 1 || tem ? <Discreto titulo="Ver todos" rotulo="Ver todos os alertas" onPress={() => nav.ir({ tela: 'alertas' })} /> : null}
+        <TI n="ideia" size={18} style={{ fontSize: 16 }}>{n ? `Alertas · ${n}` : 'Alertas'}</TI>
+        {n > 1 || tem ? <Discreto titulo="Ver todos" rotulo="Ver todos os alertas" onPress={() => nav.ir({ tela: 'alertas' })} /> : null}
       </View>
       {tem ? <T v="mut">{tem.titulo}: {tem.dia}</T> : null}
-      {L.length ? <View style={{ gap: E.s3, borderTopWidth: 1, borderTopColor: C.line, paddingTop: E.s3 }}><Corpo key={L[0].chave} a={L[0]} noInicio /></View> : null}
+      {n ? <View style={{ gap: E.s3, borderTopWidth: 1, borderTopColor: C.line, paddingTop: E.s3 }}>{R.length ? <CartaoRecado key={R[0].id} r={R[0]} /> : <Corpo key={L[0].chave} a={L[0]} noInicio />}</View> : null}
     </Card>
   );
 }
@@ -84,8 +85,10 @@ export default function Alertas() {
           {n ? <Botao tipo="sec" titulo={`Ver ${plural(n, 'pendência', 'pendências')}`} onPress={() => nav.ir({ tela: 'pendencias' })} /> : null}
         </Card>
       ) : null}
+      {app.gestor ? <EnviarRecado /> : recadosNovos(app).map((x) => <Card key={x.id}><CartaoRecado r={x} /></Card>)}
       {L.map((a) => <Card key={a.chave}><Corpo a={a} feito={setFeito} /></Card>)}
-      {!L.length ? <Card><TI n="feito" size={20} cor={C.okText}>Nenhum alerta novo. Quando algo mudar, aparece aqui.</TI></Card> : null}
+      {!L.length && !recadosNovos(app).length ? <Card><TI n="feito" size={20} cor={C.okText}>Nenhum alerta novo. Quando algo mudar, aparece aqui.</TI></Card> : null}
+      {app.gestor ? null : <RecadosLidos />}
       <T v="mut">Os números são calculados pelo sistema. O contexto e as sugestões podem ser escritos por IA.</T>
     </>
   );

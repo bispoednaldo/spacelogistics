@@ -121,3 +121,8 @@ CREATE TABLE IF NOT EXISTS alerta_respostas (usuario_id TEXT NOT NULL, chave TEX
      resp TEXT NOT NULL, motivo TEXT NOT NULL DEFAULT '', em TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY (usuario_id, chave));
 CREATE TABLE IF NOT EXISTS alerta_textos (usuario_id TEXT NOT NULL, chave TEXT NOT NULL, marca TEXT NOT NULL,
      contexto TEXT NOT NULL DEFAULT '', sugestao TEXT NOT NULL DEFAULT '', em TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY (usuario_id, chave));
+
+-- mensagens do gestor para os motoristas
+CREATE TABLE IF NOT EXISTS recados (lote TEXT NOT NULL, para_id TEXT NOT NULL, de_id TEXT NOT NULL, de_nome TEXT NOT NULL DEFAULT '',
+     texto TEXT NOT NULL, em TEXT NOT NULL DEFAULT (datetime('now')), lido TEXT, PRIMARY KEY (lote, para_id));
+CREATE INDEX IF NOT EXISTS ix_rec_para ON recados(para_id, em);

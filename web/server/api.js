@@ -337,6 +337,13 @@ const resumoPag = (nome, mes, q, a, b) => {
 
 // limpeza leve (no máximo 1x por hora por instância): liberações vencidas há 30 dias, pedidos resolvidos há 90 e auditoria com mais de 730 dias (única regra de retenção)
 let ultimaManutencao = 0;
+// mensagens dos últimos 30 dias. Motorista: as que recebeu; gestor: as enviadas (por qualquer gestor), com quem já leu
+const lerRecados = async (env, uid) => (await env.DB.prepare("SELECT lote id,texto,de_nome de,em,lido FROM recados WHERE para_id=? AND em>=datetime('now','-30 day') ORDER BY em DESC, lote LIMIT 20").bind(uid).all()).results;
+async function lerEnviados(env) {
+  const r = (await env.DB.prepare("SELECT lote,para_id,de_nome,texto,em,lido FROM recados WHERE lote IN (SELECT lote FROM recados WHERE em>=datetime('now','-30 day') GROUP BY lote ORDER BY MAX(em) DESC, lote LIMIT 20) ORDER BY em DESC, lote, para_id").all()).results, m = new Map();
+  r.forEach((x) => { if (!m.has(x.lote)) m.set(x.lote, { id: x.lote, texto: x.texto, de: x.de_nome, em: x.em, para: [] }); m.get(x.lote).para.push({ mot: x.para_id, lido: x.lido || '' }); });
+  return [...m.values()];
+}
 async function manutencao(env) {
   if (Date.now() - ultimaManutencao < 3600e3) return;
   ultimaManutencao = Date.now();
@@ -346,6 +353,7 @@ async function manutencao(env) {
       env.DB.prepare("DELETE FROM pedidos_liberacao WHERE status<>'aberto' AND criado < datetime('now','-90 day')"),
       env.DB.prepare("DELETE FROM auditoria WHERE em < datetime('now','-730 day')"),
       env.DB.prepare("DELETE FROM aparelhos WHERE visto < datetime('now','-180 day')"),
+      env.DB.prepare("DELETE FROM recados WHERE em < datetime('now','-90 day')"),
       env.DB.prepare('DELETE FROM conferencias WHERE NOT EXISTS (SELECT 1 FROM dias d WHERE d.usuario_id=conferencias.usuario_id AND d.data=conferencias.data AND d.atualizado=conferencias.versao)'),
     ]);
   } catch (e) { console.error('manutencao', e && e.message); }
@@ -555,7 +563,7 @@ export async function handle(request, env, ctx) {
       meses = meses.results; libs = libs.results; ped = ped.results;
       const fechados = fechRows.results.map((x) => x.mes);
       if (souG) await manutencao(env);
-      const [alertaTextos, alertaRespostas] = await Promise.all([lerTextos(env, eu.id), souG ? lerRespostas(env, eu.id) : []]);
+      const [alertaTextos, alertaRespostas, recados, recadosEnviados] = await Promise.all([lerTextos(env, eu.id), souG ? lerRespostas(env, eu.id) : [], souM ? lerRecados(env, eu.id) : [], souG ? lerEnviados(env) : []]);
       // textos da IA que faltam: escritos depois da resposta e mostrados na próxima abertura
       if (env.AI && ctx && ctx.waitUntil && dias.length) ctx.waitUntil((async () => {
         const hoje = hojeBR();
@@ -564,7 +572,7 @@ export async function handle(request, env, ctx) {
         return escrever(env, eu.id, 'gestor', [resumoComoAlerta(ALERTAS.resumo({ dias, usuarios, hoje }), A), ...A], { nomes, max: 3, dia: hoje });
       })().catch((e) => console.error('ia', e && e.message)));
       return J({
-        alertaTextos, ...(souG ? { alertaRespostas } : {}),
+        alertaTextos, recados, ...(souG ? { alertaRespostas, recadosEnviados } : {}),
         hoje: hojeBR(), agora: Date.now(), metaPessoal, pagamentos, ...(conferidos ? { conferidos } : {}),
         pedidos: ped.map((x) => ({ id: x.id, mot: x.mot_id, data: x.data, motivo: x.motivo, criado: x.criado, status: x.status || 'aberto' })),
         eu: uOut(eu, mapa[eu.id]), config, cv, usuarios, desde: cut, meses: meses.map((x) => x.m),
@@ -673,7 +681,7 @@ export async function handle(request, env, ctx) {
         if (tem.c > 0) return erro(409, 'tem_registros', { dias: tem.c });
         await env.DB.batch([env.DB.prepare('DELETE FROM usuario_empresas WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM metas_pessoais WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM pagamentos WHERE usuario_id=?').bind(alvo.id),
           // sem chave estrangeira: pedidos e liberações de quem saiu ficariam para sempre na tela do gestor
-          env.DB.prepare('DELETE FROM pedidos_liberacao WHERE mot_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM conferencias WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM aparelhos WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM alerta_respostas WHERE usuario_id=?1 OR alvo=?1').bind(alvo.id), env.DB.prepare('DELETE FROM alerta_textos WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM liberacoes WHERE mot_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM usuarios WHERE id=?').bind(alvo.id),
+          env.DB.prepare('DELETE FROM pedidos_liberacao WHERE mot_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM conferencias WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM aparelhos WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM alerta_respostas WHERE usuario_id=?1 OR alvo=?1').bind(alvo.id), env.DB.prepare('DELETE FROM alerta_textos WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM recados WHERE para_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM liberacoes WHERE mot_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM usuarios WHERE id=?').bind(alvo.id),
           audCmd(env, eu, { acao: 'usuario', alvo: alvo.id, resumo: `Excluiu o usuário ${alvo.nome}` })]);
         return J({ ok: true });
       }
@@ -870,6 +878,38 @@ export async function handle(request, env, ctx) {
     if (seg[0] === 'avisos' && seg[1] === 'teste' && seg.length === 2 && m === 'POST') {
       const r = await avisar(env, [eu.id], { titulo: 'Space Logistics', texto: 'As notificações estão funcionando.', ir: 'inicio', tag: 'teste' });
       return J({ ok: r.ok > 0, enviados: r.ok, falhas: r.falha });
+    }
+
+    // POST /api/recados  { id, para: [motorista], texto }  (gestor): `id` é do aparelho; reenviar o mesmo não duplica
+    if (seg[0] === 'recados' && seg.length === 1 && m === 'POST') {
+      if (!souG) return erro(403, 'so_gestor');
+      const b = await corpo(request), id = String(b.id || ''), para = [...new Set((Array.isArray(b.para) ? b.para : []).map(String))];
+      const texto = typeof b.texto === 'string' ? b.texto.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').replace(/\n{3,}/g, '\n\n').trim() : '';
+      if (!/^[\w-]{8,60}$/.test(id)) return erro(400, 'recado_invalido');
+      if (!texto || texto.length > 300) return erro(400, 'recado_texto');
+      if (!para.length || para.length > 30) return erro(400, 'recado_destino');
+      const U = (await env.DB.prepare(`SELECT id,nome FROM usuarios WHERE motorista=1 AND ativo=1 AND id IN (${para.map(() => '?').join(',')})`).bind(...para).all()).results;
+      if (U.length !== para.length) return erro(400, 'motorista_inexistente');
+      const ja = await env.DB.prepare('SELECT 1 x FROM recados WHERE lote=? LIMIT 1').bind(id).first();
+      if (ja) return J({ ok: true, repetido: true, semAviso: [], recadosEnviados: await lerEnviados(env) });
+      const de = eu.nome || 'Gestor';
+      await lote(env, [...U.map((u) => env.DB.prepare('INSERT OR IGNORE INTO recados (lote,para_id,de_id,de_nome,texto) VALUES (?,?,?,?,?)').bind(id, u.id, eu.id, de, texto)),
+        ...U.map((u) => audCmd(env, eu, { acao: 'recado', alvo: u.id, resumo: `Enviou a mensagem: ${texto.slice(0, 200)}` }))]);
+      // espera o envio: o gestor precisa saber quem não recebeu a notificação (a mensagem fica no app do mesmo jeito)
+      const R = await Promise.all(U.map(async (u) => ({ id: u.id, ok: (await avisar(env, [u.id], { titulo: `Mensagem de ${de}`, texto, ir: 'recado', tag: 'recado-' + id })).ok > 0 })));
+      return J({ ok: true, semAviso: R.filter((x) => !x.ok).map((x) => x.id), recadosEnviados: await lerEnviados(env) });
+    }
+    // PUT /api/recados/:id/lido  (motorista que recebeu)
+    if (seg[0] === 'recados' && seg[2] === 'lido' && seg.length === 3 && m === 'PUT') {
+      const r = await env.DB.prepare("UPDATE recados SET lido=COALESCE(lido,datetime('now')) WHERE lote=? AND para_id=? RETURNING lido").bind(seg[1], eu.id).first();
+      return r ? J({ ok: true, lido: r.lido }) : erro(404, 'nao_encontrado');
+    }
+    // DELETE /api/recados/:id  (gestor): apaga para todos os destinatários
+    if (seg[0] === 'recados' && seg.length === 2 && m === 'DELETE') {
+      if (!souG) return erro(403, 'so_gestor');
+      const x = await env.DB.prepare('SELECT texto FROM recados WHERE lote=? LIMIT 1').bind(seg[1]).first();
+      if (x) await lote(env, [env.DB.prepare('DELETE FROM recados WHERE lote=?').bind(seg[1]), audCmd(env, eu, { acao: 'recado', resumo: `Apagou a mensagem: ${x.texto.slice(0, 200)}` })]);
+      return J({ ok: true, recadosEnviados: await lerEnviados(env) });
     }
 
     // PUT /api/alertas  { chave, tipo, alvo, resp: 'resolvido' | 'inutil' | '', motivo? }  (gestor): '' desfaz a resposta

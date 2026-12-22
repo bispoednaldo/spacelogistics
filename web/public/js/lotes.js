@@ -104,7 +104,7 @@ async function avRenova(){
 }
 function cardAvisos(){
   const c=mk$('div',null,'card avc'),t=mk$('b');t.innerHTML=ic('sino')+' Notificações';
-  const p=[eu.gestor?'quando chegar um pedido de liberação':'',eu.motorista?'quando o gestor responder um pedido seu ou marcar a sua quinzena como paga':''].filter(Boolean).join(' e ');
+  const p=[eu.gestor?'quando chegar um pedido de liberação':'',eu.motorista?'quando o gestor mandar uma mensagem, responder um pedido seu ou marcar a sua quinzena como paga':''].filter(Boolean).join(' e ');
   const msg=mk$('div',null,'mut'),bts=mk$('div',null,'avb');msg.setAttribute('role','status');
   c.append(t,mk$('div','Receba um aviso '+p+'.','mut'),bts,msg);
   if(!isG()&&eu.motorista)c.append(mk$('div','O lembrete para lançar o dia funciona no app para Android.','mut'));
@@ -123,6 +123,7 @@ function cardAvisos(){
 async function avAbre(ir){
   if(!eu||document.querySelector('dialog[open]'))return;
   if(ir==='pendencias'&&eu.gestor&&modoP)setModo('gestor');
-  setView(ir==='alertas'?'ale':ir==='pendencias'&&isG()?'pend':ir==='dias'?'dias':'res');await carregar(true);
+  if(ir==='recado'&&eu.gestor&&eu.motorista&&!modoP)setModo('motorista');
+  setView(ir==='alertas'||ir==='recado'?'ale':ir==='pendencias'&&isG()?'pend':ir==='dias'?'dias':'res');await carregar(true);
 }
 try{navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.tipo==='aviso')avAbre(e.data.ir)})}catch(e){}
