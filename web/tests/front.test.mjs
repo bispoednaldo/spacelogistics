@@ -1337,7 +1337,7 @@ await T('p89 Alertas do gestor: resumo, texto da IA só para os mesmos números,
 });
 await T('p89 Alertas do motorista: elogio e despesas sem nada no servidor; resposta só no aparelho', async () => {
   const X = await abrir('joao@x.com'); await sleep(60); X.js(montaAle.replaceAll("m1:{", "[eu.id]:{")); X.js("(()=>{DESPL={};[['2026-11-20',50],['2026-11-28',50],['2026-12-03',50],['2026-12-15',200]].forEach(([k,v])=>DESPL[k]=[{cat:'Combustível',val:v}]);setView('ale');return 1})()"); const ped = espia(X, {});
-  assert.match(X.q('#v-ale').textContent, /Seu melhor dia!/); assert.match(X.q('#v-ale').textContent, /Despesas acima do habitual.*O maior gasto foi Combustível: R\$ 200,00/s); assert.equal(X.q('.ale-r'), null);
+  assert.match(X.q('#v-ale').textContent, /Seu melhor dia!/); assert.match(X.q('#v-ale').textContent, /Despesas acima do habitual.*O maior gasto foi Combustível: R\$\s200,00/s); assert.equal(X.q('.ale-r'), null);
   const n = X.d.querySelectorAll('.ala').length; X.btn(X.q('.ala'), 'Entendi').click(); await sleep(30); assert.equal(X.d.querySelectorAll('.ala').length, n - 1); assert.equal(ped.length, 0, 'nada vai ao servidor'); assert.equal(X.js('aleLocais().length'), 1);
   X.view('res'); assert.ok(X.q('#v-res .alc .ala')); assert.equal(X.btn(X.q('#v-res .alc'), 'Não é útil'), undefined);
 });
