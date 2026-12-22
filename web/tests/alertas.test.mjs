@@ -78,11 +78,13 @@ await T('API: responder, motivo, desfazer; só gestor; motorista não recebe res
   assert.equal((await P({ resp: '' })).j.respostas.length, 0);
 });
 await T('IA no boot: escreve depois da resposta, sem nome do motorista, uma vez; resposta ruim vira texto padrão', async () => {
-  const pedidos = []; let saida = '{"veredito":"aprovado","contexto":"A queda pode ter relação com o dia 14/12.","sugestao":"Confira os insucessos do dia 14/12."}';
-  env.AI = { run: async (m, o) => { pedidos.push(o.messages[1].content); return { choices: [{ message: { content: saida } }] }; } };
+  const pedidos = [], sistemas = []; let saida = '{"veredito":"aprovado","contexto":"A queda pode ter relação com o dia 14/12","licao":"Antes de mover a peça, olhe o tabuleiro","sugestao":"Confira os insucessos do dia 14/12."}';
+  env.AI = { run: async (m, o) => { pedidos.push(o.messages[1].content); sistemas.push(o.messages[0].content); return { choices: [{ message: { content: saida } }] }; } };
   const boot = async () => { const f = []; const r = await call('g@x.com', 'GET', '/api/boot', null, { waitUntil: (p) => f.push(p) }); await Promise.all(f); return r.j; };
   await boot(); assert.ok(pedidos.length >= 2); assert.ok(pedidos.every((p) => !p.includes('Zeddie')), pedidos.join()); assert.ok(pedidos.some((p) => p.includes('destinatario')), 'passou pelo Maestro'); const n = pedidos.length;
-  const j = await boot(); assert.equal(pedidos.length, n, 'não repete'); const a = ALERTAS.gestor({ dias: j.dias, usuarios: j.usuarios, empresas: j.config.empresas, resp: j.alertaRespostas, hoje: j.hoje }).find((x) => x.tipo === 'taxa_queda'); assert.equal(ALERTAS.texto(a, j.alertaTextos).ia, true); assert.match(ALERTAS.texto(a, j.alertaTextos).contexto, /pode ter relação/);
+  const j = await boot(); assert.equal(pedidos.length, n, 'não repete'); const a = ALERTAS.gestor({ dias: j.dias, usuarios: j.usuarios, empresas: j.config.empresas, resp: j.alertaRespostas, hoje: j.hoje }).find((x) => x.tipo === 'taxa_queda'); assert.equal(ALERTAS.texto(a, j.alertaTextos).ia, true); assert.equal(ALERTAS.texto(a, j.alertaTextos).contexto, 'A queda pode ter relação com o dia 14/12. Antes de mover a peça, olhe o tabuleiro.');
+  assert.ok(!sistemas.some((x) => /All Might|Genkai|Urahara|Shiroe|Netero|Reigen|Makarov|Hiruzen/.test(x)), 'nenhum personagem no pedido');
+  DB._db.exec("UPDATE alerta_textos SET em='2026-12-01 00:00:00'"); assert.equal((await boot()).alertaTextos.length, 0, 'estilo antigo não aparece'); assert.ok(pedidos.length > n, 'e é escrito de novo');
   DB._db.exec('DELETE FROM alerta_textos'); saida = '{"veredito":"aprovado","contexto":"Caiu 77 pontos.","sugestao":"x"}'; await boot(); const t = ALERTAS.texto(a, (await boot()).alertaTextos); assert.match(t.contexto, /67% dos insucessos/); assert.equal(t.sugestao, a.sug);
   DB._db.exec("DELETE FROM alerta_textos; UPDATE meta SET valor='2026-12-17|60' WHERE chave='ia_uso'"); const m = pedidos.length; await boot(); assert.equal(pedidos.length, m, 'limite diário');
 });
