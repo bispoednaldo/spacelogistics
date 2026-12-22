@@ -37,4 +37,8 @@ Sai do Worker `spacelogistics-agenda` (pasta `agenda/`), porque o Pages não tem
 
 `web/public/lib/alertas.js` (igual a `app/src/alertas.js`) calcula e decide o que avisar. A IA (Workers AI, cota gratuita) só reescreve o contexto e a sugestão, depois da resposta do servidor, sem receber o nome do motorista. Texto com número que não está nos dados é descartado e vale o texto padrão. Limite: 60 textos por dia. As despesas do motorista nunca saem do aparelho: os alertas sobre elas são calculados lá.
 
-Três agentes em `web/server/ia.js`: **Shidō** (mestre estrategista) escreve para o gestor, **Michi** (mestre de estrada) escreve para o motorista e o **Maestro** revisa os dois sem apagar a voz deles. A voz é inspirada nos mentores de mangá e anime, sem citar nem imitar personagem. O código lista os problemas que enxerga (número fora dos dados, causa dada como certa, diferença inventada, pressa), o Maestro corrige em até duas voltas e o código confere de novo. Reprovado, sem resposta ou ainda com problema: sai o texto padrão.
+Em `web/server/ia.js`, dois autores e um revisor, em português falado do Brasil: **Shidō** escreve para o gestor, o **Parceiro** escreve para o motorista e o **Maestro** revisa os dois. Sem provérbio, metáfora, frase de efeito ou palavra de relatório.
+
+1. O autor escreve. Se o código achar problema (número fora dos dados, repetição do que já está na tela, frase feita, causa dada como certa, pressa), o próprio autor tenta de novo.
+2. O Maestro procura erro de número, invenção, causa, sugestão, respeito ou segurança. Mexida só de gosto é ignorada, para ele não formalizar o texto.
+3. O código confere de novo. Reprovado, sem resposta ou ainda com problema: sai o texto padrão.

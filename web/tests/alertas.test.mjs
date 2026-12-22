@@ -57,10 +57,16 @@ await T('Maestro: aprova, corrige, insiste uma vez, reprova; o que sobra com err
   const roda = async (R, t, p = 'gestor') => { const v = []; const r = await maestro({ AI: { run: async (m, o) => { v.push(JSON.parse(o.messages[1].content)); const x = R[v.length - 1]; if (!x) throw new Error('fora'); return { response: x }; } } }, p, D, t); return { r, v }; };
   let x = await roda([{ veredito: 'aprovado', contexto: 'outra coisa qualquer', sugestao: 'outra coisa' }], bom); assert.deepEqual(x.r, bom, 'aprovado: texto do autor');
   x = await roda([{ veredito: 'corrigido', ...bom }], ruim); assert.deepEqual(x.r, bom); assert.match(x.v[0].problemas[0], /número que não está nos dados: 4,8/);
-  x = await roda([{ veredito: 'corrigido', motivo: 'data trocada', ...bom }, { veredito: 'corrigido', contexto: 'Falta confirmar o dia 14/12.', sugestao: bom.sugestao }], bom); assert.equal(x.r.contexto, 'Falta confirmar o dia 14/12.'); assert.match(x.v[1].problemas[0], /não corrigiu: data trocada/);
+  x = await roda([{ veredito: 'corrigido', erro: 'numero', motivo: 'data trocada', ...bom }, { veredito: 'corrigido', erro: 'numero', contexto: 'Falta confirmar o dia 14/12.', sugestao: bom.sugestao }], bom); assert.equal(x.r.contexto, 'Falta confirmar o dia 14/12.'); assert.match(x.v[1].problemas[0], /não corrigiu: data trocada/);
   assert.equal((await roda([{ veredito: 'aprovado', ...ruim }, { veredito: 'aprovado', ...ruim }], ruim)).r, null, 'aprovar com número inventado não vale'); assert.equal((await roda([{ veredito: 'reprovado', ...bom }], bom)).r, null); assert.equal((await roda([], bom)).r, null, 'sem Maestro não sai');
   assert.match(problemas({ contexto: 'A queda de 92,2% pode ter relação com a rota.', sugestao: bom.sugestao }, D)[0], /não o tamanho da mudança/); assert.deepEqual(problemas({ contexto: 'A queda para 92,2% pode ter relação com a rota.', sugestao: bom.sugestao }, D), []);
   assert.match(problemas({ contexto: 'A rota causou a queda.', sugestao: bom.sugestao }, D)[0], /causa dada como certa/); assert.equal(problemas({ contexto: 'Você foi melhor que todos.', sugestao: 'Acelere amanhã.' }, D, 'motorista').length, 2);
+  // estilo: quem cobra é o código; mexida só de gosto não vale, e "pode ser" já é hipótese
+  for (const c of ['Olhar para o horizonte e não ver o caminho é o primeiro erro.', 'O motor que trabalha demais perde o brilho.', 'A queda na performance coincide com a rota.', 'O volume não sustenta o objetivo.']) assert.match(problemas({ contexto: c, sugestao: bom.sugestao }, D).join(), /frase feita/, c);
+  assert.deepEqual(problemas({ contexto: 'O motorista mudou de rota. Pode ser isso, tá?', sugestao: bom.sugestao }, D), []);
+  x = await roda([{ veredito: 'corrigido', erro: 'nenhum', contexto: 'Verificou-se possível relação com 14/12.', sugestao: bom.sugestao }], bom); assert.deepEqual(x.r, bom);
+  const hip = { contexto: 'Pode ser a rota nova.', sugestao: bom.sugestao }; assert.deepEqual((await roda([{ veredito: 'corrigido', erro: 'causa', contexto: 'A rota mudou.', sugestao: bom.sugestao }], hip)).r, hip);
+  assert.match(problemas({ contexto: 'Caiu pra 92,2%.', sugestao: bom.sugestao }, JSON.stringify({ ja_visto: '92,2% em 4 dias.', observacoes: ['14/12'] })).join(), /repete o que já está na tela/);
 });
 
 const TEAM = 'equipe.cloudflareaccess.com', em = criarEmissor(TEAM, 'aud'); const _d = Date.now, t0 = _d(); Date.now = () => Date.UTC(2026, 11, 17, 9) + (_d() - t0);
@@ -78,11 +84,11 @@ await T('API: responder, motivo, desfazer; só gestor; motorista não recebe res
   assert.equal((await P({ resp: '' })).j.respostas.length, 0);
 });
 await T('IA no boot: escreve depois da resposta, sem nome do motorista, uma vez; resposta ruim vira texto padrão', async () => {
-  const pedidos = [], sistemas = []; let saida = '{"veredito":"aprovado","contexto":"A queda pode ter relação com o dia 14/12","licao":"Antes de mover a peça, olhe o tabuleiro","sugestao":"Confira os insucessos do dia 14/12."}';
+  const pedidos = [], sistemas = []; let saida = '{"veredito":"aprovado","contexto":"A queda pode ter relação com o dia 14/12.","sugestao":"Confira os insucessos do dia 14/12."}';
   env.AI = { run: async (m, o) => { pedidos.push(o.messages[1].content); sistemas.push(o.messages[0].content); return { choices: [{ message: { content: saida } }] }; } };
   const boot = async () => { const f = []; const r = await call('g@x.com', 'GET', '/api/boot', null, { waitUntil: (p) => f.push(p) }); await Promise.all(f); return r.j; };
   await boot(); assert.ok(pedidos.length >= 2); assert.ok(pedidos.every((p) => !p.includes('Zeddie')), pedidos.join()); assert.ok(pedidos.some((p) => p.includes('destinatario')), 'passou pelo Maestro'); const n = pedidos.length;
-  const j = await boot(); assert.equal(pedidos.length, n, 'não repete'); const a = ALERTAS.gestor({ dias: j.dias, usuarios: j.usuarios, empresas: j.config.empresas, resp: j.alertaRespostas, hoje: j.hoje }).find((x) => x.tipo === 'taxa_queda'); assert.equal(ALERTAS.texto(a, j.alertaTextos).ia, true); assert.equal(ALERTAS.texto(a, j.alertaTextos).contexto, 'A queda pode ter relação com o dia 14/12. Antes de mover a peça, olhe o tabuleiro.');
+  const j = await boot(); assert.equal(pedidos.length, n, 'não repete'); const a = ALERTAS.gestor({ dias: j.dias, usuarios: j.usuarios, empresas: j.config.empresas, resp: j.alertaRespostas, hoje: j.hoje }).find((x) => x.tipo === 'taxa_queda'); assert.equal(ALERTAS.texto(a, j.alertaTextos).ia, true); assert.equal(ALERTAS.texto(a, j.alertaTextos).contexto, 'A queda pode ter relação com o dia 14/12.');
   assert.ok(!sistemas.some((x) => /All Might|Genkai|Urahara|Shiroe|Netero|Reigen|Makarov|Hiruzen/.test(x)), 'nenhum personagem no pedido');
   DB._db.exec("UPDATE alerta_textos SET em='2026-12-01 00:00:00'"); assert.equal((await boot()).alertaTextos.length, 0, 'estilo antigo não aparece'); assert.ok(pedidos.length > n, 'e é escrito de novo');
   DB._db.exec('DELETE FROM alerta_textos'); saida = '{"veredito":"aprovado","contexto":"Caiu 77 pontos.","sugestao":"x"}'; await boot(); const t = ALERTAS.texto(a, (await boot()).alertaTextos); assert.match(t.contexto, /67% dos insucessos/); assert.equal(t.sugestao, a.sug);
