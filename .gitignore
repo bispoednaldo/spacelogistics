@@ -3,6 +3,5 @@ node_modules/
 .dev.vars
 .env*.local
 # Firebase: gravado pelo GitHub Actions a partir do segredo GOOGLE_SERVICES_JSON
-google-services.json
 # chave da conta de serviço do Firebase: nunca no repositório
 *firebase-adminsdk*.json

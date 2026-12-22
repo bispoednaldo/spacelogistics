@@ -10,13 +10,12 @@ O lembrete de lançar o dia é agendado no próprio celular e não usa servidor 
 ## Ligar o app Android
 
 1. Em console.firebase.google.com, crie um projeto (sem Google Analytics, plano Spark).
-2. Adicione um app Android com o pacote `br.com.spacelogistics.entregas` e baixe o `google-services.json`.
-3. No GitHub, em Settings > Secrets and variables > Actions, crie o segredo `GOOGLE_SERVICES_JSON` com o conteúdo desse arquivo.
-4. No Firebase, em Configurações do projeto > Contas de serviço, gere uma nova chave privada (outro arquivo JSON).
-5. No Cloudflare, no projeto do Pages, em Settings > Variables and Secrets, crie o **segredo** `FCM_CONTA` com o conteúdo desse segundo arquivo.
-6. Gere uma nova versão do app (Actions > APK Android > Run workflow) e publique de novo a web para o segredo valer.
+2. Adicione um app Android com o pacote `br.com.spacelogistics.entregas`, baixe o `google-services.json` e coloque em `app/google-services.json`. Ele só identifica o app (vai dentro do APK) e pode ficar no repositório. O segredo `GOOGLE_SERVICES_JSON` do GitHub, se existir, tem prioridade. (Já feito.)
+3. No Firebase, em Configurações do projeto > Contas de serviço, gere uma nova chave privada (outro arquivo JSON).
+4. No Cloudflare, no projeto do Pages, em Settings > Variables and Secrets, crie o **segredo** `FCM_CONTA` com o conteúdo desse segundo arquivo.
+5. Gere uma nova versão do app (Actions > APK Android > Run workflow) e publique de novo a web para o segredo valer.
 
-O arquivo do passo 4 dá acesso de envio: não vai para o repositório nem para conversas.
+O arquivo do passo 3 dá acesso de envio: não vai para o repositório nem para conversas.
 
 ## O que é enviado
 

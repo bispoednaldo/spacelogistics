@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "436681155255",
+    "project_id": "space-logistics",
+    "storage_bucket": "space-logistics.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:436681155255:android:d218987bfc809cc9a0e332",
+        "android_client_info": {
+          "package_name": "br.com.spacelogistics.entregas"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAhlwXjpWB3wRN_1ezC5e63XLw5np1j0AE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
