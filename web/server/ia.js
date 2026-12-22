@@ -1,5 +1,5 @@
 // Textos dos alertas escritos por IA (Workers AI, cota gratuita). A IA NÃO faz contas nem decide o que avisar: recebe os fatos prontos.
-// Dois agentes que escrevem e um que revisa, em português falado do Brasil: a Harpia, que fala com o gestor; o Parceiro, que fala com o motorista; e o Maestro, que confere os dois.
+// Dois agentes que escrevem e um que revisa, em português falado do Brasil: a Harpia, que fala com o gestor; o Muriqui, que fala com o motorista; e o Maestro, que confere os dois.
 // Sem provérbio, metáfora ou frase de efeito. O estilo é cobrado pelo código (problemas) e quem reescreve é o próprio autor; o Maestro só mexe em erro.
 // Nada sai sem o Maestro e sem a conferência do código. Sem o binding AI, com erro ou reprovado, valem os textos padrão.
 const MODELOS = ['@cf/google/gemma-4-26b-a4b-it', '@cf/zai-org/glm-4.7-flash'];
