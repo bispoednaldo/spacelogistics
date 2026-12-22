@@ -36,24 +36,24 @@ function render(){
   document.querySelectorAll('section[id^="v-"]').forEach(x=>x.hidden=x.id!=='v-'+view);
   if(view==='meta'&&(isG()||!eu.motorista))view='res';
   { const pf0=isG()?'g':(eu.motorista?'m':'x');document.documentElement.setAttribute('data-perfil',pf0);try{localStorage.setItem('entregas_perfil',pf0)}catch(e){} if(window.__layout)window.__layout() }
-  { const T={res:'Início',mot:'Motorista',emp:'Empresas',dias:'Dias',rel:'Relatórios',cfg:'Configurações',conta:'Conta',meta:'Meta',mais:'Mais',pend:'Pendências',des:'Meu desempenho'},pt=$('#ptit');if(pt)pt.textContent=T[view]||'' }
+  { const T={res:'Início',mot:'Motorista',emp:'Empresas',dias:'Dias',rel:'Relatórios',cfg:'Configurações',conta:'Conta',meta:'Meta',mais:'Mais',pend:'Pendências',des:'Meu desempenho',ale:'Alertas'},pt=$('#ptit');if(pt)pt.textContent=T[view]||'' }
   { const ab=$('#add');if(ab)ab.hidden=!isG()&&!(meta.empresas||[]).length }
   document.querySelectorAll('#nav [data-v]').forEach(b=>{const v=b.dataset.v;b.hidden=isG()?(v==='dias'||v==='rel'||v==='meta'):(v==='mot'||v==='emp'||v==='mais')});
   const dk=typeof isDesk==='function'&&isDesk()&&DKV.includes(view);
   $('#cbtn').hidden=isG()&&dk;$('#mpill').hidden=dk||!(isG()&&(view==='res'||view==='mot'||view==='emp'||view==='dias'));{const dm=$('#dmes');if(dm)dm.hidden=!dk}{const dp=$('#dpills');if(dp&&!dk){dp.hidden=true;dp.innerHTML=''}}
   const metb=document.querySelector('#nav [data-v="meta"]');if(metb&&!isG())metb.hidden=!eu.motorista;
   const rm=document.querySelector('[data-rs="m"]');if(rm)rm.hidden=!isG();
-  document.querySelectorAll('#nav [data-v],#cbtn,#side [data-v]').forEach(b=>{const on=b.dataset.v===view||(b.dataset.v==='mais'&&isG()&&['cfg','conta','dias','rel','pend'].includes(view))||(b.dataset.v==='res'&&view==='des');b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
+  document.querySelectorAll('#nav [data-v],#cbtn,#side [data-v]').forEach(b=>{const on=b.dataset.v===view||(b.dataset.v==='mais'&&isG()&&['cfg','conta','dias','rel','pend','ale'].includes(view))||(b.dataset.v==='res'&&(view==='des'||view==='ale'&&!isG()));b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
   pintaPend();
   if(dk){dkRender();urlGrava();return}
-  if(view==='res'||view==='des')renderRes();else if(view==='pend')renderPend();else if(view==='dias')renderDias();else if(view==='rel')fillRelMonths();else if(view==='conta')drawConta();else if(view==='meta')drawMeta();else if(view==='mot'||view==='emp')renderPf(view);;urlGrava()
+  if(view==='res'||view==='des')renderRes();else if(view==='pend')renderPend();else if(view==='ale')renderAle();else if(view==='dias')renderDias();else if(view==='rel')fillRelMonths();else if(view==='conta')drawConta();else if(view==='meta')drawMeta();else if(view==='mot'||view==='emp')renderPf(view);;urlGrava()
 }
 function setView(v){
   view=v;if(v==='res'||v==='des')resMes=hoje().slice(0,7);if(v==='mot'||v==='emp')PF[v].mes=hoje().slice(0,7);if(v==='meta')metaD=null;
   if(v==='cfg'){cfgS.eid=null;cfgS.ct='fech';openCfg()}
   if(v==='rel')syncRel();
   window.scrollTo(0,0);render();
-  { const b=document.querySelector('#nav [data-v="'+v+'"]'),t=b?b.textContent.trim():{cfg:'Configurações',conta:'Conta',dias:'Dias',rel:'Relatórios',pend:'Pendências',des:'Meu desempenho'}[v];if(t)anunciar('Tela: '+t) }
+  { const b=document.querySelector('#nav [data-v="'+v+'"]'),t=b?b.textContent.trim():{cfg:'Configurações',conta:'Conta',dias:'Dias',rel:'Relatórios',pend:'Pendências',des:'Meu desempenho',ale:'Alertas'}[v];if(t)anunciar('Tela: '+t) }
 }
 document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>setView(b.dataset.v));
 $('#mp-sel').onchange=()=>{const n=$('#mp-sel').value;

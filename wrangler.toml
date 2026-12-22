@@ -9,6 +9,10 @@ database_name = "spacelogistics"
 database_id = "ad49739f-8095-4499-a79f-25fb5a958076"
 migrations_dir = "web/migrations"
 
+# textos dos alertas (cota gratuita do Workers AI)
+[ai]
+binding = "AI"
+
 # TEAM_DOMAIN e POLICY_AUD (ou DOMINIO_EQUIPE e POLITICA_AUD) ficam como SEGREDOS no painel do Pages, não aqui.
 [vars]
 # E-mail(s) do primeiro gestor, separados por vírgula. Só vale enquanto o e-mail ainda não existe na tabela.

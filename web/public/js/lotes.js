@@ -123,6 +123,6 @@ function cardAvisos(){
 async function avAbre(ir){
   if(!eu||document.querySelector('dialog[open]'))return;
   if(ir==='pendencias'&&eu.gestor&&modoP)setModo('gestor');
-  setView(ir==='pendencias'&&isG()?'pend':ir==='dias'?'dias':'res');await carregar(true);
+  setView(ir==='alertas'?'ale':ir==='pendencias'&&isG()?'pend':ir==='dias'?'dias':'res');await carregar(true);
 }
 try{navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.tipo==='aviso')avAbre(e.data.ir)})}catch(e){}

@@ -151,7 +151,7 @@ function dkResHtml(m,comp){
   const K=[['','Pacotes entregues',num(s.ent,0),subKpi(plu(s.fal,'insucesso','insucessos'),V.ent)],[sucCls,'Taxa de sucesso',pct(s.suc),subKpi(kSuc,V.suc)]];
   if(comp)K.push(['','Ganho por pacote',vl(s.ppp),subKpi('bruto',V.ppp)],['','Pacotes por hora',isNaN(s.pph)?'—':num(s.pph,0),`${fmtH(s.hr)} trabalhadas`],['','Paradas',num(s.par,0),s.par?`${brl(s.gerPar/s.par)} brutos por parada${minParada(s)}`:'']);
   else K.push(['','Ganho por hora',vl(s.rh),subKpi(`${isNaN(s.pph)?'—':num(s.pph,0)} pacotes/h`,V.rh)],['','Ganho por parada',vl(s.rpar),porParada(s)]);
-  const kp=gsKpis(K,K.length===5?5:K.length>4?3:4),av=comp?'':(mob?avisosGestor(list):dkAvisos(list));
+  const kp=gsKpis(K,K.length===5?5:K.length>4?3:4),av=comp?'':m===hoje().slice(0,7)?cartaoAlertas():(mob?avisosGestor(list):dkAvisos(list));
   const dst=dkDestaques(rows,metaSuc),evo=H=>dkEvo(rows,m,metaSuc,mob?340:680,H||(mob?240:330));
   const muitas=!comp&&pe.filter(o=>o.rotas>0).length>1;
   let h=mob?(comp?'':cartaoPend())+av+hero+kp+dst+evo():`<div class="hy1">${hero}${kp}</div><div class="hy2"><div class="col">${av}${dst}</div>${evo()}</div>`;

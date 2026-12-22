@@ -448,7 +448,7 @@ await T('gestor: Dias e Relatórios em Mais; seções Motorista e Empresas', asy
   assert.deepEqual(vis, ['res', 'mot', 'emp', 'mais'], 'barra do gestor');
   assert.deepEqual([...G4.d.querySelectorAll('#nav .tb')].filter((b) => !b.hidden).map((b) => b.textContent.trim()), ['Início', 'Motorista', 'Empresas', 'Mais']);
   G4.view('mais'); await sleep(20);
-  assert.deepEqual([...G4.d.querySelectorAll('#v-mais .mrow b')].map((b) => b.textContent), ['Pendências', 'Dias', 'Relatórios', 'Configurações']);
+  assert.deepEqual([...G4.d.querySelectorAll('#v-mais .mrow b')].map((b) => b.textContent), ['Alertas','Pendências', 'Dias', 'Relatórios', 'Configurações']);
   G4.q('#v-mais [data-v=dias]').click(); await sleep(20); assert.equal(G4.q('#v-dias').hidden, false); assert.ok(G4.q('#nav [data-v=mais]').classList.contains('on'), 'Mais fica ativo em Dias');
   G4.view('mais'); G4.q('#v-mais [data-v=rel]').click(); await sleep(20); assert.equal(G4.q('#v-rel').hidden, false); assert.ok(G4.q('#nav [data-v=mais]').classList.contains('on'));
   // Motorista
@@ -683,7 +683,8 @@ await T('gestor: avisos tocáveis no celular abrem a ficha; Fechamento da quinze
   const X = await abrir('chefe@x.com'); X.view('res'); injeta(X);
   X.js(`(()=>{const k=hoje().slice(0,7);const R=(ent,fal)=>({emp:'a',mot:'m1',ent,fal,un:4,par:5,ini:'08:00',fim:'12:00',km:10});docs[k+'-01'].m1={ent:60,fal:40,gan:240,dep:0,hr:4,par:5,km:10,desp:[],bonL:[],rotas:[R(60,40)]};rebuild();render();return 1})()`);
   await sleep(20);
-  const tap = X.q('#v-res .warn .wi.tap'); assert.ok(tap, 'aviso tocável'); assert.equal(tap.getAttribute('role'), 'button'); tap.click(); await sleep(20);
+  assert.match(X.q('#v-res .alc').textContent, /Taxa abaixo da meta/); X.js("(()=>{const x=document.createElement('div');x.innerHTML=avisosGestor(Object.keys(docs).filter(k=>docs[k].m1).map(k=>docs[k].m1));document.querySelector('#v-res').append(x);return 1})()");
+  const tap = X.q('#v-res .warn .wi.tap'); assert.ok(tap, 'aviso tocável (meses anteriores)'); assert.equal(tap.getAttribute('role'), 'button'); tap.click(); await sleep(20);
   assert.equal(X.q('#v-mot').hidden, false, 'abre a ficha do motorista');
   X.view('rel'); await sleep(30);
   const fq = X.q('#fq'); assert.equal(fq.hidden, false); assert.match(fq.textContent, /Fechamento da quinzena/);
@@ -791,7 +792,7 @@ await T('D) Volume em queda: -25% ou mais, ≥3 dias em cada janela, por motoris
     rebuild();render();return 1})()`);
   const L = X.js('volumeQueda()'); assert.equal(JSON.stringify(L.filter((v) => v.t === 'mot').map((v) => v.id)), '["m1"]'); assert.ok(L.some((v) => v.t === 'emp' && v.id === 'a'), 'empresa também');
   const it = X.js('avisosItens([]).filter(x=>/Volume em queda/.test(x.t))'); assert.ok(it.some((x) => x.t === 'Volume em queda: Mot 1 −40% nos últimos 7 dias' && /data-dx-mot="m1"/.test(x.ak) && /25%/.test(x.tip)));
-  assert.match(X.q('#v-res').textContent, /Volume em queda: Mot 1 −40% nos últimos 7 dias/); assert.ok(X.q('#v-res .warn [title*="25%"]'));
+  assert.match(X.q('#v-res .alc').textContent, /Volume em queda.*Mot 1: 60 pacotes por dia trabalhado nos últimos 7 dias\. Nos 28 anteriores, 100\./s); assert.equal(X.q('#v-res .warn'), null, 'mês atual: só o cartão de alertas');
 });
 
 // ---------- p75 ----------
@@ -1319,6 +1320,26 @@ await T('p88 service worker: mostra sempre, abre a tela certa', async () => {
   vm.runInNewContext(fs.readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8'), { self, URL, location: new URL('https://a.com/'), caches: {}, console }); const vai = async (t, e) => { let p; L[t]({ ...e, waitUntil: (x) => (p = x) }); await p; };
   await vai('push', { data: { json: () => ({ titulo: 'T', texto: 'x', ir: 'dias', tag: 'a' }) } }); await vai('push', { data: null }); assert.equal(mostr[0][0], 'T'); assert.equal(mostr[0][1].data.ir, 'dias'); assert.equal(mostr[1][0], 'Space Logistics');
   const n = (ir) => ({ notification: { close() {}, data: { ir } } }); await vai('notificationclick', n('pendencias')); assert.equal(abertas[0], './#v=pend'); cs = [{ url: 'https://a.com/#v=res', focus: async () => {}, postMessage: (m) => msgs.push(m) }]; await vai('notificationclick', n('dias')); assert.equal(abertas.length, 1); assert.equal(msgs[0].ir, 'dias');
+});
+const montaAle = `(()=>{hoje=()=>'2026-12-17';const D=(k,ent,fal,nome,hr)=>{docs[k]={m1:{ent,fal,gan:ent*5,dep:0,hr:hr||8,par:0,km:0,desp:[],bonL:[],bonE:{},rotas:[{emp:'a',en:'A',mot:'m1',nome:nome||'Rota A',ent,fal,un:5}]}}};
+  docs={};[1,2,3,4,7,8].forEach(n=>D('2026-12-0'+n,97,3));D('2026-12-10',90,3,'Centro');D('2026-12-11',90,3,'Centro');D('2026-12-14',80,20,'Centro');D('2026-12-16',130,4,'Centro');
+  meta.empresas=[{id:'a',nome:'A',regras:[]}];return 1})()`;
+await T('p89 Alertas do gestor: resumo, texto da IA só para os mesmos números, motivo, desfazer, sem conexão', async () => {
+  const X = await abrir('chefe@x.com'); await sleep(60); X.js(montaAle); X.js("(USERS=[{id:'m1',nome:'Mot 1',motorista:true,ativo:true}],ultBoot={eu,alertaRespostas:[],alertaTextos:[]},setView('ale'),1)");
+  assert.match(X.q('.ale-r').textContent, /Resumo de 16\/12.*1 motorista · 130 pacotes · 97,0% de sucesso.*Destaque: Mot 1 teve o melhor dia: 130 pacotes/s); assert.match(X.q('#side [data-aln]').textContent, /^\d/);
+  const ch = X.q('.ala').dataset.ala; assert.match(ch, /^taxa_queda\|m1\|/); assert.match(X.q('.ala').textContent, /Começou a rota Centro em 10\/12/);
+  X.js(`(()=>{const a=alertas()[0];ultBoot.alertaTextos=[{chave:a.chave,marca:a.marca,contexto:'<b>Pode</b> ter relação.',sugestao:'Sugestão da IA.'}];render();return 1})()`); assert.match(X.q('.ala').textContent, /<b>Pode<\/b> ter relação\..*Sugestão da IA\./s, 'texto escapado');
+  X.js("(ultBoot.alertaTextos[0].marca='outra',render(),1)"); assert.match(X.q('.ala').textContent, /Começou a rota Centro/, 'números mudaram: texto padrão');
+  const R = { '/alertas': { ok: true, respostas: [{ chave: ch, tipo: 'taxa_queda', alvo: 'm1', resp: 'resolvido', motivo: 'rota', em: '2026-12-17 10:00:00' }] } }, ped = espia(X, R);
+  X.btn(X.q('.ala'), 'Já resolvi').click(); await sleep(20); assert.equal(ped.length, 0); X.btn(X.q('.ala'), 'Rota nova').click(); await sleep(40); assert.equal(ped[0].b.motivo, 'rota'); assert.equal(ped[0].b.resp, 'resolvido'); assert.equal(X.q(`[data-ala="${ch}"]`), null);
+  assert.match(X.q('#toast').textContent, /Alerta resolvido\./); R['/alertas'].respostas = []; X.btn(X.q('#toast'), 'Desfazer').click(); await sleep(40); assert.ok(X.q(`[data-ala="${ch}"]`));
+  X.w.__modo = 'offline'; X.js("(api=async()=>{throw new ApiErr('rede','')},1)"); X.btn(X.q('.ala'), 'Não é útil').click(); await sleep(40); assert.ok(X.q(`[data-ala="${ch}"]`)); assert.match(X.q('#toast').textContent, /Sem conexão/);
+});
+await T('p89 Alertas do motorista: elogio e despesas sem nada no servidor; resposta só no aparelho', async () => {
+  const X = await abrir('joao@x.com'); await sleep(60); X.js(montaAle.replaceAll("m1:{", "[eu.id]:{")); X.js("(()=>{DESPL={};[['2026-11-20',50],['2026-11-28',50],['2026-12-03',50],['2026-12-15',200]].forEach(([k,v])=>DESPL[k]=[{cat:'Combustível',val:v}]);setView('ale');return 1})()"); const ped = espia(X, {});
+  assert.match(X.q('#v-ale').textContent, /Seu melhor dia!/); assert.match(X.q('#v-ale').textContent, /Despesas acima do habitual.*O maior gasto foi Combustível: R\$ 200,00/s); assert.equal(X.q('.ale-r'), null);
+  const n = X.d.querySelectorAll('.ala').length; X.btn(X.q('.ala'), 'Entendi').click(); await sleep(30); assert.equal(X.d.querySelectorAll('.ala').length, n - 1); assert.equal(ped.length, 0, 'nada vai ao servidor'); assert.equal(X.js('aleLocais().length'), 1);
+  X.view('res'); assert.ok(X.q('#v-res .alc .ala')); assert.equal(X.btn(X.q('#v-res .alc'), 'Não é útil'), undefined);
 });
 console.log(`\n${ok} testes de front-end OK`);
 process.exit(0);

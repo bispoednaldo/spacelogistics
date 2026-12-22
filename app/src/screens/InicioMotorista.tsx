@@ -10,6 +10,7 @@ import { brl, diaDoInstante, somaMes } from '../format';
 import { fmtH, plural, somar } from '../stats';
 import { Destaque } from '../secoes';
 import { AvisosEnvio } from '../avisosEnvio';
+import { CartaoAlertas } from './Alertas';
 import { nomeQuinzena } from '../pendencias';
 import { encerrarRota, estadoRota, iniciarRota, minutosDe, rotaLonga } from '../rotaAtual';
 
@@ -108,6 +109,7 @@ export default function InicioMotorista() {
     <>
       <AvisosEnvio />
       <CartaoRota />
+      <CartaoAlertas />
       <AReceber />
       <Destaque rotulo="Líquido no mês" mes={mes} atual={x} anteriores={app.registros} campo="liq" anel={meta > 0 ? x.liq / meta : undefined} />
       <Card style={{ paddingVertical: 0 }}>

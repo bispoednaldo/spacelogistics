@@ -30,6 +30,7 @@ import { Conta, Mais } from './src/screens/Mais';
 import Quinzena from './src/screens/Quinzena';
 import MeuDesempenho from './src/screens/MeuDesempenho';
 import Pendencias from './src/screens/Pendencias';
+import Alertas from './src/screens/Alertas';
 import { useAvisos } from './src/avisosApp';
 
 export default function App() {
@@ -155,7 +156,7 @@ function Raiz() {
   const r = pilha[pilha.length - 1];
   definirTela(r.tela);
   const telas = { inicio: Inicio, dias: Dias, registro: Registro, metas: Metas, relatorios: Relatorios, motorista: Motorista, empresas: Empresas,
-    empresa: EditarEmpresa, usuario: EditarUsuario, mais: Mais, config: Config, conta: Conta, quinzena: Quinzena, desempenho: MeuDesempenho, pendencias: Pendencias };
+    empresa: EditarEmpresa, usuario: EditarUsuario, mais: Mais, config: Config, conta: Conta, quinzena: Quinzena, desempenho: MeuDesempenho, pendencias: Pendencias, alertas: Alertas };
   const Tela = telas[r.tela] as React.ComponentType<any>;
   // mesmos itens, ícones e ordem do menu da versão web (contorno; preenchido quando ativo)
   type Aba = [Rota['tela'], string, React.ComponentProps<typeof Icone>['n'], React.ComponentProps<typeof Icone>['n']];

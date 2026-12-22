@@ -1,0 +1,92 @@
+// Alertas: o que mudou, com contexto e sugestão. Sem conversa: a pessoa lê e age. As regras estão em alertas.js
+import React, { useState } from 'react';
+import { View } from 'react-native';
+import ALERTAS, { type Alerta } from '../alertas';
+import { useApp } from '../store';
+import { useNav, type Rota } from '../nav';
+import { Botao, Card, Discreto, Icone, T, TI } from '../ui';
+import { C, E } from '../theme';
+import { plural } from '../stats';
+
+const duas = { flexDirection: 'row', flexWrap: 'wrap', gap: E.s2 } as const, meia = { flexGrow: 1, flexBasis: '45%' } as const;
+const nb = (t: string) => t.replace(/R\$ /g, 'R$\u00a0'); // valor não quebra no meio da linha
+type Feito = { a: Alerta; t: string };
+
+function Corpo({ a, noInicio, feito }: { a: Alerta; noInicio?: boolean; feito?: (f: Feito) => void }) {
+  const app = useApp(), nav = useNav(), [escolher, setEscolher] = useState(false);
+  const t = ALERTAS.texto(a, app.boot!.alertaTextos), G = app.gestor, i = a.ir;
+  const rota: Rota = i.tela === 'dia' ? { tela: 'registro', data: i.data, mot: i.mot || app.eu.id } : i.tela === 'motorista' ? { tela: 'motorista', mot: i.mot, data: app.hoje().slice(0, 7) }
+    : i.tela === 'empresa' ? { tela: 'empresas', id: i.id, data: app.hoje().slice(0, 7) } : i.tela === 'liberacoes' ? { tela: 'config', id: 'fech' } : { tela: i.tela === 'meta' ? 'metas' : i.tela };
+  const responder = async (r: 'resolvido' | 'inutil', m = '') => { if (await app.responderAlerta(a, r, m)) feito?.({ a, t: r === 'inutil' ? 'Certo. Vou mostrar menos alertas como este.' : G ? 'Alerta resolvido.' : 'Alerta guardado.' }); };
+  const cor = a.tom === 'bom' ? C.okText : a.tom === 'atencao' ? C.warnText : C.act;
+  return (
+    <>
+      <View accessibilityRole="header" style={{ flexDirection: 'row', alignItems: 'center', gap: E.s2 }}>
+        <Icone n={a.tom === 'bom' ? 'trofeu' : a.tom === 'info' ? 'destino' : 'alerta'} size={18} cor={cor} /><T v="b" style={{ flex: 1, fontSize: 16 }}>{a.titulo}</T>
+      </View>
+      <T>{nb(a.fato)}</T>
+      {t.contexto ? <T v="mut" style={{ fontSize: 14, lineHeight: 20 }}>{nb(t.contexto)}</T> : null}
+      <View accessible accessibilityLabel={`Sugestão: ${t.sugestao}`} style={{ flexDirection: 'row', gap: E.s2 }}><View style={{ marginTop: 3 }}><Icone n="ideia" size={16} cor={C.act} /></View><T style={{ flex: 1 }}>{nb(t.sugestao)}</T></View>
+      {escolher ? (
+        <View style={{ gap: E.s2 }}>
+          <T v="mut">O que explica?</T>
+          <View style={duas}>
+            {ALERTAS.MOTIVOS.map(([k, n]) => <Botao key={k} tipo="sec" titulo={n} style={meia} onPress={() => responder('resolvido', k)} />)}
+          </View>
+          <View style={duas}><Botao tipo="sec" titulo="Sem motivo" style={meia} onPress={() => responder('resolvido')} /><Discreto titulo="Voltar" onPress={() => setEscolher(false)} /></View>
+        </View>
+      ) : <>
+        <View style={duas}>
+          {noInicio && i.tela === 'inicio' ? null : <Botao titulo={ALERTAS.ROTULO[i.tela]} style={meia} onPress={() => (i.tela === 'inicio' ? nav.aba('inicio') : nav.ir(rota))} />}
+          <Botao tipo="sec" titulo={G ? 'Já resolvi' : 'Entendi'} style={meia} onPress={() => (G ? setEscolher(true) : responder('resolvido'))} />
+        </View>
+        {noInicio ? null : <Discreto titulo="Não é útil" cor={C.mut} onPress={() => responder('inutil')} />}
+      </>}
+    </>
+  );
+}
+
+// Início: o resumo de ontem em uma linha (gestor) e o alerta mais importante
+export function CartaoAlertas() {
+  const app = useApp(), nav = useNav(), L = app.alertas, r = app.resumoDia, tem = r && !r.vazio ? r : null;
+  if (!L.length && !tem) return null;
+  return (
+    <Card>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <TI n="ideia" size={18} style={{ fontSize: 16 }}>{L.length ? `Alertas · ${L.length}` : 'Alertas'}</TI>
+        {L.length > 1 || tem ? <Discreto titulo="Ver todos" rotulo="Ver todos os alertas" onPress={() => nav.ir({ tela: 'alertas' })} /> : null}
+      </View>
+      {tem ? <T v="mut">{tem.titulo}: {tem.dia}</T> : null}
+      {L.length ? <View style={{ gap: E.s3, borderTopWidth: 1, borderTopColor: C.line, paddingTop: E.s3 }}><Corpo key={L[0].chave} a={L[0]} noInicio /></View> : null}
+    </Card>
+  );
+}
+
+export default function Alertas() {
+  const app = useApp(), nav = useNav(), L = app.alertas, r = app.resumoDia, n = app.pendencias.total;
+  const [feito, setFeito] = useState<Feito | null>(null);
+  const t = r ? ALERTAS.texto({ ...r, ctx: [], sug: '' }, app.boot!.alertaTextos) : null;
+  return (
+    <>
+      <T v="h1">Alertas</T>
+      {feito ? (
+        <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: E.s2 }}>
+          <View style={{ flex: 1 }}><TI n="check" cor={C.okText}>{feito.t}</TI></View>
+          <Discreto titulo="Desfazer" rotulo={`Desfazer: ${feito.a.titulo}`} onPress={async () => { if (await app.responderAlerta(feito.a, '')) setFeito(null); }} />
+        </View>
+      ) : null}
+      {r && t ? (
+        <Card>
+          <TI n="manha" size={20} style={{ fontSize: 16 }}>{r.titulo}</TI>
+          <T v="b">{r.dia}</T>
+          {t.contexto ? <T>{t.contexto} {t.sugestao}</T> : null}
+          {r.linhas.map((l) => <View key={l.t + l.x} style={{ borderTopWidth: 1, borderTopColor: C.line, paddingTop: E.s3 }}><T><T v="b">{l.t}:</T> {nb(l.x)}</T></View>)}
+          {n ? <Botao tipo="sec" titulo={`Ver ${plural(n, 'pendência', 'pendências')}`} onPress={() => nav.ir({ tela: 'pendencias' })} /> : null}
+        </Card>
+      ) : null}
+      {L.map((a) => <Card key={a.chave}><Corpo a={a} feito={setFeito} /></Card>)}
+      {!L.length ? <Card><TI n="feito" size={20} cor={C.okText}>Nenhum alerta novo. Quando algo mudar, aparece aqui.</TI></Card> : null}
+      <T v="mut">Os números são calculados pelo sistema. O contexto e as sugestões podem ser escritos por IA.</T>
+    </>
+  );
+}

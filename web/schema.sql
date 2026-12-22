@@ -115,3 +115,9 @@ CREATE TABLE IF NOT EXISTS conferencias (usuario_id TEXT NOT NULL, data TEXT NOT
 CREATE TABLE IF NOT EXISTS aparelhos (id TEXT PRIMARY KEY, usuario_id TEXT NOT NULL, tipo TEXT NOT NULL, destino TEXT NOT NULL,
      p256dh TEXT NOT NULL DEFAULT '', auth TEXT NOT NULL DEFAULT '', visto TEXT NOT NULL DEFAULT (datetime('now')));
 CREATE INDEX IF NOT EXISTS ix_apar_usu ON aparelhos(usuario_id);
+
+-- alertas: respostas do gestor e textos da IA
+CREATE TABLE IF NOT EXISTS alerta_respostas (usuario_id TEXT NOT NULL, chave TEXT NOT NULL, tipo TEXT NOT NULL, alvo TEXT NOT NULL,
+     resp TEXT NOT NULL, motivo TEXT NOT NULL DEFAULT '', em TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY (usuario_id, chave));
+CREATE TABLE IF NOT EXISTS alerta_textos (usuario_id TEXT NOT NULL, chave TEXT NOT NULL, marca TEXT NOT NULL,
+     contexto TEXT NOT NULL DEFAULT '', sugestao TEXT NOT NULL DEFAULT '', em TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY (usuario_id, chave));

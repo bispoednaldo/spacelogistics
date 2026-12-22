@@ -64,6 +64,11 @@ export const TABELAS = [
   // dia fora do padrão que o gestor já conferiu; vale só para aquela versão do dia (se o dia mudar, volta a pedir conferência)
   `CREATE TABLE IF NOT EXISTS conferencias (usuario_id TEXT NOT NULL, data TEXT NOT NULL, versao TEXT NOT NULL, por_id TEXT,
      em TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY (usuario_id, data))`,
+  // alertas: o que cada gestor respondeu (com o motivo) e os textos escritos pela IA
+  `CREATE TABLE IF NOT EXISTS alerta_respostas (usuario_id TEXT NOT NULL, chave TEXT NOT NULL, tipo TEXT NOT NULL, alvo TEXT NOT NULL,
+     resp TEXT NOT NULL, motivo TEXT NOT NULL DEFAULT '', em TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY (usuario_id, chave))`,
+  `CREATE TABLE IF NOT EXISTS alerta_textos (usuario_id TEXT NOT NULL, chave TEXT NOT NULL, marca TEXT NOT NULL,
+     contexto TEXT NOT NULL DEFAULT '', sugestao TEXT NOT NULL DEFAULT '', em TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY (usuario_id, chave))`,
   // aparelhos que recebem notificação: navegador (web) ou app Android (fcm)
   `CREATE TABLE IF NOT EXISTS aparelhos (id TEXT PRIMARY KEY, usuario_id TEXT NOT NULL, tipo TEXT NOT NULL, destino TEXT NOT NULL,
      p256dh TEXT NOT NULL DEFAULT '', auth TEXT NOT NULL DEFAULT '', visto TEXT NOT NULL DEFAULT (datetime('now')))`,
@@ -93,7 +98,8 @@ export const TABELAS = [
 // 4 = gatilhos de limites também em bancos criados pela API (v3 -> v4 só acrescenta os gatilhos, sem tocar nos dados)
 // 5 = tabela conferencias (só acrescenta)
 // 6 = tabela aparelhos (só acrescenta)
-export const VERSAO_ESQUEMA = 6;
+// 7 = tabelas alerta_respostas e alerta_textos (só acrescenta)
+export const VERSAO_ESQUEMA = 7;
 
 const N = (c, p, d = 0) => `COALESCE(json_extract(${c},'${p}'),${d})`;
 const T = (c, p) => `COALESCE(json_extract(${c},'${p}'),'')`;

@@ -53,6 +53,7 @@ export function Mais() {
       <T v="h1">Mais</T>
       <Menu grupos={[
         ['Acompanhamento', [
+          { icone: 'ideia', titulo: 'Alertas', sub: 'Resumo do dia anterior e o que mudou', rota: { tela: 'alertas' }, aviso: app.alertas.length },
           { icone: 'pendencias', titulo: 'Pendências', sub: 'Pedidos, dias para conferir e quinzenas a pagar', rota: { tela: 'pendencias' }, aviso: app.pendencias.total },
           { icone: 'dias', titulo: 'Dias', sub: 'Registros do mês: abrir, editar e excluir', rota: { tela: 'dias' } },
           { icone: 'relatorios', titulo: 'Relatórios', sub: 'PDF, Excel e planilha do período', rota: { tela: 'relatorios' } },

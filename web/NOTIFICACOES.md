@@ -24,5 +24,15 @@ O arquivo do passo 3 dá acesso de envio: não vai para o repositório nem para 
 | Motorista pede para editar um dia | Gestores |
 | Gestor libera ou recusa o pedido | O motorista |
 | Quinzena marcada como paga | O motorista |
+| Todo dia às 6h: resumo do dia anterior | Gestores |
+| Às 6h, se bateu recorde no dia anterior ou, na segunda, se a taxa subiu | O motorista |
 
 Os avisos não trazem valores em dinheiro, porque aparecem na tela bloqueada. Se o envio falhar, a ação continua valendo.
+
+## Resumo das 6h
+
+Sai do Worker `spacelogistics-agenda` (pasta `agenda/`), porque o Pages não tem agendador. Roda às 9h UTC, usa o mesmo banco e precisa do próprio segredo `FCM_CONTA` para avisar o app Android; sem ele, só o navegador recebe. Repetir a execução no mesmo dia não envia de novo.
+
+## Alertas e IA
+
+`web/public/lib/alertas.js` (igual a `app/src/alertas.js`) calcula e decide o que avisar. A IA (Workers AI, cota gratuita) só reescreve o contexto e a sugestão, depois da resposta do servidor, sem receber o nome do motorista. Texto com número que não está nos dados é descartado e vale o texto padrão. Limite: 60 textos por dia. As despesas do motorista nunca saem do aparelho: os alertas sobre elas são calculados lá.

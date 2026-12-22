@@ -11,6 +11,7 @@ import { GanhoTaxa, PorDiaSemana, Quinzenas, Rentabilidade, Tendencia, UltimosMe
 import { ComparaMesAnterior, DiasNaoTrabalhados, Destaque, DiasDestaque, Indicadores, Insucessos, Ranking, corSucesso, porParada, projecao, useVariacoes } from '../secoes';
 import { AvisosEnvio } from '../avisosEnvio';
 import { CartaoPendencias } from './Pendencias';
+import { CartaoAlertas } from './Alertas';
 import InicioMotorista from './InicioMotorista';
 
 // mês do resumo: fica no cabeçalho (gestor), como na web
@@ -95,7 +96,7 @@ function InicioGestor({ mes: m, onMes }: { mes?: string; onMes?: (m: string) => 
       ) : null}
       {!pronto ? <MesEstado mes={mes} /> : <>
 
-      {avisos.length ? (
+      {!sel && mes === hoje.slice(0, 7) ? <CartaoAlertas /> : avisos.length ? (
         <Card style={{ borderColor: C.warn, backgroundColor: C.warnBg }}>
           <T v="b">Precisa de atenção · {avisos.length}</T>
           {(todos ? avisos : avisos.slice(0, 2)).map((a) => a.ir ? (

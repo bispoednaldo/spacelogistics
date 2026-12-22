@@ -843,3 +843,19 @@ html[data-layout=desk][data-side=min] #side .sb .pdn{position:absolute;top:3px;r
 .avc>b{display:flex;align-items:center;gap:6px}.avb{display:flex;flex-wrap:wrap;gap:var(--s2)}.avb:empty{display:none}.avc>.mut+.avb,.avb+.mut:not(:empty){margin-top:var(--s2)}
 .avb+.mut:empty{position:absolute}#fq{scroll-margin-top:92px}
 @media(min-width:1100px){html[data-layout=desk] #fq #fq-qz{min-width:280px}}
+
+/* ---------- p89: alertas e resumo do dia ---------- */
+.ala{display:flex;flex-direction:column;gap:var(--s2)}
+.ala h3,.ale-r h3{margin:0;font-size:16px;font-weight:700;display:flex;align-items:center;gap:var(--s2)}
+.ala h3 .ic{width:18px;height:18px;flex:none;color:var(--act)}.ala.atencao h3 .ic{color:var(--warnt,var(--tx))}.ala.bom h3 .ic{color:var(--okt)}
+.ala p,.ale-r p{margin:0;font-size:15px;line-height:1.45}.ala .cx{color:var(--mut);font-size:14px}
+.ala .sg{display:flex;gap:var(--s2);align-items:flex-start}.ala .sg .ic{width:16px;height:16px;flex:none;margin-top:3px;color:var(--act)}
+.ala .pdb{margin-top:var(--s1)}.ala .mts{display:flex;flex-wrap:wrap;gap:var(--s2)}.ala .mts button{min-height:44px;border-radius:999px;font-size:14px;padding:0 14px}
+.ale-l{display:flex;flex-direction:column;gap:var(--gap)}.ale-l>.card{margin:0}
+.ale-r .rd{font-weight:700}.ale-r ul{list-style:none;margin:var(--s2) 0 0;padding:0}.ale-r li{padding:10px 0;border-top:1px solid var(--bd);font-size:14px;line-height:1.45}
+.ale-r h3 .ic{width:20px;height:20px;color:var(--act)}
+.alc .row b{display:inline-flex;align-items:center;gap:6px}.alc .lnk{min-height:44px;padding:0 4px;border:0;background:none;color:var(--act);font-weight:600}
+.alc .ala{padding:var(--s3) 0;border-top:1px solid var(--bd)}.alc .ala:last-child{padding-bottom:0}
+.ale-n{font-size:13px;margin:var(--s3) 0 0}
+html:not([data-layout=desk]) #v-res>.alc{margin-bottom:var(--gap)}
+@media(min-width:900px){#v-ale .ale-l{max-width:820px}}

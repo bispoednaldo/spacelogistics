@@ -1,3 +1,4 @@
+import type { Resposta, TextoIA } from './alertas';
 export type Regra = { nome: string; dia: number; min: number; tipo: 'fixo' | 'todos' | 'pkg'; val: number; modo: 'acum' | 'cond'; ini?: string; fim?: string };
 export type Empresa = { id: string; nome: string; un: number; fx: number; metaGanho: number; metaSuc: number; regras: Regra[] };
 export type Usuario = { id: string; email?: string; nome: string; gestor: boolean; motorista: boolean; veic: string; placa: string; emps: string[]; ativo: boolean };
@@ -14,4 +15,5 @@ export type Boot = {
   fechamento: { fechados: string[]; liberacoes: Liberacao[] }; pedidos: Pedido[]; dias: Registro[];
   // ausentes em boot antigo ou guardado no aparelho: tratar como indefinido
   metaPessoal?: MetaPessoal | null; pagamentos?: Pagamento[]; conferidos?: { mot: string; data: string; v: string }[];
+  alertaTextos?: TextoIA[]; alertaRespostas?: Resposta[];
 };

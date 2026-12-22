@@ -3,6 +3,9 @@
 import CALC from '../public/lib/calc.js'; // o mesmo cálculo do app: o servidor refaz a conta ao salvar
 import { TABELAS, MIGRAR, VERSAO_ESQUEMA } from './esquema.js';
 import { avisar, chavePublica, chaveOk, contaFcm, destinoWebOk, idAparelho, idsGestores, MAX_APARELHOS } from './avisos.js';
+import ALERTAS from '../public/lib/alertas.js';
+import { escrever, lerTextos, resumoComoAlerta } from './ia.js';
+import { lerRespostas } from './agenda.js';
 import { lerConfig, cmdsConfig, empsDe, mapaEmps, cmdsEmps, cmdsDias, cmdApagarDia, lerDias, lerDiaV, estavel, novaVersao, lerMetaPessoal, cmdMetaPessoal, lerPagamentos, cmdsPagamentos } from './repo.js';
 
 // Configuração do Access: aceita os nomes TEAM_DOMAIN/POLICY_AUD ou os equivalentes em português (DOMINIO_EQUIPE/POLITICA_AUD,
@@ -108,7 +111,7 @@ async function versaoEsquema(env) {
   try { const r = await env.DB.prepare("SELECT valor FROM meta WHERE chave='esquema'").first(); return r ? +r.valor || 0 : 0; }
   catch { return 0; } // sem a tabela `meta`: banco anterior a esta versão
 }
-async function garantirEsquema(env) {
+export async function garantirEsquema(env) {
   if (prontos.has(env.DB)) return;
   // versão já aplicada: nenhuma instrução de DDL (nem PRAGMA) por requisição
   if ((await versaoEsquema(env)) >= VERSAO_ESQUEMA) { prontos.add(env.DB); return; }
@@ -552,7 +555,16 @@ export async function handle(request, env, ctx) {
       meses = meses.results; libs = libs.results; ped = ped.results;
       const fechados = fechRows.results.map((x) => x.mes);
       if (souG) await manutencao(env);
+      const [alertaTextos, alertaRespostas] = await Promise.all([lerTextos(env, eu.id), souG ? lerRespostas(env, eu.id) : []]);
+      // textos da IA que faltam: escritos depois da resposta e mostrados na próxima abertura
+      if (env.AI && ctx && ctx.waitUntil && dias.length) ctx.waitUntil((async () => {
+        const hoje = hojeBR();
+        if (!souG) return escrever(env, eu.id, 'motorista', ALERTAS.motorista({ dias, resp: [], hoje }), { max: 2, dia: hoje });
+        const A = ALERTAS.gestor({ dias, usuarios, empresas: config.empresas, resp: alertaRespostas, hoje }), nomes = usuarios.map((u) => u.nome).filter(Boolean).sort((a, b) => b.length - a.length);
+        return escrever(env, eu.id, 'gestor', [resumoComoAlerta(ALERTAS.resumo({ dias, usuarios, hoje }), A), ...A], { nomes, max: 3, dia: hoje });
+      })().catch((e) => console.error('ia', e && e.message)));
       return J({
+        alertaTextos, ...(souG ? { alertaRespostas } : {}),
         hoje: hojeBR(), agora: Date.now(), metaPessoal, pagamentos, ...(conferidos ? { conferidos } : {}),
         pedidos: ped.map((x) => ({ id: x.id, mot: x.mot_id, data: x.data, motivo: x.motivo, criado: x.criado, status: x.status || 'aberto' })),
         eu: uOut(eu, mapa[eu.id]), config, cv, usuarios, desde: cut, meses: meses.map((x) => x.m),
@@ -661,7 +673,7 @@ export async function handle(request, env, ctx) {
         if (tem.c > 0) return erro(409, 'tem_registros', { dias: tem.c });
         await env.DB.batch([env.DB.prepare('DELETE FROM usuario_empresas WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM metas_pessoais WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM pagamentos WHERE usuario_id=?').bind(alvo.id),
           // sem chave estrangeira: pedidos e liberações de quem saiu ficariam para sempre na tela do gestor
-          env.DB.prepare('DELETE FROM pedidos_liberacao WHERE mot_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM conferencias WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM aparelhos WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM liberacoes WHERE mot_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM usuarios WHERE id=?').bind(alvo.id),
+          env.DB.prepare('DELETE FROM pedidos_liberacao WHERE mot_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM conferencias WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM aparelhos WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM alerta_respostas WHERE usuario_id=?1 OR alvo=?1').bind(alvo.id), env.DB.prepare('DELETE FROM alerta_textos WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM liberacoes WHERE mot_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM usuarios WHERE id=?').bind(alvo.id),
           audCmd(env, eu, { acao: 'usuario', alvo: alvo.id, resumo: `Excluiu o usuário ${alvo.nome}` })]);
         return J({ ok: true });
       }
@@ -858,6 +870,18 @@ export async function handle(request, env, ctx) {
     if (seg[0] === 'avisos' && seg[1] === 'teste' && seg.length === 2 && m === 'POST') {
       const r = await avisar(env, [eu.id], { titulo: 'Space Logistics', texto: 'As notificações estão funcionando.', ir: 'inicio', tag: 'teste' });
       return J({ ok: r.ok > 0, enviados: r.ok, falhas: r.falha });
+    }
+
+    // PUT /api/alertas  { chave, tipo, alvo, resp: 'resolvido' | 'inutil' | '', motivo? }  (gestor): '' desfaz a resposta
+    if (seg[0] === 'alertas' && seg.length === 1 && m === 'PUT') {
+      if (!souG) return erro(403, 'so_gestor');
+      const b = await corpo(request), t = (x, n) => (typeof x === 'string' && x.length > 0 && x.length <= n ? x : ''), chave = t(b.chave, 120), tipo = t(b.tipo, 30), alvo = t(b.alvo, 60), motivo = b.motivo == null ? '' : String(b.motivo);
+      if (!chave || !['resolvido', 'inutil', ''].includes(b.resp) || (b.resp && (!/^[a-z_]+$/.test(tipo) || !alvo || !chave.startsWith(tipo + '|')))) return erro(400, 'alerta_invalido');
+      if (motivo && !ALERTAS.nomeMotivo(motivo)) return erro(400, 'motivo_invalido');
+      if (!b.resp) await env.DB.prepare('DELETE FROM alerta_respostas WHERE usuario_id=? AND chave=?').bind(eu.id, chave).run();
+      else await env.DB.prepare("INSERT INTO alerta_respostas (usuario_id,chave,tipo,alvo,resp,motivo,em) VALUES (?,?,?,?,?,?,datetime('now')) ON CONFLICT(usuario_id,chave) DO UPDATE SET resp=excluded.resp,motivo=excluded.motivo,em=excluded.em")
+        .bind(eu.id, chave, tipo, alvo, b.resp, b.resp === 'resolvido' ? motivo : '').run();
+      return J({ ok: true, respostas: await lerRespostas(env, eu.id) });
     }
 
     // PUT /api/conferencias  { mot, data, v, ok }  (gestor): o dia fora do padrão foi conferido (ok) ou volta para a lista (ok=false)

@@ -1,0 +1,85 @@
+// Alertas do gestor e do motorista, resumo do dia, textos da IA e tarefa das 6h
+import assert from 'node:assert/strict';
+import ALERTAS from '../public/lib/alertas.js';
+import { handle, _limpaLimite } from '../server/api.js';
+import { agenda } from '../server/agenda.js';
+import { textoOk, lerResposta } from '../server/ia.js';
+import { novoD1, comVersao } from './d1shim.mjs';
+import { criarEmissor } from './jwt.mjs';
+let ok = 0; const T = async (n, f) => { _limpaLimite(); await f(); ok++; console.log('✓', n); };
+const k = (d) => new Date(Date.UTC(2026, 11, d, 12)).toISOString().slice(0, 10); // k(1) = 01/12/2026; negativos caem em novembro
+const dia = (ent, fal, o = {}) => ({ ent, fal, hr: 8, gan: ent * 5, rotas: [{ emp: 'ea', en: 'A', nome: 'Rota A', ent, fal, un: 5 }], ...o });
+const U = [{ id: 'z', nome: 'Zeddie', motorista: true, ativo: true }], E = [{ id: 'ea', nome: 'A', metaSuc: 0, metaGanho: 0 }], H = '2026-12-17';
+const mk = (L, mot = 'z') => L.map(([d, e, f, o]) => ({ mot, data: k(d), dia: dia(e, f, o) }));
+const base = mk([[1, 97, 3], [2, 97, 3], [3, 97, 3], [4, 97, 3], [7, 97, 3], [8, 97, 3]]);
+const queda = [...base, ...mk([[10, 90, 3, { rotas: [{ emp: 'ea', en: 'A', nome: 'Centro', ent: 90, fal: 3, un: 5 }] }], [11, 90, 3], [14, 80, 20], [16, 95, 4]])];
+const G = (dias, o = {}) => ALERTAS.gestor({ dias, usuarios: U, empresas: E, resp: [], hoje: H, ...o });
+await T('gestor: queda da taxa com contexto e dia certo', () => {
+  const a = G(queda).find((x) => x.tipo === 'taxa_queda'); assert.ok(a); assert.match(a.fato, /Zeddie: 92,2% nos últimos 4 dias trabalhados\. Nos 6 anteriores, 97,0%/);
+  assert.deepEqual(a.ctx, ['Começou a rota Centro em 10/12.', '67% dos insucessos vieram do dia 14/12.']); assert.equal(a.ir.data, '2026-12-14');
+  assert.deepEqual(G(base), [], 'poucos dias: sem alerta'); assert.equal(G(queda, { usuarios: [{ ...U[0], ativo: false }] }).length, 0);
+});
+await T('respostas: resolvido não repete, inútil silencia, três inúteis desligam o tipo; motivo vira contexto', () => {
+  const a = G(queda).find((x) => x.tipo === 'taxa_queda'), R = (o) => [{ tipo: 'taxa_queda', alvo: 'z', chave: 'x', resp: 'resolvido', motivo: '', em: '2026-12-10 10:00:00', ...o }], tem = (r) => G(queda, { resp: r }).some((x) => x.tipo === 'taxa_queda');
+  assert.equal(tem(R({ chave: a.chave, em: '2026-01-01' })), false); assert.equal(tem(R()), false); assert.equal(tem(R({ em: '2026-11-20' })), true); assert.equal(tem(R({ em: '2026-11-20', resp: 'inutil' })), false);
+  assert.equal(tem(R({ alvo: 'w' })), true); assert.equal(tem(['a', 'b', 'c'].flatMap((x) => R({ alvo: x, chave: x, resp: 'inutil' }))), false);
+  const c = G(queda, { resp: R({ tipo: 'volume', motivo: 'veiculo' }) }).find((x) => x.tipo === 'taxa_queda'); assert.ok(c.ctx.includes('Em 10/12 você marcou: troca de veículo.'));
+});
+await T('gestor: volume, jornada, meta de taxa, ganho por pacote e projeção', () => {
+  const v = [...mk([[-10, 100, 1], [-8, 100, 1], [-5, 100, 1], [2, 100, 1], [4, 100, 1]]), ...mk([[12, 60, 1, { hr: 12 }], [14, 60, 1, { hr: 11.5 }], [16, 60, 1]])], t = G(v, { empresas: [{ ...E[0], metaSuc: 99.5, metaGanho: 90000 }] }).map((x) => x.tipo);
+  for (const x of ['volume', 'jornada', 'taxa_meta', 'projecao_meta']) assert.ok(t.includes(x), x + ' em ' + t);
+  assert.ok(G([...base, ...mk([[10, 97, 3, { gan: 200 }], [11, 97, 3, { gan: 200 }], [14, 97, 3, { gan: 200 }], [16, 97, 3, { gan: 200 }]])]).some((x) => x.tipo === 'ganho_pacote'));
+});
+await T('resumo: dia, destaque, quem não lançou, semana na segunda, quinzena no dia 16; aviso sem dinheiro', () => {
+  const S = (dias, hoje) => ALERTAS.resumo({ dias, usuarios: U, hoje }); let r = S(queda, '2026-12-17');
+  assert.equal(r.titulo, 'Resumo de 16/12'); assert.equal(r.dia, '1 motorista · 95 pacotes · 96,0% de sucesso'); assert.equal(S([], '2026-12-17').vazio, true);
+  r = S(mk([[1, 50, 1], [2, 50, 1], [3, 50, 1], [4, 50, 1], [5, 50, 1], [7, 80, 1]]), '2026-12-08'); assert.deepEqual(r.linhas.map((l) => l.t), ['Destaque']);
+  r = S(queda, '2026-12-14'); assert.ok(r.linhas.some((l) => l.t === 'Semana' && /374 pacotes/.test(l.x)), JSON.stringify(r.linhas));
+  r = S(queda, '2026-12-16'); assert.ok(r.linhas.some((l) => l.t === 'Quinzena encerrada' && /R\$/.test(l.x))); const a = ALERTAS.aviso(r, 1, 2); assert.doesNotMatch(a.texto, /R\$/); assert.match(a.texto, /veja o fechamento\. 1 alerta e 2 pendências para ver\.$/);
+  const h = []; for (let d = -20; d <= 14; d++) if (new Date(k(d) + 'T12:00Z').getUTCDay() % 6) h.push([d, 50, 1]); assert.ok(S(mk(h), '2026-12-16').linhas.some((l) => l.t === 'Sem lançamento' && l.x === 'Zeddie.'));
+});
+await T('motorista: recorde, meta sem pressão, meta batida, despesas só com dados do aparelho, dias longos', () => {
+  const M = (dias, o = {}) => ALERTAS.motorista({ dias, resp: [], hoje: H, ...o }), rec = [...base, ...mk([[16, 130, 2]])];
+  assert.equal(M(rec)[0].tipo, 'recorde'); assert.match(M(rec)[0].fato, /130 pacotes entregues em 16\/12\. O recorde anterior era 97/);
+  let m = M(rec, { meta: 20000 }).find((a) => a.tipo === 'meta'); assert.match(m.sug, /ajuste a meta em vez de esticar a jornada/); assert.match(M(rec, { meta: 4500 }).find((a) => a.tipo === 'meta').sug, /No seu ritmo/); assert.equal(M(rec, { meta: 1000 })[0].tipo, 'meta_batida');
+  const D = [[-12, 60], [-6, 60], [3, 60], [14, 90], [16, 60]].map(([d, val]) => ({ data: k(d), cat: 'Combustível', val })); assert.equal(M(rec).some((a) => a.tipo === 'despesas'), false);
+  m = M(rec, { desp: D }).find((a) => a.tipo === 'despesas'); assert.ok(m && m.local); assert.match(m.sug, /Combustível: R\$ 150,00/);
+  assert.equal(M(mk([[14, 50, 1, { hr: 12 }], [16, 50, 1, { hr: 12 }]]))[0].tipo, 'jornada');
+});
+await T('IA: só aceita números dos dados, tamanho e vocabulário', () => {
+  const d = '{"fato":"93,1% em 4 dias, 12/12"}'; assert.equal(textoOk('Queda para 93,1% em 4 dias.', d), true); assert.equal(textoOk('Queda de 5 pontos.', d), false); assert.equal(textoOk('A culpa é do motorista.', d), false); assert.equal(textoOk('x'.repeat(300), d), false); assert.equal(textoOk(null, d), false);
+  assert.deepEqual(lerResposta({ choices: [{ message: { content: '```json\n{"contexto":"a","sugestao":"b"}\n```' } }] }), { contexto: 'a', sugestao: 'b' }); assert.equal(lerResposta({ response: 'oi' }), null);
+  assert.deepEqual(ALERTAS.texto({ chave: 'c', marca: '1', ctx: ['A.', 'B.'], sug: 's' }, [{ chave: 'c', marca: '2', contexto: 'ia', sugestao: 'ia' }]), { contexto: 'A. B.', sugestao: 's', ia: false });
+});
+
+const TEAM = 'equipe.cloudflareaccess.com', em = criarEmissor(TEAM, 'aud'); const _d = Date.now, t0 = _d(); Date.now = () => Date.UTC(2026, 11, 17, 9) + (_d() - t0);
+let push = []; globalThis.fetch = async (u) => { u = String(u); if (u.includes('/certs')) return Response.json(em.jwks); push.push(u); return new Response('', { status: 201 }); };
+const DB = novoD1(new URL('../schema.sql', import.meta.url).pathname), env = { DB, TEAM_DOMAIN: TEAM, POLICY_AUD: 'aud', GESTOR_INICIAL: 'g@x.com', PERMITIR_DATA_FUTURA: '1' };
+const call = async (e, m, p, b, ctx) => { const r = await handle(new Request('https://a.com' + comVersao(DB, m, p), { method: m, headers: { 'x-app': '1', 'content-type': 'application/json', 'cf-access-jwt-assertion': em.emitir(e) }, body: b ? JSON.stringify(b) : undefined }), env, ctx); return { s: r.status, j: await r.json() }; };
+const g = (...a) => call('g@x.com', ...a), q1 = (s, ...a) => DB._db.prepare(s).get(...a);
+await T('API: responder, motivo, desfazer; só gestor; motorista não recebe respostas', async () => {
+  await g('GET', '/api/boot'); await g('PUT', '/api/config', { empresas: [{ id: 'ea', nome: 'A', un: 5 }] });
+  const id = (await g('POST', '/api/usuarios', { email: 'z@x.com', nome: 'Zeddie', motorista: true, emps: ['ea'] })).j.id;
+  for (const r of queda) { const x = await g('PUT', `/api/dias/${id}/${r.data}`, { rotas: [{ emp: 'ea', un: 5, ent: r.dia.ent, fal: r.dia.fal, ini: '08:00', fim: '16:00' }] }); assert.equal(x.s, 200, JSON.stringify(x.j)); }
+  const P = (b, e = 'g@x.com') => call(e, 'PUT', '/api/alertas', { chave: 'volume|' + id, tipo: 'volume', alvo: id, resp: 'resolvido', ...b });
+  assert.equal((await P({}, 'z@x.com')).j.erro, 'so_gestor'); assert.equal((await P({ resp: 'x' })).s, 400); assert.equal((await P({ tipo: 'taxa_queda' })).s, 400); assert.equal((await P({ motivo: 'gripe' })).j.erro, 'motivo_invalido');
+  assert.equal((await P({ motivo: 'veiculo' })).j.respostas[0].motivo, 'veiculo'); assert.equal((await g('GET', '/api/boot')).j.alertaRespostas.length, 1); assert.equal((await call('z@x.com', 'GET', '/api/boot')).j.alertaRespostas, undefined);
+  assert.equal((await P({ resp: '' })).j.respostas.length, 0);
+});
+await T('IA no boot: escreve depois da resposta, sem nome do motorista, uma vez; resposta ruim vira texto padrão', async () => {
+  const pedidos = []; let saida = '{"contexto":"A queda pode ter relação com o dia 14/12.","sugestao":"Confira os insucessos do dia 14/12."}';
+  env.AI = { run: async (m, o) => { pedidos.push(o.messages[1].content); return { choices: [{ message: { content: saida } }] }; } };
+  const boot = async () => { const f = []; const r = await call('g@x.com', 'GET', '/api/boot', null, { waitUntil: (p) => f.push(p) }); await Promise.all(f); return r.j; };
+  await boot(); assert.ok(pedidos.length >= 2); assert.ok(pedidos.every((p) => !p.includes('Zeddie')), pedidos.join()); const n = pedidos.length;
+  const j = await boot(); assert.equal(pedidos.length, n, 'não repete'); const a = ALERTAS.gestor({ dias: j.dias, usuarios: j.usuarios, empresas: j.config.empresas, resp: j.alertaRespostas, hoje: j.hoje }).find((x) => x.tipo === 'taxa_queda'); assert.equal(ALERTAS.texto(a, j.alertaTextos).ia, true); assert.match(ALERTAS.texto(a, j.alertaTextos).contexto, /pode ter relação/);
+  DB._db.exec('DELETE FROM alerta_textos'); saida = '{"contexto":"Caiu 77 pontos.","sugestao":"x"}'; await boot(); const t = ALERTAS.texto(a, (await boot()).alertaTextos); assert.match(t.contexto, /67% dos insucessos/); assert.equal(t.sugestao, a.sug);
+  DB._db.exec("DELETE FROM alerta_textos; UPDATE meta SET valor='2026-12-17|60' WHERE chave='ia_uso'"); const m = pedidos.length; await boot(); assert.equal(pedidos.length, m, 'limite diário');
+});
+await T('6h: um resumo por gestor, não repete no mesmo dia, IA fora do ar não impede', async () => {
+  const u = DB._db.prepare("SELECT id FROM usuarios WHERE email='g@x.com'").get().id, par = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  DB._db.prepare("INSERT INTO aparelhos (id,usuario_id,tipo,destino,p256dh,auth) VALUES ('a',?,'web','https://fcm.googleapis.com/x',?,?)").run(u, Buffer.from(await crypto.subtle.exportKey('raw', par.publicKey)).toString('base64url'), Buffer.alloc(16, 1).toString('base64url'));
+  DB._db.exec("DELETE FROM meta WHERE chave='ia_uso'"); env.AI = { run: async () => { throw new Error('fora'); } }; push = [];
+  const t = Date.UTC(2026, 11, 17, 9); let r = await agenda(env, t); assert.equal(r.gestores, 1); assert.equal(r.avisos, 1); assert.equal(push.length, 1);
+  assert.deepEqual(await agenda(env, t), { repetida: true }); assert.equal(push.length, 1); r = await agenda(env, t + 864e5); assert.equal(r.avisos, 1);
+});
+console.log(`\n${ok} testes de alertas OK`);

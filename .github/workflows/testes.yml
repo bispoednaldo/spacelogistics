@@ -25,7 +25,7 @@ jobs:
           npm install --no-audit --no-fund
           npm test
       - name: O cálculo do app é o mesmo da web
-        run: cmp web/public/lib/calc.js app/src/calc.js
+        run: cmp web/public/lib/calc.js app/src/calc.js && cmp web/public/lib/alertas.js app/src/alertas.js
 
   # PDF do Fechamento (app): bundla as contas reais com esbuild. Não bloqueia o APK.
   app-fechamento:

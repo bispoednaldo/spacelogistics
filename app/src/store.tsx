@@ -7,6 +7,7 @@ import { API_PADRAO, SEM_LOGIN } from './config';
 import { baseAceita, escolherBase } from './loginLogica';
 import { versaoDoDia } from './registroLogica';
 import { montarPendencias, type Pendencias } from './pendencias';
+import ALERTAS, { type Alerta, type Resposta } from './alertas';
 import { chaveRota, lerRota, type RotaAtual } from './rotaAtual';
 import type { Boot, Desp, Dia, MetaPessoal, Pagamento, Registro } from './types';
 import { somaDia, ultimoDia } from './format';
@@ -276,6 +277,18 @@ function useStore() {
   const pendencias = useMemo<Pendencias>(() => montarPendencias(boot && gestor
     ? { registros, pedidos: boot.pedidos, fechados: boot.fechamento.fechados, conferidos: boot.conferidos || [], usuarios: boot.usuarios, pagamentos, desde: boot.desde, hoje: hojeK }
     : { registros: [], pedidos: [], fechados: [], conferidos: [], usuarios: [], pagamentos: [], desde: '', hoje: hojeK }), [boot, registros, pagamentos, gestor, hojeK]);
+  // alertas: o gestor responde no servidor; o motorista, só neste aparelho (podem citar despesas, que não saem daqui)
+  const [respLocal, setRespLocal] = useState<Resposta[]>([]);
+  const idEu = boot?.eu.id;
+  useEffect(() => { setRespLocal([]); if (idEu) AsyncStorage.getItem('alertas_' + idEu).then((t) => { const L = JSON.parse(t || '[]'); if (Array.isArray(L)) setRespLocal(L); }).catch(() => { /* sem respostas guardadas */ }); }, [idEu]);
+  const alertas = useMemo<Alerta[]>(() => {
+    if (!boot) return [];
+    if (gestor) return ALERTAS.gestor({ dias: registros, usuarios: boot.usuarios, empresas: boot.config.empresas, resp: boot.alertaRespostas || [], hoje: hojeK,
+      vencendo: boot.fechamento.liberacoes.filter((l) => { const t = +new Date(l.expira.replace(' ', 'T') + 'Z') - Date.now(); return t > 0 && t < 864e5; }).length });
+    if (!boot.eu.motorista) return [];
+    return ALERTAS.motorista({ dias: registros.filter((r) => r.mot === boot.eu.id), meta: meta?.mes || 0, desp: Object.entries(desp).flatMap(([data, L]) => L.map((d) => ({ data, cat: d.cat, val: d.val }))), resp: respLocal, hoje: hojeK });
+  }, [boot, registros, gestor, hojeK, meta, desp, respLocal]);
+  const resumoDia = useMemo(() => (boot && gestor && registros.length ? ALERTAS.resumo({ dias: registros, usuarios: boot.usuarios, hoje: hojeK }) : null), [boot, registros, gestor, hojeK]);
   const motivosDe = (mot: string, k: string) => pendencias.conferir.find((c) => c.mot === mot && c.data === k)?.motivos;
 
   // meses fora dos 90 dias do boot são lidos sob demanda; mesEstado diz se já dá para mostrar o mês
@@ -415,6 +428,20 @@ function useStore() {
       return false;
     }
   };
+  // resp: 'resolvido' | 'inutil' | '' (desfaz)
+  const responderAlerta = async (a: Alerta, resp: Resposta['resp'] | '', motivo = ''): Promise<boolean> => {
+    try {
+      if (gestor) {
+        const r = await api('PUT', '/alertas', { chave: a.chave, tipo: a.tipo, alvo: a.alvo, resp, motivo });
+        const f = (b: Boot): Boot => ({ ...b, alertaRespostas: r.respostas });
+        setBoot((b) => (b ? f(b) : b)); await atualizarCache(f);
+      } else {
+        const L = respLocal.filter((x) => x.chave !== a.chave); if (resp) L.push({ tipo: a.tipo, alvo: a.alvo, chave: a.chave, resp, em: hoje() });
+        await AsyncStorage.setItem('alertas_' + eu!.id, JSON.stringify(L.slice(-120))); setRespLocal(L.slice(-120));
+      }
+      return true;
+    } catch (e) { avisar('Não foi possível concluir', gestor ? errMsg(e) : 'Sem espaço neste aparelho.'); return false; }
+  };
   // rota em andamento: grava antes de mostrar; null apaga
   const salvarRota = async (r: RotaAtual | null) => {
     const k = chaveRota(eu!.id);
@@ -444,7 +471,7 @@ function useStore() {
   const trocarModo = async (mot: boolean) => { await AsyncStorage.setItem('modo_' + eu!.id, mot ? 'motorista' : 'gestor'); setModoMot(mot); };
 
   return { fase, erro, boot, eu: eu!, gestor, modoMot, trocarModo, empresas, registros, desp, restaurarDesp, copiaDesp, pend, recus, pausa, enviarAgora, mesEstado, resolver, versao, offline, base, ultimo, login, sair, acessarDeNovo, trocarConta, cancelarEntrada, carregar,
-    hoje, agora, rota, salvarRota, pendencias, motivosDe, conferir, garantirMes, nome, diaEVersao, meta, metaPend, salvarMeta, pagamentos, marcarPagamento, pagarVarios, salvarDia, excluirDia, travado, acao, ontem: () => somaDia(hoje(), -1) };
+    hoje, agora, rota, salvarRota, alertas, resumoDia, responderAlerta, pendencias, motivosDe, conferir, garantirMes, nome, diaEVersao, meta, metaPend, salvarMeta, pagamentos, marcarPagamento, pagarVarios, salvarDia, excluirDia, travado, acao, ontem: () => somaDia(hoje(), -1) };
 }
 const Ctx = createContext<ReturnType<typeof useStore>>(null as any);
 export const StoreProvider = ({ children }: { children: React.ReactNode }) => <Ctx.Provider value={useStore()}>{children}</Ctx.Provider>;

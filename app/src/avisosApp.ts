@@ -33,9 +33,9 @@ export function useAvisos(abrir: (r: Rota) => void) {
     if (!ir || !pronto) return;
     if (sujo.v) { setIr(''); confirmar('Descartar o que você digitou?', 'As alterações desta tela não foram salvas.', () => { sujo.v = false; setIr(ir); }); return; }
     // quem é gestor e motorista: passa antes para o modo do aviso (este efeito roda de novo quando o modo muda)
-    if (ir === 'pendencias' && eu.gestor && !app.gestor) { app.trocarModo(false); return; }
+    if ((ir === 'pendencias' || ir === 'alertas') && eu.gestor && !app.gestor) { app.trocarModo(false); return; }
     if ((ir === 'lancar' || ir === 'dias') && eu.motorista && app.gestor) { app.trocarModo(true); return; }
     setIr('');
-    abrir(ir === 'lancar' ? { tela: 'registro', data: hoje } : ir === 'dias' ? { tela: 'dias' } : ir === 'pendencias' && app.gestor ? { tela: 'pendencias' } : { tela: 'inicio' });
+    abrir(ir === 'lancar' ? { tela: 'registro', data: hoje } : ir === 'alertas' ? { tela: 'alertas' } : ir === 'dias' ? { tela: 'dias' } : ir === 'pendencias' && app.gestor ? { tela: 'pendencias' } : { tela: 'inicio' });
   }, [ir, pronto, app.gestor]);
 }

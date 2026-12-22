@@ -61,7 +61,7 @@ function cartaoReceber(){
 }
 function renderInicioMot(){
   const cur=resMes=hoje().slice(0,7),s=calc(inMonth(cur).map(r=>r[1]));carregaAnt(cur);
-  $('#v-res').innerHTML=cartaoRota()+cartaoReceber()+heroLiquido(cur,s)
+  $('#v-res').innerHTML=cartaoRota()+cartaoAlertas()+cartaoReceber()+heroLiquido(cur,s)
     +`<div class="card irc"><button type="button" class="mrow" data-ir="des">${ic('doc')}<div><b>Meu desempenho</b><div class="mut">Calendário, indicadores, quinzenas e comparações</div></div>${ic('right')}</button></div>`;
   const r=rotaLer();rotaRelogio(!!(r&&!r.fim));
 }
@@ -90,7 +90,7 @@ function pendencias(){
   return {ped,conf,pag,aus,n:ped.length+conf.length+pag.length+aus.length};
 }
 // contador no menu lateral e em Mais
-function pintaPend(){const n=isG()?pendencias().n:0;document.querySelectorAll('[data-pdn]').forEach(x=>{x.hidden=!n;x.innerHTML=n?`${n}<span class="sr"> ${n===1?'item':'itens'}</span>`:''})}
+function pintaPend(){pintaAle();const n=isG()?pendencias().n:0;document.querySelectorAll('[data-pdn]').forEach(x=>{x.hidden=!n;x.innerHTML=n?`${n}<span class="sr"> ${n===1?'item':'itens'}</span>`:''})}
 const nomeAl=m=>motNome(m,(((docs[Object.keys(docs).find(k=>docs[k][m])]||{})[m]||{}).rotas||[])[0]);
 // celular: cartão no topo do Início com os três primeiros
 function cartaoPend(){

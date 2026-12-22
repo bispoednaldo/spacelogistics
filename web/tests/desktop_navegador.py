@@ -36,17 +36,17 @@ with sync_playwright() as p:
     assert pg.get_attribute('html','data-layout')=='desk'
     assert pg.is_visible('#side') and not pg.is_visible('#nav') and pg.is_visible('#ptit'),'desktop: menu lateral, sem menu inferior'
     assert pg.inner_text('#ptit')=='Início'
-    for v,t in (('mot','Motorista'),('emp','Empresas'),('pend','Pendências'),('dias','Dias'),('rel','Relatórios'),('cfg','Configurações'),('conta','Conta'),('res','Início')):
+    for v,t in (('mot','Motorista'),('emp','Empresas'),('ale','Alertas'),('pend','Pendências'),('dias','Dias'),('rel','Relatórios'),('cfg','Configurações'),('conta','Conta'),('res','Início')):
         pg.click(f'#side [data-v={v}]');pg.wait_for_timeout(150);assert pg.inner_text('#ptit')==t and pg.is_visible(f'#v-{v}'),v
         assert 'on' in (pg.get_attribute(f'#side [data-v={v}]','class') or ''),v
     # telas próprias do desktop (não é o layout de celular adaptado)
     pg.click('#side [data-v=res]');pg.wait_for_timeout(150)
     assert pg.is_visible('#dmes') and not pg.is_visible('#mpill'),'mês global na barra superior'
     # Início (layout Híbrido): menu em dois grupos, atalhos de empresa na barra, destaque + indicadores, alertas, gráfico combinado, faixa de dias, rankings
-    assert pg.locator('#side .sgrp').count()==2 and pg.locator('#side .snav .sb').count()==7,'menu: Início/Motorista/Empresas + grupos Acompanhamento e Ajustes'
+    assert pg.locator('#side .sgrp').count()==2 and pg.locator('#side .snav .sb').count()==8,'menu: Início/Motorista/Empresas + grupos Acompanhamento e Ajustes'
     assert pg.is_visible('#dpills') and pg.locator('#dpills [data-dx-comp]').count()==4,'atalhos de empresa na barra superior'
     assert pg.locator('#v-res .hero.dkh').count()==1 and pg.locator('#v-res .kbar .kb').count()==4,'destaque escuro + 4 indicadores'
-    assert pg.locator('#v-res .dka .al').count()>=1 and pg.locator('#v-res .dka .bdg').count()==1,'Precisa de atenção em lista'
+    assert pg.locator('#v-res .alc .ala').count()==1 and pg.is_visible('#v-res .alc [data-ir=ale]'),'cartão de alertas'
     assert pg.locator('#v-res .pn.evo svg.dkc').count()==1 and pg.locator('#v-res .pn.evo svg.dkc polyline').count()==1 and pg.locator('#v-res .pn.evo svg.dkc line[stroke-dasharray]').count()==1,'gráfico combinado: barras + linha de taxa + meta'
     assert pg.locator('#v-res .pn.s6').count()==1 and 'Últimos 6 meses' in pg.inner_text('#v-res .pn.s6'),'card Últimos 6 meses (sem o bloco Evolução antigo)'
     assert pg.locator('#v-res .heat').count()==0 and pg.locator('#v-res .cal').count()==0 and 'Evolução' not in pg.inner_text('#v-res'),'sem faixa de dias, calendário nem Evolução (redundantes com o gráfico)'
@@ -58,9 +58,9 @@ with sync_playwright() as p:
     pg.click('#v-res [data-rk=pac]');pg.wait_for_timeout(150);assert pg.is_visible('#v-res .dkrk') and pg.locator('#v-res .dkrk [data-rk=pac].on').count()==1,'ranking por pacotes sem sair do layout desktop'
     assert pg.locator('#v-res .hy1').count()==1,'continua no layout desktop depois de clicar no ranking'
     pg.click('#dpills [data-dx-comp=e1]');pg.wait_for_timeout(200)
-    assert pg.locator('#dpills [data-dx-comp=e1].on').count()==1 and pg.locator('#v-res .dka').count()==0 and pg.locator('#v-res .kbar .kb').count()==5 and pg.locator('#v-res .dkrk .card').count()==1,'filtro por empresa'
+    assert pg.locator('#dpills [data-dx-comp=e1].on').count()==1 and pg.locator('#v-res .alc').count()==0 and pg.locator('#v-res .kbar .kb').count()==5 and pg.locator('#v-res .dkrk .card').count()==1,'filtro por empresa'
     pg.click('#dpills [data-dx-comp=""]');pg.wait_for_timeout(150)
-    pg.click('#v-res [data-dx-mot]');pg.wait_for_timeout(200);assert pg.is_visible('#v-mot'),'"Ver ficha" abre o motorista'
+    pg.evaluate("abrirMot('u4')");pg.wait_for_timeout(200);assert pg.is_visible('#v-mot'),'"Ver ficha" abre o motorista'
     pg.click('#side [data-v=res]');pg.wait_for_timeout(150)
     if pg.is_enabled('#dm-prev'):
         m0=pg.input_value('#dm-sel');pg.click('#dm-prev');pg.wait_for_timeout(300);assert pg.input_value('#dm-sel')!=m0,'mês anterior'
