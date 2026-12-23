@@ -47,6 +47,8 @@
   }
 
   // o que mais mudou junto: fatos do sistema e motivos já marcados pelo gestor
+  // o servidor guarda o instante em UTC: às 22h do dia 14 no Brasil ele já é dia 15
+  function noBrasil(em) { var t = Date.parse(String(em).replace(' ', 'T') + (String(em).length > 10 ? 'Z' : 'T12:00:00Z')); return isNaN(t) ? String(em).slice(0, 10) : new Date(t - 3 * 36e5).toISOString().slice(0, 10); }
   function contexto(mot, novos, antes, resp, hoje) {
     var out = [], chaves = {};
     antes.forEach(function (r) { (r.dia.rotas || []).forEach(function (t) { chaves['e' + t.emp] = 1; chaves['r' + String(t.nome || '').toLowerCase()] = 1; }); });
@@ -62,7 +64,7 @@
     var f = tot(novos, 'fal'), pior = novos.slice().sort(function (a, b) { return (+b.dia.fal || 0) - (+a.dia.fal || 0); })[0];
     if (novos.length > 1 && f >= 6 && (+pior.dia.fal || 0) / f >= 0.5) out.push(Math.round(pior.dia.fal / f * 100) + '% dos insucessos vieram do dia ' + dbr(pior.data) + '.');
     var m = (resp || []).filter(function (r) { return r.alvo === mot && r.motivo && String(r.em).slice(0, 10) >= soma(hoje, -45); }).sort(function (a, b) { return a.em < b.em ? 1 : -1; })[0];
-    if (m) out.push('Em ' + dbr(String(m.em).slice(0, 10)) + ' você marcou: ' + nomeMotivo(m.motivo).toLowerCase() + '.');
+    if (m) out.push('Em ' + dbr(noBrasil(m.em)) + ' você marcou: ' + nomeMotivo(m.motivo).toLowerCase() + '.');
     return out;
   }
   var alvoSuc = function (L, E) { // meta de taxa das empresas em que rodou, pesada pelos pacotes
@@ -114,16 +116,18 @@
     });
     // projeções: só depois de uma semana de mês
     if (+hoje.slice(8) >= 8) {
+      var ativos = (e.usuarios || []).filter(function (u) { return u.motorista && u.ativo; }).map(function (u) { return u.id; });
+      var parados = e.dias.map(function (r) { return r.mot; }).filter(function (id, i, L) { return ativos.indexOf(id) < 0 && L.indexOf(id) === i; });
       E.forEach(function (x) {
         if (!(+x.metaGanho > 0)) return;
         var it = [], feito = 0;
         e.dias.forEach(function (r) { var g = 0, tem = false; (r.dia.rotas || []).forEach(function (t) { if (t.emp === x.id) { tem = true; g += (+t.ent || 0) * (+t.un || 0) + (+t.fx || 0) + (+t.bex || 0); } }); if (!tem) return; g += +((r.dia.bonE || {})[x.id]) || 0; it.push({ mot: r.mot, data: r.data, ganho: g }); if (r.data.slice(0, 7) === mes) feito += g; });
-        var p = it.length ? CALC.projetarMes(it, hoje) : null;
+        var p = it.length ? CALC.projetarMes(it, hoje, parados) : null;
         if (p != null && feito > 0 && p < x.metaGanho * 0.9) add({ tipo: 'projecao_meta', alvo: x.id, chave: 'projecao_meta|' + x.id + '|' + sem, tom: 'atencao', peso: 75, titulo: 'Projeção abaixo da meta', fato: x.nome + ': ' + brl(p) + ' previstos no mês. A meta é ' + brl(x.metaGanho) + '.', ctx: ['Já entraram ' + brl(feito) + '.'], sug: 'Faltam ' + brl(x.metaGanho - p) + '. Veja se cabem mais dias ou rotas nesta empresa.', ir: { tela: 'empresa', id: x.id } });
       });
       var ma = soma(mes + '-01', -1).slice(0, 7), ant = e.dias.filter(function (r) { return r.data.slice(0, 7) === ma; });
       if (ant.length >= 8) {
-        var pm = CALC.projetarMes(e.dias.map(function (r) { return { mot: r.mot, data: r.data, ganho: +r.dia.gan || 0 }; }), hoje), ta2 = tot(ant, 'gan');
+        var pm = CALC.projetarMes(e.dias.map(function (r) { return { mot: r.mot, data: r.data, ganho: +r.dia.gan || 0 }; }), hoje, parados), ta2 = tot(ant, 'gan');
         if (pm != null && ta2 && Math.abs(pm / ta2 - 1) >= 0.15) { var up = pm > ta2; add({ tipo: 'projecao_mes', alvo: 'geral', chave: 'projecao_mes|geral|' + sem, tom: up ? 'bom' : 'atencao', peso: up ? 35 : 72, titulo: up ? 'Mês acima do anterior' : 'Mês abaixo do anterior', fato: brl(pm) + ' previstos no mês, ' + Math.round(Math.abs(pm / ta2 - 1) * 100) + '% ' + (up ? 'a mais' : 'a menos') + ' que os ' + brl(ta2) + ' do mês passado.', ctx: [], sug: up ? 'Confira se os pagamentos previstos acompanham esse ritmo.' : 'Compare os dias trabalhados e o volume com o mês passado.', ir: { tela: 'inicio' } }); }
       }
     }
@@ -138,7 +142,7 @@
     var dia = n ? plu(n, 'motorista', 'motoristas') + ' · ' + plu(tot(D, 'ent'), 'pacote', 'pacotes') + (D.some(comPac) ? ' · ' + pct(taxa(D)) + ' de sucesso' : '') : 'Nenhum dia lançado.';
     D.forEach(function (r) {
       var ant = e.dias.filter(function (x) { return x.mot === r.mot && x.data < k && comPac(x); });
-      if (ant.length >= 5 && ant.every(function (x) { return +x.dia.ent < +r.dia.ent; })) linhas.push({ t: 'Destaque', x: nomes[r.mot] + ' teve o melhor dia: ' + plu(+r.dia.ent, 'pacote', 'pacotes') + '.' });
+      if (nomes[r.mot] && ant.length >= 5 && ant.every(function (x) { return +x.dia.ent < +r.dia.ent; })) linhas.push({ t: 'Destaque', x: nomes[r.mot] + ' teve o melhor dia: ' + plu(+r.dia.ent, 'pacote', 'pacotes') + '.' });
     });
     var falta = U.filter(function (u) {
       if (D.some(function (r) { return r.mot === u.id; })) return false;

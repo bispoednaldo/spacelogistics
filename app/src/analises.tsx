@@ -1,6 +1,6 @@
 // Análises do gestor, com os mesmos títulos e contas da versão web (web/public/js/analises.js e desktop.js)
 import React, { useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Line, Circle, Rect, Text as SText } from 'react-native-svg';
 import { useApp } from './store';
 import { useLembrado } from './lembrar';
@@ -385,7 +385,9 @@ export function CartaoDia({ r, onPress, motorista, empresas, bloqueado, liquido,
   r: Registro; onPress: () => void; motorista?: string; empresas?: string; bloqueado?: boolean; liquido?: boolean; pedido?: boolean;
 }) {
   const d = r.dia, t = d.ent + d.fal, bon = d.bon + d.bex, ganho = liquido ? d.gan - (d.dep || 0) : d.gan;
-  const cel = (l: string, v: string, c?: string) => <View key={l} style={{ width: '33.333%', paddingRight: E.s2 }}><T v="mut">{l}</T><T v="b" cor={c}>{v}</T></View>;
+  // quatro números por linha; com letra grande, tela estreita, paradas ou bônus, três
+  const { fontScale, width } = useWindowDimensions(), larg = fontScale > 1.15 || width < 360 || d.par || bon ? '33.333%' : '25%';
+  const cel = (l: string, v: string, c?: string) => <View key={l} style={{ width: larg, paddingRight: E.s2 }}><T v="mut">{l}</T><T v="b" cor={c}>{v}</T></View>;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${semana(r.data)}, ${dbr(r.data)}${motorista ? ', ' + motorista : ''}${bloqueado ? ', bloqueado' : ''}${pedido ? ', pedido de liberação enviado' : ''}${conferir ? ', conferir: ' + conferir.join('; ') : ''}, abrir o dia`} onPress={onPress}
       style={({ pressed }) => [{ backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 14, padding: E.s4, gap: E.s2, minHeight: 44 }, pressed && { opacity: 0.6 }]}>

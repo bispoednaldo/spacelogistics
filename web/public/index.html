@@ -111,7 +111,7 @@
     <h2>Dias</h2>
     <div class="row" id="dm-row" style="margin-bottom:12px">
       <button id="prev" aria-label="Mês anterior"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-left"/></svg></button>
-      <select id="mes"></select>
+      <select id="mes" aria-label="Mês"></select>
       <button id="next" aria-label="Próximo mês"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button>
     </div>
     <div id="dias-list"></div>
@@ -127,12 +127,12 @@
       <select id="rmes"></select>
       <label style="margin-top:14px">2. Escolha o período</label>
       <div class="tabs" style="margin-bottom:8px"><button data-rt="q">Quinzena</button><button data-rt="m">Mês completo</button></div>
-      <div id="rqwrap"><select id="qz"><option value="q1">1ª quinzena (dias 1 a 15)</option><option value="q2">2ª quinzena (dia 16 ao fim)</option></select></div>
+      <div id="rqwrap"><select id="qz" aria-label="Quinzena"><option value="q1">1ª quinzena (dias 1 a 15)</option><option value="q2">2ª quinzena (dia 16 ao fim)</option></select></div>
       </div>
       <div class="rcol r3">
       <label style="margin-top:14px">3. Tipo de relatório</label>
       <div class="tabs" style="margin-bottom:8px"><button data-rs="g">Geral</button><button data-rs="m">Por motorista</button><button data-rs="e">Por empresa</button></div>
-      <div id="rwwrap" hidden><select id="rwho"></select></div>
+      <div id="rwwrap" hidden><select id="rwho" aria-label="Motorista ou empresa"></select></div>
       </div>
       </div>
       <div id="rprev" class="rprev" role="status" aria-live="polite"></div>
@@ -173,7 +173,7 @@
       <div id="ep-list">
         <div class="mut" style="margin-bottom:10px">Cadastre as empresas para as quais você faz rotas. Toque em <b>Editar</b> para definir metas, bonificação e valores de cada uma. Para uma empresa aparecer nas rotas, libere-a a um motorista em Cadastro de usuários.</div>
         <div id="l-emp"></div>
-        <button type="button" id="eadd" style="width:100%;margin-bottom:12px">+ Adicionar empresa</button>
+        <button type="button" id="eadd" style="width:100%;margin-bottom:12px"><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg>Adicionar empresa</button>
         <button type="button" class="p csave">Salvar</button>
         <p class="mut cmsg"></p>
       </div>
@@ -220,7 +220,7 @@
       <div id="up-list">
         <div class="mut" style="margin-bottom:10px">Cadastre as pessoas que podem entrar no app. O acesso é pelo e-mail: ao entrar, o app reconhece o e-mail e abre a versão de <b>gestor</b> ou de <b>motorista</b>. Cada motorista precisa de pelo menos uma empresa e só lança rotas nelas.</div>
         <div id="l-usr"></div>
-        <button type="button" id="uadd" style="width:100%;margin-bottom:12px">+ Adicionar usuário</button>
+        <button type="button" id="uadd" style="width:100%;margin-bottom:12px"><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg>Adicionar usuário</button>
         <p class="mut cmsg"></p>
       </div>
       <div id="up-edit" hidden>
@@ -272,7 +272,7 @@
         <select id="bk_mot" style="margin-bottom:10px"></select>
         <label>Cole o backup aqui ou escolha o arquivo</label>
         <textarea id="bk_txt" rows="4" placeholder='{"v":1,...}'></textarea>
-        <div class="row" style="margin-top:6px"><button id="bk_imp" class="p">Importar</button><input type="file" id="bk_file" accept=".json,application/json" style="padding:6px"></div>
+        <div class="row" style="margin-top:6px"><button id="bk_imp" class="p">Importar</button><input type="file" id="bk_file" aria-label="Arquivo de backup" accept=".json,application/json" style="padding:6px"></div>
         <div class="mut" style="margin-top:6px">Os dias do backup entram no painel. Se uma data já existir para o mesmo motorista, ela é substituída. Backups novos restauram por e-mail; usuários e empresas já precisam existir.</div>
         <p class="mut cmsg"></p>
       </div>
@@ -342,7 +342,7 @@
     <button type="button" id="f_novo" class="ghost" hidden>Descartar rascunho e começar do zero</button>
     <button type="button" id="f_pedir" class="g" hidden>Pedir liberação ao gestor</button></div>
     <div id="rotas"></div>
-    <button type="button" id="radd2" class="g">+ Adicionar rota</button>
+    <button type="button" id="radd2" class="g"><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg>Adicionar rota</button>
     <div id="dwrap" class="dwrap"><button type="button" id="dtog" class="dhd dsh" aria-expanded="false" aria-controls="dbody"><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-lock"/></svg><span class="dtx">Despesas · só neste aparelho</span><b id="dtot">+ Adicionar</b></button><div id="dbody" class="card" hidden><div id="desps"></div><button type="button" id="dadd" class="g">+ Adicionar despesa</button><div class="mut">Ficam só neste aparelho: o gestor não as vê.</div></div></div>
     <div class="est" id="prev_g"></div>
     <p class="neg" id="ferr" role="alert" style="font-size:13px;margin:0"></p>

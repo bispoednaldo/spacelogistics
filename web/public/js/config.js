@@ -76,7 +76,7 @@ function drawEdit(){
     if(!Array.isArray(em.regras))em.regras=[];
     const sm=mk$('div','"Valor fixo" paga uma vez. "Em todos os pacotes": ao atingir o mínimo, cada pacote do dia recebe o adicional. "Só nos pacotes acima do mínimo": paga apenas do pacote de número mínimo em diante.','mut');
     const rb=document.createElement('div');rb.style.marginTop='8px';drawRegras(rb,em.regras);
-    const ad=mk$('button','+ Adicionar regra');ad.type='button';ad.style.marginTop='6px';
+    const ad=mk$('button');ad.innerHTML=ic('plus','sm')+'Adicionar regra';ad.type='button';ad.style.marginTop='6px';
     let pend='acum';
     const ask=mk$('div',null,'card');ask.hidden=true;ask.style.cssText='padding:12px;margin-top:8px;background:var(--bg)';
     ask.append(mk$('b','Esta bonificação é acumulativa ou condicional?'));
@@ -149,12 +149,14 @@ function drawUserEdit(){
 }
 $('#uadd').onclick=()=>{cfgS.uid='novo';udraft={id:'',email:'',nome:'',gestor:false,motorista:true,veic:'',placa:'',emps:[],ativo:true};showCfg()};
 $('#uback').onclick=()=>{cfgS.uid=null;showCfg()};
-$('#usave').onclick=async()=>{
+// um toque por vez: o segundo gravaria de novo ou acusaria um conflito que não existe
+const umaVez=f=>async ev=>{const b=ev.currentTarget;if(b.disabled)return;b.disabled=true;try{await f(ev)}finally{b.disabled=false}};
+$('#usave').onclick=umaVez(async()=>{
   const u=udraft,body={email:String(u.email||'').trim(),nome:u.nome,gestor:!!u.gestor,motorista:!!u.motorista,veic:u.veic,placa:u.placa,emps:u.emps||[],ativo:u.ativo!==false};
   try{if(u.id)await api('PUT','/usuarios/'+u.id,body);else await api('POST','/usuarios',body);
     await carregar(true);cfgS.uid=null;showCfg();cmsg('Usuário salvo.')}
   catch(e){cmsg(errMsg(e))}
-};
+});
 $('#udel').onclick=async()=>{
   if(!confirm('Excluir o usuário '+(udraft.nome||udraft.email)+'? Não dá para desfazer.'))return;
   try{await api('DELETE','/usuarios/'+udraft.id);await carregar(true);cfgS.uid=null;showCfg();cmsg('Usuário excluído.')}
@@ -233,11 +235,11 @@ function drawFech(){
   });
 }
 ['lb_esc','lb_data'].forEach(id=>{$('#'+id).addEventListener('input',lbHint);$('#'+id).addEventListener('change',lbHint)});
-$('#lb_go').onclick=async()=>{
+$('#lb_go').onclick=umaVez(async()=>{
   const data=$('#lb_data').value;if(!data){cmsg('Escolha a data.');return}
   try{const r=await api('POST','/liberacoes',{mot:$('#lb_mot').value,escopo:$('#lb_esc').value,data});await carregar(true);showCfg();cmsg('Edição liberada de '+dbr(r.ini)+' a '+dbr(r.fim)+'. Vale por 7 dias.')}
   catch(e){cmsg(errMsg(e))}
-};
+});
 /* ---------- histórico de edições (gestor) ---------- */
 let hAntes=0;
 function linhaHist(i,comAlvo){
@@ -289,20 +291,19 @@ async function aplicarCfg(){
   try{const r=await api('PUT','/config',{empresas},cfgV!=null?{'if-match':'"'+cfgV+'"'}:undefined);if(r&&r.v!=null)cfgV=String(r.v);await carregar(true);return true}
   catch(e){if(e.codigo==='conflito_config'){await carregar(true);openCfg()}cmsg(errMsg(e));return false}
 }
-document.querySelectorAll('.csave').forEach(b=>b.onclick=async()=>{if(await aplicarCfg()){openCfg();cmsg('Configurações salvas.')}});
-$('#recalc').onclick=async()=>{
+document.querySelectorAll('.csave').forEach(b=>b.onclick=umaVez(async()=>{if(await aplicarCfg()){openCfg();cmsg('Configurações salvas.')}}));
+$('#recalc').onclick=umaVez(async()=>{
   if(!(await aplicarCfg()))return;
   try{const r=await api('POST','/recalcular');await carregar(true);cmsg((r.alterados?`Bônus recalculado em ${plu(r.alterados,'dia','dias')}.`:'Nenhum dia precisou de ajuste.')+(r.preservados?` ${plu(r.preservados,'dia','dias')} de mês fechado não mudou.`:''))}
   catch(e){cmsg(errMsg(e))}
-};
+});
 $('#csv').onclick=async()=>{
-  const head='data,ganhos,entregues,insucessos,paradas,horas,'+(isG()?'':'despesas,').replace(/,$/,'');
+  const head='data,ganhos,entregues,insucessos,paradas,horas'+(isG()?'':',despesas');
   const body=Object.keys(entries).sort().map(k=>{const e=entries[k];return [k,e.gan,e.ent,e.fal,e.par,Math.round((+e.hr||0)*100)/100,...(isG()?[]:[e.dep])].join(',')});
   try{await navigator.clipboard.writeText([head,...body].join('\n'));cmsg('CSV copiado. Cole numa planilha.')}catch(e){cmsg('Não foi possível copiar.')}
 };
 
 /* ---------- navegação de mês ---------- */
 $('#mes').onchange=e=>{month=e.target.value;render()};
-function shift(d){const[y,m]=month.split('-').map(Number);const n=new Date(y,m-1+d,1);month=n.toISOString().slice(0,7).replace(/^(\d{4})-(\d{2}).*/,'$1-$2');
-  const dt=new Date(y,m-1+d,1);month=dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0');render()}
+function shift(d){const[y,m]=month.split('-').map(Number);const dt=new Date(y,m-1+d,1);month=dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0');render()}
 $('#prev').onclick=()=>shift(-1);$('#next').onclick=()=>shift(1);

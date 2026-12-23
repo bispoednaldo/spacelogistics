@@ -6,7 +6,7 @@ declare const CALC: {
   diasHabituais(datas: string[], hoje: string): number[];
   quinzenaDe(k: string): { mes: string; q: 1 | 2; ini: string; fim: string };
   horas(ini: string, fim: string): number | null;
-  projetarMes(itens: { mot: string; data: string; ganho: number }[], hoje: string): number | null;
+  projetarMes(itens: { mot: string; data: string; ganho: number }[], hoje: string, parados?: string[]): number | null;
   ausencia(datas: string[], hoje: string): { dias: number; ultimo: string; alerta: boolean } | null;
   resumoTexto(data: string, dia: any, nome?: string): string;
   nomeAuto(i: number): string;

@@ -109,7 +109,8 @@
   }
   // previsão de ganho do mês corrente: o que já entrou + os dias que faltam, no padrão das últimas 8 semanas
   // itens: [{ mot, data, ganho }]. Devolve null enquanto há menos de uma semana de histórico.
-  function projetarMes(itens, hoje) {
+  // parados: ids de quem não roda mais (desativado); o que já ganhou conta, os dias que faltam não
+  function projetarMes(itens, hoje, parados) {
     var mes = hoje.slice(0, 7), M = porMotorista(itens), feito = 0, falta = 0, houve = false;
     var fim = iso(Date.UTC(+mes.slice(0, 4), +mes.slice(5, 7), 0, 12));
     Object.keys(M).forEach(function (id) {
@@ -119,9 +120,11 @@
       if (ms(ontem) - ms(de) < 6 * diaMs) return;
       var P = padrao(d, de, ontem);
       houve = true;
+      var saiu = (parados || []).indexOf(id) >= 0;
       for (var t = ms(hoje); t <= ms(fim); t += diaMs) {
         var k = iso(t);
         if (k in d) { if (k > hoje) falta += d[k]; continue; } // já lançado: vale o lançado
+        if (saiu) continue;
         var p = P.semana[semanaDe(k)];
         falta += p.freq * p.media;
       }

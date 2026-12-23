@@ -3,17 +3,6 @@
 // numa data que já tem registro ACRESCENTA as rotas novas às existentes.
 
 export type RotaLeve = { i0?: number; [k: string]: any };
-export type RegLeve = { data: string; mot: string; dia?: any };
-
-// dia já gravado deste motorista nesta data (inclui envios ainda na fila), se houver
-export const diaExistente = (registros: RegLeve[], mot: string, k: string | null) =>
-  k ? registros.find((r) => r.data === k && r.mot === mot)?.dia : undefined;
-
-/** Rotas antigas (com i0 = posição no registro, para o servidor casar o preço) + rotas novas (sem i0). */
-export const mesclarRotas = <A extends RotaLeve, N extends RotaLeve>(antigas: A[], novas: N[]): (A | N)[] => [
-  ...antigas.map((r, i0) => ({ ...r, i0 })),
-  ...novas.map((r) => { const { i0: _x, ...resto } = r; return resto as N; }),
-];
 
 /** Trava síncrona contra duplo toque: vale mesmo antes de o estado do React atualizar. */
 export const travaSalvar = () => {
@@ -25,7 +14,7 @@ export const travaSalvar = () => {
 export const nomeLetra = (i: number) => { let n = i, t = ''; do { t = String.fromCharCode(65 + (n % 26)) + t; n = Math.floor(n / 26) - 1; } while (n >= 0); return 'Rota ' + t; };
 const chaveNome = (n: unknown) => String(n ?? '').trim().toLowerCase();
 
-/** Como mesclarRotas, mas já com os nomes finais: rotas sem nome ganham a primeira letra livre,
+/** Rotas antigas (com i0 = posição no registro, para o servidor casar o preço) + rotas novas (sem i0), já com os nomes finais: rotas sem nome ganham a primeira letra livre,
  *  sem repetir nenhum nome existente nem nome digitado nas novas (inclusive os digitados "Rota X"). */
 export function mesclarComNomes<A extends RotaLeve, N extends RotaLeve>(antigas: A[], novas: N[]): (A | N)[] {
   const usados = new Set<string>();

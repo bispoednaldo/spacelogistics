@@ -80,10 +80,15 @@ async function enviarFcm(env, d, msg) {
 }
 
 // ids: usuários que recebem (só os ativos). msg: { titulo, texto, ir: 'inicio'|'pendencias'|'dias', tag }. Sem valores em dinheiro: aparece na tela bloqueada
+// equipe grande: vai em grupos, porque cada envio tem limite de aparelhos
 export async function avisar(env, ids, msg) {
+  const T = { ok: 0, falha: 0 }, L = [...new Set(ids)];
+  for (let i = 0; i < L.length; i += 20) { const r = await avisarGrupo(env, L.slice(i, i + 20), msg); T.ok += r.ok; T.falha += r.falha; }
+  return T;
+}
+async function avisarGrupo(env, ids, msg) {
   const R = { ok: 0, falha: 0 };
   try {
-    ids = [...new Set(ids)].slice(0, 50); if (!ids.length) return R;
     const L = (await env.DB.prepare(`SELECT a.* FROM aparelhos a JOIN usuarios u ON u.id=a.usuario_id AND u.ativo=1 WHERE a.usuario_id IN (${ids.map(() => '?').join(',')}) ORDER BY a.visto DESC LIMIT ${MAX_ENVIOS}`).bind(...ids).all()).results;
     const mortos = [];
     await Promise.all(L.map(async (d) => {

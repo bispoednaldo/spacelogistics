@@ -36,6 +36,8 @@ Menu: 12. Mínimo: 11, só no calendário.
 | Campo | texto, número, seleção | foco, erro, só leitura |
 | Chip | empresa | selecionado |
 | Cartão | comum, destaque, alerta | |
+| Filtros | recolhido, aberto | resume o que está filtrado mesmo fechado |
+| Números do cartão de dia | quatro por linha; três com paradas ou bônus, tela estreita ou letra grande | |
 | Menu inferior | motorista, gestor | ativo (ícone preenchido) |
 
 Alvo de toque: 44 no mínimo nas ações do celular.

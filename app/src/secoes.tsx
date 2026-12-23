@@ -59,9 +59,11 @@ export function Destaque({ rotulo, mes, atual, anteriores, campo = 'ger', extra,
   );
 }
 // Previsão do mês corrente
-export function projecao(L: Registro[], hoje: string, mes: string, meta = 0) {
+// quem saiu da equipe: o que já ganhou conta, os dias que faltam não
+export const parados = (U: { id: string; ativo?: boolean }[]) => U.filter((u) => !u.ativo).map((u) => u.id);
+export function projecao(L: Registro[], hoje: string, mes: string, meta = 0, fora: string[] = []) {
   if (mes !== hoje.slice(0, 7)) return '';
-  const p = CALC.projetarMes(L.map((r) => ({ mot: r.mot, data: r.data, ganho: +r.dia.gan || 0 })), hoje);
+  const p = CALC.projetarMes(L.map((r) => ({ mot: r.mot, data: r.data, ganho: +r.dia.gan || 0 })), hoje, fora);
   return p == null ? '' : `Projeção do mês ${brl(p)}${meta > 0 ? ' · ' + pct(p / meta) + ' da meta' : ''}`;
 }
 
@@ -74,7 +76,7 @@ export function useVariacoes(L: Registro[], anteriores: Registro[], mes: string)
   const tem = a.dias > 0 && b.dias > 0;
   const rel = (x: number, y: number): Var => (tem && isFinite(x) && isFinite(y) && y > 0 ? { t: `${x >= y ? '+' : '−'}${num(Math.abs((x - y) / y) * 100, 1)}% vs ${nm}`, ok: x >= y } : null);
   const pp: Var = tem && isFinite(a.suc) && isFinite(b.suc) ? { t: `${a.suc >= b.suc ? '+' : '−'}${num(Math.abs(a.suc - b.suc) * 100, 2)} pp vs ${nm}`, ok: a.suc >= b.suc } : null;
-  return { ent: rel(a.ent, b.ent), suc: pp, rh: rel(a.rh, b.rh), ppp: rel(a.ppp, b.ppp), pph: rel(a.pph, b.pph), liqHora: rel(a.rh, b.rh) };
+  return { ent: rel(a.ent, b.ent), suc: pp, rh: rel(a.rh, b.rh), ppp: rel(a.ppp, b.ppp), pph: rel(a.pph, b.pph) };
 }
 
 export type Var = { t: string; ok: boolean } | null;
@@ -226,7 +228,7 @@ export function Ranking({ L, tipo = 'mot', emp, onNome }: { L: Registro[]; tipo?
       <T v="b">{titulo}</T>
       <Abas opcoes={[['taxa', 'Taxa'], ['pac', 'Pacotes'], ['ins', 'Insucessos']]} valor={crit} onChange={(v) => { setCrit(v); AsyncStorage.setItem(K, v); }} />
       {vis.map((o, i) => (
-        <Pressable key={o.id} disabled={!onNome} onPress={() => onNome?.(o.id)} style={{ gap: 6, paddingVertical: E.s1, minHeight: onNome ? 44 : undefined, justifyContent: 'center' }}>
+        <Pressable key={o.id} disabled={!onNome} accessibilityRole={onNome ? 'button' : undefined} onPress={() => onNome?.(o.id)} style={{ gap: 6, paddingVertical: E.s1, minHeight: onNome ? 44 : undefined, justifyContent: 'center' }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
             <T v="b" style={{ flex: 1 }} cor={onNome ? C.act : undefined}>{i + 1}. {o.nome}</T>
             <T v="b">{crit === 'taxa' ? pct(o.tx) : num(crit === 'pac' ? o.ent : o.fal)}</T>
@@ -262,7 +264,7 @@ export function Calendario({ L, mes, meta, naoTrab }: { L: Registro[]; mes: stri
     const estado = bom ? 'na meta' : ruim ? 'abaixo da meta' : '';
     celas.push(
       <View key={k} style={cel}>
-        <Pressable disabled={!o} accessibilityRole={o ? 'button' : undefined} accessibilityState={{ selected: k === sel }}
+        <Pressable disabled={!o} hitSlop={1.5} accessibilityRole={o ? 'button' : undefined} accessibilityState={{ selected: k === sel }}
           accessibilityLabel={o ? `${dbr(k)}: ${o.ent} pacotes${estado ? ', ' + estado : ''}${fora ? ', insucessos acima da média' : ''}` : `${dbr(k)}: sem registro`} onPress={() => setSel(sel === k ? '' : k)}
           style={{
             flex: 1, borderRadius: 8, padding: 3, justifyContent: 'space-between', borderWidth: k === hoje || k === sel || fora ? 2 : 1,
@@ -283,7 +285,7 @@ export function Calendario({ L, mes, meta, naoTrab }: { L: Registro[]; mes: stri
   // dias já passados sem registro (hoje só entra depois de lançado: o dia ainda está aberto)
   const faltam = dp ? Array.from({ length: ult }, (_, i) => `${mes}-${String(i + 1).padStart(2, '0')}`).filter((k) => k < hoje && !feitos.has(k)) : [];
   return (
-    <Card style={{ paddingHorizontal: E.s3 }}>
+    <Card style={{ paddingHorizontal: E.s2 }}>
       <T v="b">{Maiuscula(nomeMes(mes))} dia a dia</T>
       <T v="mut">Pacotes entregues · toque num dia para ver o ganho</T>
       {meta > 0 ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: E.s4 }}><TI n="check" v="mut" cor={C.okText} size={12}>na meta</TI><TI n="abaixo" v="mut" cor={C.errText} size={12}>abaixo da meta</TI></View> : null}

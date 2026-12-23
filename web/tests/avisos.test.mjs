@@ -87,4 +87,11 @@ await T('FCM: sem segredo não envia; com segredo assina e envia', async () => {
   await call('g@x.com', 'PUT', '/api/pagamentos', { mot: id.bia, mes: '2026-11', q: 2, pago: true }, { waitUntil: (p) => fila.push(p) }); assert.equal(fila.length, 1); await Promise.all(fila);
   status = 404; await call('bia@x.com', 'POST', '/api/avisos/teste'); assert.equal(q1("SELECT COUNT(*) c FROM aparelhos WHERE tipo='fcm'").c, 0);
 });
+await T('liberar pela tela de liberações avisa quem tinha pedido aberto', async () => {
+  DB._db.exec('DELETE FROM aparelhos'); await call('ana@x.com', 'POST', '/api/avisos', web('ana'));
+  DB._db.prepare("INSERT INTO pedidos_liberacao (id,mot_id,data,motivo,status) VALUES ('px',?,'2026-12-03','',"+"'aberto')").run(id.ana);
+  saidas = []; let r = await g('POST', '/api/liberacoes', { mot: '*', escopo: 'semana', data: '2026-12-03' }); assert.equal(r.s, 200, JSON.stringify(r.j)); assert.equal(saidas.length, 1);
+  assert.match(JSON.parse(await abrir(saidas[0].o.body)).texto, /Você já pode editar o dia 03\/12/);
+  saidas = []; await g('POST', '/api/liberacoes', { mot: id.ana, escopo: 'dia', data: '2026-12-05' }); assert.equal(saidas.length, 0, 'sem pedido, sem aviso');
+});
 console.log(`\n${ok} testes de lotes e avisos OK`);

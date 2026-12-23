@@ -109,9 +109,6 @@ export function SeletorMes({ mes, max, onChange }: { mes: string; max: string; o
   const n = nomeMes(mes);
   return <View style={s.mes}>{seta(-1, false)}<Text style={s.h2}>{n[0].toUpperCase() + n.slice(1)}</Text>{seta(1, mes >= max)}</View>;
 }
-export const Kpi = ({ l, v, cor }: { l: string; v: string; cor?: string }) => (
-  <View style={[s.card, { flexGrow: 1, flexBasis: '46%', padding: E.s4, gap: E.s1 }]}><Text style={s.mut}>{l}</Text><Text style={[s.h2, cor ? { color: cor } : null]}>{v}</Text></View>
-);
 // `concluida`: meta batida (100% ou mais) deixa a barra verde; as demais barras não mudam
 export const Barra = ({ valor, cor = C.btn, fundo = C.track, concluida }: { valor: number; cor?: string; fundo?: string; concluida?: boolean }) => (
   <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(Math.max(0, Math.min(1, valor || 0)) * 100) }} style={{ height: 8, borderRadius: 4, backgroundColor: fundo, overflow: 'hidden' }}>
@@ -220,4 +217,3 @@ export function MesEstado({ mes }: { mes: string }) {
     </View>
   );
 }
-export const mesPronto = (app: { mesEstado: (m: string) => { estado: string } }, mes: string) => app.mesEstado(mes).estado === 'ok';

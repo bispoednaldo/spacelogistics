@@ -8,7 +8,7 @@ import { C, E as E_ } from '../theme';
 import { brl, num, pct, somaDia, somaMes } from '../format';
 import { fmtH, metaSucesso, plural, porEmpresa, porMotorista, quedaVolume, recorte, somar } from '../stats';
 import { GanhoTaxa, PorDiaSemana, Quinzenas, Rentabilidade, Tendencia, UltimosMeses } from '../analises';
-import { ComparaMesAnterior, DiasNaoTrabalhados, Destaque, DiasDestaque, Indicadores, Insucessos, Ranking, corSucesso, porParada, projecao, useVariacoes } from '../secoes';
+import { ComparaMesAnterior, DiasNaoTrabalhados, Destaque, DiasDestaque, Indicadores, Insucessos, Ranking, corSucesso, porParada, projecao, parados, useVariacoes } from '../secoes';
 import { AvisosEnvio } from '../avisosEnvio';
 import { CartaoPendencias } from './Pendencias';
 import { CartaoAlertas } from './Alertas';
@@ -53,7 +53,7 @@ function InicioGestor({ mes: m, onMes }: { mes?: string; onMes?: (m: string) => 
       if (ult.every((r) => (r.dia.ent / (r.dia.ent + r.dia.fal)) * 100 < alvo)) avisos.push({ t: `${app.nome(id)}: taxa abaixo da meta há 3 dias seguidos`, ir: ficha(id) });
     });
     if (mes === hoje.slice(0, 7) && +hoje.slice(8) >= 8) porEmpresa(L, E).forEach((o) => {
-      const p = CALC.projetarMes(recorte(app.registros, o.id).map((r) => ({ mot: r.mot, data: r.data, ganho: +r.dia.gan || 0 })), hoje);
+      const p = CALC.projetarMes(recorte(app.registros, o.id).map((r) => ({ mot: r.mot, data: r.data, ganho: +r.dia.gan || 0 })), hoje, parados(app.boot!.usuarios));
       if (o.e.metaGanho > 0 && o.ger > 0 && p != null && p < o.e.metaGanho * 0.9) avisos.push({ t: `${o.nome}: projeção de ${brl(p)} para a meta de ${brl(o.e.metaGanho)}`, ir: () => nav.ir({ tela: 'empresas', id: o.id, data: mes }) });
     });
     // queda de volume: pacotes entregues por dia trabalhado, últimos 7 dias contra os 28 anteriores (só no mês atual)
@@ -110,7 +110,7 @@ function InicioGestor({ mes: m, onMes }: { mes?: string; onMes?: (m: string) => 
       ) : null}
 
         <Destaque rotulo={em ? `Ganho bruto · ${em.nome}` : 'Ganho no mês'} mes={mes} atual={x} anteriores={rec} meta={metaGanho} extra={`${plural(x.dias, 'dia', 'dias')} · ${plural(x.rotas, 'rota', 'rotas')}`}>
-          <T v="mut" cor={C.onDark}>{projecao(rec, hoje, mes, metaGanho)}</T>
+          <T v="mut" cor={C.onDark}>{projecao(rec, hoje, mes, metaGanho, parados(app.boot!.usuarios))}</T>
           {em && x.bon ? <T v="mut" cor={C.onDark}>bônus {brl(x.bon)}</T> : null}
         </Destaque>
 

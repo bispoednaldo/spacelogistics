@@ -44,6 +44,7 @@ export async function pedirPermissao(): Promise<boolean> {
 
 /* avisos do servidor. A chave guarda o código deste aparelho; continua depois de Sair, para voltar ativo no próximo acesso */
 const kAv = (u: string) => 'avisos_' + u, kLe = (u: string) => 'lembrete_' + u;
+const DONO = 'avisos_dono'; // de quem são os avisos que chegam neste aparelho
 export const avisosAtivos = async (u: string) => { try { return !!(await AsyncStorage.getItem(kAv(u))); } catch { return false; } };
 let saindo: Promise<unknown> = Promise.resolve();
 async function registrar(u: string) {
@@ -51,7 +52,7 @@ async function registrar(u: string) {
   await saindo; // não deixa a retirada de uma saída recente apagar o registro novo
   const t = String((await prazo(m.getDevicePushTokenAsync(), 15000)).data);
   await api('POST', '/avisos', { tipo: 'fcm', destino: t });
-  await AsyncStorage.setItem(kAv(u), t);
+  await AsyncStorage.multiSet([[kAv(u), t], [DONO, u]]);
 }
 export const ativarAvisos = registrar;
 export async function desativarAvisos(u: string) {
@@ -63,6 +64,17 @@ export async function desativarAvisos(u: string) {
 export async function renovarAvisos(u: string) {
   try { if (COM_FIREBASE && (await avisosAtivos(u)) && (await permitido())) { await canais(N()!); await registrar(u); } } catch { /* tenta na próxima abertura */ }
 }
+// a sessão de uma pessoa venceu e outra entrou sem passar por Sair: o aparelho para de receber as mensagens da primeira
+export async function soltarOutroDono(u: string) {
+  try {
+    const d = await AsyncStorage.getItem(DONO);
+    if (!d || d === u) return;
+    cancelarLembretes();
+    if (await avisosAtivos(u)) return; // o registro de quem entrou troca o dono no servidor
+    await prazo(N()?.unregisterForNotificationsAsync() ?? Promise.resolve(), 8000);
+    await AsyncStorage.removeItem(DONO);
+  } catch { /* tenta na próxima abertura */ }
+}
 export function aoSair(u: string) {
   const m = N();
   cancelarLembretes();
@@ -71,6 +83,7 @@ export function aoSair(u: string) {
     if (!t) return;
     // sem conexão com o servidor: anula o código do aparelho, para ele não receber avisos de quem saiu
     await prazo(api('DELETE', '/avisos', { destino: t }), 4000).catch(() => m && prazo(m.unregisterForNotificationsAsync(), 4000));
+    await AsyncStorage.removeItem(DONO);
   })().catch(() => {});
 }
 

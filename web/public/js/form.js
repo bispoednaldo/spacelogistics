@@ -14,9 +14,7 @@ const rotasDe=e=>{
   if(Array.isArray(e.rotas)&&e.rotas.length){const semBex=e.rotas.every(r=>r.bex==null);return e.rotas.map((r,i)=>semBex&&i===0?{...r,bex:+e.bex||0}:r)}
   return [{nome:'',un:e.un!=null?e.un:((+e.ent)?Math.round(((+e.gan||0)-(+e.bon||0)-(+e.bex||0))/e.ent*100)/100:''),ent:e.ent,fal:e.fal,par:e.par,km:e.km,ini:e.ini||'',fim:e.fim||'',hr:e.hr,bex:e.bex}];
 };
-const baseDe=e=>rotasDe(e).reduce((a,r)=>a+(+r.ent||0)*(+r.un||0)+(+r.fx||0),0);
 const rotaHoras=CALC.rotaHoras;
-const rotasLinha=e=>nRotas(e)>1?`<div class="mut">${rotasDe(e).map((r,i)=>esc(nomeRota(r,i))+(motoristas().length>1?' ('+esc(motNome(r.mot||motoristas()[0].id,r))+')':'')+': '+(+r.ent||0)).join(' · ')}</div>`:'';
 const CATS=['Combustível','Alimentação','Manutenção','Pedágio / Estacionamento','Lavagem','Multa','Outros'];
 let ddraft=[];
 const rotaEdit=(r,i0,mot,E)=>({i0,nome:r.nome||'',emp:r.emp||E[0].id,en:r.en||'',mot,mn:motNome(mot),un:r.un==null?'':r.un,fx:r.fx||0,ent:r.ent==null?'':r.ent,fal:r.fal==null?0:r.fal,par:r.par==null?'':r.par,km:r.km||'',bex:r.bex||0,ini:r.ini||'',fim:r.fim||'',hr:r.hr});
@@ -179,7 +177,7 @@ function dataChip(){
   const d=new Date(k+'T12:00:00'),cur=k===hoje();
   t.textContent=(cur?'Hoje, ':'')+d.toLocaleDateString('pt-BR',{day:'numeric',month:'short'}).replace(' de ',' ').replace('.','')+(cur||k.slice(0,4)===hoje().slice(0,4)?'':' '+k.slice(0,4));
 }
-function totDesp(){const t=ddraft.reduce((a,d)=>a+(+d.val||0),0);$('#dtot').textContent=t>0?'+ '+brl(t):'+ Adicionar'}
+function totDesp(){const t=ddraft.reduce((a,d)=>a+(+d.val||0),0);$('#dtot').innerHTML=t>0?esc(brl(t)):ic('plus','sm')+'Adicionar'}
 function drawRotas(){
   const box=$('#rotas');box.innerHTML='';box.classList.toggle('multi',rotasDraft.length>1);
   const E=empresas();
@@ -291,7 +289,7 @@ function fechaForm(pergunta){
   if(pergunta&&celular()&&formSujo()&&!confirm('Descartar o que você digitou?\nAs alterações desta tela não foram salvas.'))return false;
   $('#dlg').close();return true;
 }
-function openForm(k,mot,rota){
+function openForm(k,mot,rota,dia0){
   if(!(meta.empresas||[]).length){avisoErro(isG()?'Cadastre uma empresa em Configurações › Cadastro de empresas.':'Nenhuma empresa liberada para você. Fale com o gestor.');return}
   const M=meta.motoristas||[];
   if(!M.length){avisoErro('Cadastre um motorista em Configurações › Cadastro de usuários para lançar rotas.');return}
@@ -299,7 +297,7 @@ function openForm(k,mot,rota){
   formMot=mot||(eu.motorista&&M.some(x=>x.id===eu.id)?eu.id:(lastMot&&M.some(x=>x.id===lastMot)?lastMot:M[0].id));
   const e=k?(docs[k]&&docs[k][formMot]):null, E=empresas();
   $('#dt').textContent=k?'Editar dia':'Registrar dia';
-  $('#f_date').value=k||hoje();$('#f_date').max=hoje();
+  $('#f_date').value=k||dia0||hoje();$('#f_date').max=hoje();
   $('#f_share').hidden=!e;
   $('#fmsg').textContent='';delete $('#fmsg').dataset.ex;$('#fmsg').className='neg';$('#ferr').textContent='';$('#ferr').className='neg';
   const fm=$('#f_mot');
@@ -321,6 +319,7 @@ function openForm(k,mot,rota){
   formSnap=snapForm();
   // vindo do cronômetro, só volta o rascunho desta mesma rota: um rascunho antigo não troca a data nem os horários
   let ras=!k?rasLer():null;if(ras&&formRota&&ras.rota!==rotaId(formRota))ras=null;
+  if(ras&&dia0&&ras.k!==dia0)ras=null; // tocou numa data: o rascunho de outro dia não entra nela
   if(ras&&(meta.motoristas||[]).some(x=>x.id===ras.mot)){
     if(!formRota&&ras.rota){const g=rotaLer();if(g&&rotaId(g)===ras.rota)formRota=g}
     formMot=ras.mot;fm.value=formMot;$('#f_date').value=ras.k&&ras.k<=hoje()?ras.k:hoje();
@@ -336,10 +335,7 @@ function openForm(k,mot,rota){
 }
 // abre o formulário de um dia novo já na data indicada (datas sem registro)
 function abrirNovoEm(k){
-  openForm();
-  const d=$('#f_date');if(!d||!k)return;
-  if($('#frm').dataset.k)return;
-  d.value=k;d.dispatchEvent(new Event('input',{bubbles:true}));
+  openForm(undefined,undefined,undefined,k);
 }
 $('#f_novo').onclick=()=>{rasLimpa();$('#f_novo').hidden=true;const k=$('#frm').dataset.k,g=formRota;$('#dlg').close();openForm(k||undefined,undefined,g||undefined)};
 ['input','change','click'].forEach(ev=>$('#dlg').addEventListener(ev,rasGrava));

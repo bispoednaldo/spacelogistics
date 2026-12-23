@@ -13,6 +13,7 @@ await T('previsão segue os dias em que o motorista trabalha', () => {
   // feito 1212,50 + dois sábados (média 205) + dois domingos (média 401,25)
   assert.equal(CALC.projetarMes(fds, '2026-12-17'), 2425);
 });
+await T('quem saiu da equipe não entra nos dias que faltam', () => assert.equal(CALC.projetarMes(fds, '2026-12-17', ['a']), 1212.5));
 await T('sem uma semana de histórico não há previsão', () => assert.equal(CALC.projetarMes(fds.slice(0, 1), '2026-12-08'), null));
 await T('motorista de fim de semana não é cobrado na quinta', () => {
   const datas = fds.map((x) => x.data);

@@ -231,7 +231,7 @@ function Raiz() {
           ) : null}
         </SafeAreaView>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
-          <ScrollView key={pilha.length + r.tela} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: E.s4, gap: E.s4, paddingBottom: 40 }}
+          <ScrollView key={pilha.length + JSON.stringify(r)} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: E.s4, gap: E.s4, paddingBottom: 40 }}
             refreshControl={<RefreshControl refreshing={atualizando} onRefresh={async () => { setAtualizando(true); await app.carregar(); setAtualizando(false); }} colors={[C.btn]} tintColor={C.act} />}>
             <Tela {...(r as any)} {...(app.gestor && ['inicio', 'motorista', 'empresas', 'dias'].includes(r.tela) ? { mes, onMes: setMesInicio } : {})} />
           </ScrollView>

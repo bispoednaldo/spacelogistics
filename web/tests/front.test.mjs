@@ -78,10 +78,10 @@ await T('gestor sem empresa/motorista é avisado ao registrar', async () => {
   G.q('#add').click(); assert.match(G.q('#toast').textContent, /Cadastre uma empresa/); assert.equal(G.q('#dlg').open, false);
 });
 await T('gestor cadastra empresa com bônus condicional pela tela', async () => {
-  G.view('cfg'); G.tab('ct', 'emp'); G.btn(G.q('#ep-list'), '+ Adicionar empresa').click();
+  G.view('cfg'); G.tab('ct', 'emp'); G.btn(G.q('#ep-list'), 'Adicionar empresa').click();
   G.type(G.q('#e_nome'), 'Alfa');
   G.tab('st', 'bon');
-  const add = (min, tipo, val, modo) => { G.btn(G.q('#l-bon'), '+ Adicionar regra').click(); G.q(`#l-bon button[data-modo=${modo}]`).click(); G.q('#l-bon button[data-val=nao]').click(); const f = G.d.querySelectorAll('#l-bon .f2'), rr = f[f.length - 1], se = rr.querySelectorAll('select'), ip = [...rr.querySelectorAll('input')].filter((i) => i.type === 'number' || i.inputMode === 'decimal'); G.type(ip[0], min); se[1].value = tipo; G.ev(se[1], 'change'); G.type(ip[1], val) };
+  const add = (min, tipo, val, modo) => { G.btn(G.q('#l-bon'), 'Adicionar regra').click(); G.q(`#l-bon button[data-modo=${modo}]`).click(); G.q('#l-bon button[data-val=nao]').click(); const f = G.d.querySelectorAll('#l-bon .f2'), rr = f[f.length - 1], se = rr.querySelectorAll('select'), ip = [...rr.querySelectorAll('input')].filter((i) => i.type === 'number' || i.inputMode === 'decimal'); G.type(ip[0], min); se[1].value = tipo; G.ev(se[1], 'change'); G.type(ip[1], val) };
   add(70, 'fixo', 50, 'cond'); add(120, 'todos', 1, 'cond');
   G.tab('st', 'val'); G.tab('vt', 'pct'); G.type(G.q('#l-pct input'), '4.5');
   G.tab('st', 'met'); { const ni = [...G.d.querySelectorAll('#l-met input')]; G.type(ni[0], '5000'); G.type(ni[1], '97.5'); }
@@ -381,8 +381,8 @@ await T('despesas ficam só no aparelho do motorista: não vão ao servidor, ao 
   assert.equal(/espesa|[Ll]íquido/.test(G2.q('#v-res').textContent), false, 'Resumo do gestor sem despesas/líquido');
   G2.js(`(()=>{openForm('2026-12-10','${idJ}');return 1})()`); assert.equal(G2.q('#dlg').open, true); assert.equal(G2.q('#dwrap').hidden, true); G2.q('#x').click();
   G2.view('dias'); assert.equal(/espesa|[Ll]íquido|bruto/.test(G2.q('#dias-list').textContent), false);
-  const R = G2.js("(()=>{const R=relData('m','2026-12',{t:'g'});return JSON.stringify({sd:R.semDesp,b:R.bruto,dep:R.dias.reduce((t,d)=>t+d.dep,0),cats:R.cats.length,kp:kp(R).map(x=>x[0])})})()");
-  const o = JSON.parse(R); assert.equal(o.sd, true); assert.equal(o.dep, 0); assert.equal(o.cats, 0); assert.equal(o.kp.some((x) => /espesa/.test(x)), false);
+  const R = G2.js("(()=>{const R=relData('m','2026-12',{t:'g'});return JSON.stringify({sd:R.semDesp,b:R.bruto,dep:R.dias.reduce((t,d)=>t+d.dep,0),cats:R.cats.length})})()");
+  const o = JSON.parse(R); assert.equal(o.sd, true); assert.equal(o.dep, 0); assert.equal(o.cats, 0);
 });
 await T('perfil gestor + motorista: alterna o modo; despesas só no modo Motorista', async () => {
   const empId = G2.js('meta.empresas[0].id');
@@ -1348,13 +1348,35 @@ await T('p90 Mensagens: gestor escolhe quem recebe, envia, vê leitura, apaga; m
   const X = await abrir('chefe@x.com'); await sleep(60); X.js("(USERS=[{id:'m1',nome:'Ana',motorista:true,ativo:true},{id:'m2',nome:'Bia',motorista:true,ativo:true},{id:'m3',nome:'Caio',motorista:true,ativo:false}],motNome=i=>({m1:'Ana',m2:'Bia'})[i],ultBoot.recadosEnviados=[],setView('ale'),1)");
   const R = {}, ped = espia(X, R), chip = (t) => X.btn(X.q('.rec-p'), t), on = () => [...X.d.querySelectorAll('.rec-p [aria-pressed=true]')].map((b) => b.textContent).join();
   assert.equal(X.q('.rec-p').textContent, 'TodosAnaBia'); assert.equal(on(), 'Todos'); chip('Bia').click(); assert.equal(on(), 'Bia'); chip('Ana').click(); assert.equal(on(), 'Todos'); chip('Ana').click(); chip('Ana').click(); assert.equal(on(), 'Todos', 'nunca fica sem ninguém'); chip('Bia').click();
-  assert.equal(X.q('[data-rc=envia]').disabled, true); const tx = () => X.q('#rec-x'); X.type(tx(), 'x'); tx().dispatchEvent(new X.w.Event('input', { bubbles: true })); tx().value = '<b>Oi</b> Bia'; tx().dispatchEvent(new X.w.Event('input', { bubbles: true })); assert.equal(X.q('#rec-c').textContent, '13/300'); X.js('(render(),1)'); assert.equal(tx().value, '<b>Oi</b> Bia', 'redesenhar não apaga');
-  X.w.__modo = 'offline'; X.q('[data-rc=envia]').click(); await sleep(40); assert.match(X.q('#rec-m').textContent, /Sem conexão/); assert.equal(tx().value, '<b>Oi</b> Bia'); const id1 = X.js('msgD.id'); X.w.__modo = 'ok';
+  assert.equal(X.q('[data-rc=envia]').disabled, true); const tx = () => X.q('#msg-x'); X.type(tx(), 'x'); tx().dispatchEvent(new X.w.Event('input', { bubbles: true })); tx().value = '<b>Oi</b> Bia'; tx().dispatchEvent(new X.w.Event('input', { bubbles: true })); assert.equal(X.q('#msg-c').textContent, '13/300'); X.js('(render(),1)'); assert.equal(tx().value, '<b>Oi</b> Bia', 'redesenhar não apaga');
+  X.w.__modo = 'offline'; X.q('[data-rc=envia]').click(); await sleep(40); assert.match(X.q('#msg-m').textContent, /Sem conexão/); assert.equal(tx().value, '<b>Oi</b> Bia'); const id1 = X.js('msgD.id'); X.w.__modo = 'ok';
   R['/recados'] = { ok: true, semAviso: ['m2'], recadosEnviados: [{ id: 'abc', texto: '<b>Oi</b> Bia', de: 'Chefe', em: '2026-12-22 02:50:00', para: [{ mot: 'm2', lido: '' }] }] }; X.q('[data-rc=envia]').click(); await sleep(40);
-  assert.deepEqual(ped.at(-1).b, { id: id1, para: ['m2'], texto: '<b>Oi</b> Bia' }, 'mesmo id ao repetir'); assert.match(X.q('#rec-m').textContent, /Alerta enviado\. Bia vai ver ao abrir o app: não tem notificações ativas\./); assert.equal(tx().value, '');
+  assert.deepEqual(ped.at(-1).b, { id: id1, para: ['m2'], texto: '<b>Oi</b> Bia' }, 'mesmo id ao repetir'); assert.match(X.q('#msg-m').textContent, /Alerta enviado\. Bia vai ver ao abrir o app: não tem notificações ativas\./); assert.equal(tx().value, '');
   assert.match(X.q('.rec li').textContent, /<b>Oi<\/b> Bia21\/12 às 23:50 · Bia · Ainda não lida/); R['/recados/abc'] = { ok: true, recadosEnviados: [] }; X.q('[data-rc=apaga]').click(); await sleep(40); assert.equal(ped.at(-1).m, 'DELETE'); assert.equal(X.q('.rec li'), null);
   const M = await abrir('joao@x.com'); await sleep(60); M.js("(ultBoot.recados=[{id:'r1',texto:'<i>Coleta</i> às 7h',de:'Chefe',em:'2026-12-01 10:00:00',lido:null}],setView('res'),1)"); assert.match(M.q('#v-res .alc').textContent, /Alertas · \d+.*Mensagem de Chefe<i>Coleta<\/i> às 7h01\/12 às 07:00Entendi/s); assert.equal(M.q('.rec-p'), null);
   const P2 = espia(M, { '/recados/r1/lido': { ok: true, lido: '2026-12-01 11:00:00' } }); M.view('dias'); M.js("(setView('ale'),1)"); assert.equal(M.q('#v-ale textarea'), null); M.q('#v-ale [data-rc=lido]').click(); await sleep(40); assert.equal(P2.at(-1).m, 'PUT'); assert.equal(M.q('#v-ale [data-rc=lido]'), null); assert.match(M.q('#v-ale').textContent, /Mensagens já lidas<i>Coleta/);
+});
+await T('p91 fila: guardada antes da rede; trocar as metas no meio do envio não apaga o dia; repetir não duplica', async () => {
+  const X = await abrir('joao@x.com'); await sleep(60);
+  // api presa: resolve quando o teste mandar
+  X.js("(__ap=[],api=(m,p,b)=>new Promise((ok,no)=>__ap.push({m,p,b,ok,no})),carregar=async()=>true,metaSrvAtivo=true,1)");
+  const D = `/dias/${X.js('eu.id')}/2026-12-10`;
+  X.js(`(window.__r=enviar('PUT','${D}',{ent:5,fal:0,rotas:[]},'0'),1)`); await sleep(10);
+  assert.equal(X.js('obAll().length'), 1, 'o dia está no aparelho antes de o servidor responder'); assert.equal(X.js('__ap.length'), 1);
+  X.js("(__ap[0].ok({v:'9',dia:{ent:5,fal:0,gan:1,rotas:[]}}),1)"); const r = await X.js('window.__r'); assert.equal(r.v, '9'); assert.equal(X.js('obAll().length'), 0);
+  assert.equal(X.js("ultBoot.dias.find(d=>d.data==='2026-12-10').v"), '9', 'a cópia do boot acompanha'); assert.equal(X.js("lerCache().dias.find(d=>d.data==='2026-12-10').dia.gan"), 1);
+  // metas saindo e, na fila atrás delas, um dia que ainda não foi enviado
+  X.js(`(__ap=[],enviarMeta({mes:100}),(()=>{const l=obAll();l.push({q:'dia1',u:eu.id,method:'PUT',path:'${D}',body:{ent:7,fal:0,rotas:[]},v:'9'});obSave(l)})(),enviarMeta({mes:200}),1)`); await sleep(10);
+  assert.deepEqual([...X.js('obAll().map(x=>x.path)')], [D, '/meta-pessoal']);
+  X.js("(__ap[0].ok({ok:true}),1)"); await sleep(10); assert.equal(X.js('__ap.length'), 2, 'segue para o próximo'); assert.equal(X.js('__ap[1].b.ent'), 7, 'o dia não foi perdido');
+  X.js("(__ap[1].ok({v:'10',dia:{ent:7,fal:0,gan:2,rotas:[]}}),1)"); await sleep(10); assert.equal(X.js('__ap[2].b.mes'), 200, 'vale a meta mais nova'); X.js('(__ap[2].ok({ok:true}),1)'); await sleep(10); assert.equal(X.js('obAll().length'), 0);
+});
+await T('p91 rascunho de outro dia não entra na data tocada; "Ver ficha" abre no celular', async () => {
+  const X = await abrir('joao@x.com'); await sleep(60);
+  X.js("(localStorage.setItem(RASK(),JSON.stringify({t:Date.now(),k:'2026-11-10',mot:eu.id,rotas:[{emp:empresas()[0].id,ent:77,fal:1,un:1,ini:'08:00',fim:'09:00'}]})),abrirNovoEm('2026-11-12'),1)");
+  assert.equal(X.q('#f_date').value, '2026-11-12'); assert.notEqual(X.js('+rotasDraft[0].ent'), 77); X.js("($('#dlg').close(),1)");
+  const G = await abrir('chefe@x.com'); await sleep(60); G.js("(setView('ale'),1)"); const m = G.js('meta.motoristas[0].id');
+  G.js(`($('#v-ale').insertAdjacentHTML('beforeend','<button id="__f" data-dx-mot="${m}">x</button>'),1)`); G.q('#__f').click(); await sleep(20); assert.equal(G.js('view'), 'mot');
 });
 console.log(`\n${ok} testes de front-end OK`);
 process.exit(0);

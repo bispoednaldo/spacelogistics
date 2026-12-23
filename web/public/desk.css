@@ -11,10 +11,6 @@ html[data-layout=desk] #dpills{margin-right:auto}
 /* barra de filtros */
 /* painéis e grades */
 /* tabelas */
-.pc{display:inline-block;min-width:44px;font-size:13px;margin-right:8px}
-.dkpb{display:inline-block;vertical-align:middle;width:84px;height:6px;border-radius:3px;background:var(--trk);overflow:hidden}
-.dkpb i{display:block;height:100%;background:var(--acb);border-radius:3px}
-.dkpb.ok i{background:var(--ok)}
 html[data-layout=desk] #v-dias>:not(#dk-dias){display:none}
 html[data-layout=desk] #dk-dias{display:block}
 .cw{font-size:12px;font-weight:600;color:var(--mut);padding:0 4px 4px}

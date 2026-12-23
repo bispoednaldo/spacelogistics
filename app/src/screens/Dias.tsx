@@ -4,11 +4,11 @@ import { C, E } from '../theme';
 import { useApp } from '../store';
 import { useNav } from '../nav';
 import { CartaoDia, csvDias, empresasDoDia } from '../analises';
-import { Botao, Campo, Card, MesEstado, Seletor, SeletorMes, T } from '../ui';
+import { Botao, Campo, Card, Icone, MesEstado, Seletor, SeletorMes, T } from '../ui';
 import { brl, dbr, num, pct, semana } from '../format';
 import { compartilharTexto } from '../arquivos';
 import { fmtH, plural, somar } from '../stats';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 const semAcento = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
@@ -32,6 +32,8 @@ export default function Dias({ mes: mG, onMes }: { mes?: string; onMes?: (m: str
   const pedidos = app.boot!.pedidos.filter((p) => p.status === 'aberto' && p.mot === app.eu.id).map((p) => p.data);
   const fechado = app.boot!.fechamento.fechados.includes(mes);
   const mots = [...new Set(todas.map((r) => r.mot))];
+  const [abre, setAbre] = useState(false);
+  const ativos = [mot && app.nome(mot), emp && (app.empresas.find((e) => e.id === emp)?.nome || 'Empresa'), per && (per === '1' ? '1ª quinzena' : '2ª quinzena')].filter(Boolean).join(', ');
   return (
     <>
       <T v="h1">Dias</T>
@@ -39,9 +41,17 @@ export default function Dias({ mes: mG, onMes }: { mes?: string; onMes?: (m: str
       <MesEstado mes={mes} />
       {!pronto ? null : <>
       <Campo rotulo="Buscar dias" value={q} onChangeText={setQ} placeholder={G ? 'Buscar dia, motorista ou empresa' : 'Ex.: 12/12 ou sáb'} autoCorrect={false} accessibilityHint="Filtra a lista de dias abaixo" />
+      {todas.length ? (
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: abre }} onPress={() => setAbre(!abre)} style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: E.s2, borderWidth: 1, borderColor: C.ctl, borderRadius: 12, paddingHorizontal: 12, backgroundColor: C.card }}>
+          <T style={{ flex: 1 }}><T v="b">Filtros</T>{ativos ? ': ' + ativos : ''}</T><Icone n={abre ? 'chevron_c' : 'chevron_b'} size={14} cor={C.mut} />
+        </Pressable>
+      ) : null}
+      {!abre ? null : <>
       {G && mots.length > 1 ? <Seletor rotulo="Motorista" opcoes={[['', 'Todos os motoristas'], ...mots.map((i) => [i, app.nome(i)] as [string, string])]} valor={mot} onChange={setMot} /> : null}
       {todas.length && app.empresas.length > 1 ? <Seletor rotulo="Empresa" opcoes={[['', 'Todas as empresas'], ...app.empresas.map((e) => [e.id, e.nome] as [string, string])]} valor={emp} onChange={setEmp} /> : null}
       {todas.length ? <Seletor rotulo="Período" opcoes={[['', 'Mês inteiro'], ['1', '1ª quinzena (1 a 15)'], ['2', '2ª quinzena (16 em diante)']]} valor={per} onChange={setPer} /> : null}
+      {ativos ? <Botao tipo="sec" titulo="Limpar filtros" onPress={() => { setMot(''); setEmp(''); setPer(''); }} /> : null}
+      </>}
       {fechado ? <Card><T v="mut">{G ? 'Mês fechado para os motoristas. Você pode editar normalmente.' : 'Mês fechado. Para corrigir um dia, peça ao gestor para liberar a edição.'}</T></Card> : null}
       {L.length ? (
         <Card style={{ backgroundColor: C.seg }}>
@@ -49,7 +59,7 @@ export default function Dias({ mes: mG, onMes }: { mes?: string; onMes?: (m: str
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: E.s2 }}>
             {[['Entregues', num(tot.ent)], ['Taxa', pct(tot.suc)], ['Horas', fmtH(tot.hr)],
               [G ? 'Ganho' : 'Ganho bruto', brl(tot.ger)], ...(G ? [] : [['Despesas', brl(tot.dep)], ['Líquido', brl(tot.liq)]])].map(([l, v]) => (
-              <View key={l} style={{ width: '33.333%', paddingRight: E.s2 }}><T v="mut">{l}</T><T v="b">{v}</T></View>
+              <View key={l} style={{ width: G ? '50%' : '33.333%', paddingRight: E.s2 }}><T v="mut">{l}</T><T v="b">{v}</T></View>
             ))}
           </View>
         </Card>

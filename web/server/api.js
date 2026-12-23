@@ -409,12 +409,13 @@ async function gravarGuardado(env, itens, tam = 25) {
 
 const MAX_PEDIDOS_ABERTOS = 20; // pedidos de liberação abertos por motorista
 const MAXBODY = 2 * 1024 * 1024;
-async function corpo(request) {
+const MAXBACKUP = 40 * 1024 * 1024; // o backup exporta tudo e volta inteiro: precisa caber anos de dias
+async function corpo(request, max = MAXBODY) {
   // tamanho declarado: recusa antes de ler o corpo (o texto lido continua conferido, pois o cabeçalho pode faltar ou mentir)
   const cl = +request.headers.get('content-length');
-  if (isFinite(cl) && cl > MAXBODY) { const e = new Error('grande'); e.http = 413; throw e; }
+  if (isFinite(cl) && cl > max) { const e = new Error('grande'); e.http = 413; throw e; }
   const t = await request.text();
-  if (t.length > MAXBODY) { const e = new Error('grande'); e.http = 413; throw e; }
+  if (t.length > max) { const e = new Error('grande'); e.http = 413; throw e; }
   try { return JSON.parse(t || '{}'); } catch { const e = new Error('json'); e.http = 400; throw e; }
 }
 
@@ -569,7 +570,8 @@ export async function handle(request, env, ctx) {
         const hoje = hojeBR();
         if (!souG) return escrever(env, eu.id, 'motorista', ALERTAS.motorista({ dias, resp: [], hoje }), { max: 2, dia: hoje });
         const A = ALERTAS.gestor({ dias, usuarios, empresas: config.empresas, resp: alertaRespostas, hoje }), nomes = usuarios.map((u) => u.nome).filter(Boolean).sort((a, b) => b.length - a.length);
-        return escrever(env, eu.id, 'gestor', [resumoComoAlerta(ALERTAS.resumo({ dias, usuarios, hoje }), A), ...A], { nomes, max: 3, dia: hoje });
+        const rs = ALERTAS.resumo({ dias, usuarios, hoje }), lancou = dias.some((d) => d.data === rs.data); // dia sem lançamento não vai para a IA: não há o que ela explicar
+        return escrever(env, eu.id, 'gestor', [...(lancou ? [resumoComoAlerta(rs, A)] : []), ...A], { nomes, max: 3, dia: hoje });
       })().catch((e) => console.error('ia', e && e.message)));
       return J({
         alertaTextos, recados, ...(souG ? { alertaRespostas, recadosEnviados } : {}),
@@ -666,11 +668,13 @@ export async function handle(request, env, ctx) {
         if (alvo.veic !== o.veic || alvo.placa !== o.placa) ch.push('veículo/placa');
         try {
           await env.DB.batch([
+            // dois gestores se desativando ao mesmo tempo: o segundo lote cai em vez de deixar o sistema sem gestor
+            ...(alvo.gestor && alvo.ativo && (!o.gestor || !o.ativo) ? [env.DB.prepare("SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM usuarios WHERE gestor=1 AND ativo=1 AND id<>?) THEN json('versao_mudou') END").bind(alvo.id)] : []),
             env.DB.prepare('UPDATE usuarios SET email=?,nome=?,gestor=?,motorista=?,veic=?,placa=?,ativo=? WHERE id=?')
               .bind(o.email, o.nome, o.gestor, o.motorista, o.veic, o.placa, o.ativo, alvo.id),
             ...cmdsEmps(env, alvo.id, o.emps),
             ...(ch.length ? [audCmd(env, eu, { acao: 'usuario', alvo: alvo.id, resumo: `Alterou o usuário ${o.nome}: ${ch.join(', ')}` })] : [])]);
-        } catch (e) { if (ehUnico(e)) return erro(409, 'email_ja_cadastrado'); throw e; }
+        } catch (e) { if (ehGuarda(e)) return erro(400, 'ultimo_gestor'); if (ehUnico(e)) return erro(409, 'email_ja_cadastrado'); throw e; }
         return J({ ok: true });
       }
       if (m === 'DELETE' && seg.length === 2) {
@@ -1041,9 +1045,12 @@ export async function handle(request, env, ctx) {
         if (!d) return erro(400, 'motorista_inexistente');
         nome = d.nome;
       }
-      const L = await cmdsLiberar(env, eu, mot, nome, escopo, data);
+      const L = await cmdsLiberar(env, eu, mot, nome, escopo, data), { ini, fim, id } = L;
+      // quem tinha pedido aberto no período é avisado, como quando o gestor responde ao pedido
+      const abertos = (await env.DB.prepare("SELECT mot_id,data FROM pedidos_liberacao WHERE status='aberto' AND data>=?1 AND data<=?2 AND (?3='*' OR mot_id=?3) ORDER BY data").bind(ini, fim, mot).all()).results, por = {};
+      for (const x of abertos) (por[x.mot_id] = por[x.mot_id] || []).push(x.data);
       await env.DB.batch(L.cmds);
-      const { ini, fim, id } = L;
+      for (const [quem, D] of Object.entries(por)) await avisa([quem], msgPedido('liberar', D));
       return J({ ok: true, id, ini, fim, ...(L.repetido ? { repetido: true } : {}) });
     }
     // DELETE /api/liberacoes/:id
@@ -1111,7 +1118,7 @@ export async function handle(request, env, ctx) {
           pagamentos: pags.filter((p) => email[p.mot]).map((p) => ({ email: email[p.mot], mes: p.mes, q: p.q, valor: p.valor, em: p.em, por: email[p.por] || null })) });
       }
       if (m === 'POST') {
-        const b = await corpo(request);
+        const b = await corpo(request, MAXBACKUP);
         // modo "v2": importa dias de um backup antigo (app de usuário único) para um motorista escolhido
         if (b.modo === 'v2') {
           const dono = await env.DB.prepare('SELECT * FROM usuarios WHERE id=? AND motorista=1').bind(String(b.motorista || '')).first();

@@ -106,6 +106,7 @@ with sync_playwright() as p:
     # Dias no celular (gestor): mês na pílula do cabeçalho, filtros de empresa/período/motorista + busca, estado vazio com "Limpar filtros"
     pg3.evaluate("setView('dias')");pg3.wait_for_timeout(300)
     assert pg3.is_visible('#mpill') and not pg3.is_visible('#dm-row'),'Dias (gestor, celular): mês na pílula, sem seletor repetido no corpo'
+    assert not pg3.is_visible('#dm-e'),'filtros recolhidos';pg3.click('#dias-bar .dfl summary')
     n0=pg3.locator('#dias-list .it').count();assert n0>=7 and pg3.is_visible('#dm-e') and pg3.is_visible('#dm-p') and pg3.is_visible('#dm-m') and pg3.is_visible('#dm-q')
     pg3.select_option('#dm-e','e2');pg3.wait_for_timeout(100);n1=pg3.locator('#dias-list .it').count();assert 0<n1<n0,'filtro por empresa'
     pg3.select_option('#dm-p','2');pg3.wait_for_timeout(100);assert pg3.locator('#dias-list .it').count()==0 and pg3.is_visible('#dias-list [data-dm-x]'),'estado vazio com Limpar filtros'
@@ -126,6 +127,7 @@ with sync_playwright() as p:
     pg3.evaluate("document.querySelector('#dlg').close()");pg3.wait_for_timeout(100)
     assert pg3.evaluate("getComputedStyle(document.documentElement).overflow")!='hidden','rolagem volta ao fechar'
     pg4,e4=abrir(b,False,390,844);pg4.evaluate("setView('dias')");pg4.wait_for_timeout(300)
+    pg4.click('#dias-bar .dfl summary')
     assert pg4.is_visible('#dm-p') and pg4.is_visible('#dm-q') and pg4.is_visible('#dm-e') and not pg4.is_visible('#dm-m'),'Dias (motorista): período, busca e empresa (3 empresas); sem filtro de motorista'
     pg4.select_option('#dm-p','2');pg4.wait_for_timeout(100);assert pg4.locator('#dias-list .it').count()==0 and pg4.is_visible('#dias-list [data-dm-x]'),'motorista: 2ª quinzena sem dias'
     assert e4==[],e4

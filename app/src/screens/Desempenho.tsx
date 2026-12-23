@@ -9,7 +9,7 @@ import { brl, nomeMes, num, pct, somaMes } from '../format';
 import { C } from '../theme';
 import { fmtH, metaSucesso, plural, porMotorista, recorte, somar } from '../stats';
 import { ComparacaoEmpresas, ComparacaoEquipe, GanhoTaxa, PorDiaSemana, PorMotorista, Quinzenas, RegistrosMes, Tendencia, UltimosMeses } from '../analises';
-import { ComparaMesAnterior, ContribuicaoEmpresas, Destaque, DiasDestaque, Indicadores, diasParados, Insucessos, Ranking, corSucesso, porParada, projecao, useVariacoes, type Item } from '../secoes';
+import { ComparaMesAnterior, ContribuicaoEmpresas, Destaque, DiasDestaque, Indicadores, diasParados, Insucessos, Ranking, corSucesso, porParada, projecao, parados, useVariacoes, type Item } from '../secoes';
 
 function Desempenho({ tipo, mot, data, mes: mG, onMes }: { tipo: 'mot' | 'emp'; mot?: string; data?: string; mes?: string; onMes?: (m: string) => void }) {
   const app = useApp(), nav = useNav(), hoje = app.hoje(), M = tipo === 'mot';
@@ -50,7 +50,7 @@ function Desempenho({ tipo, mot, data, mes: mG, onMes }: { tipo: 'mot' | 'emp'; 
       <Seletor rotulo={M ? 'Motorista' : 'Empresa'} opcoes={opcoes} valor={atual} onChange={setId} />
       {!pronto ? <MesEstado mes={mes} /> : <>
       <Destaque rotulo={`Ganho no mês · ${nome}`} mes={mes} atual={x} anteriores={todos} extra={`${plural(x.dias, 'dia', 'dias')} · ${plural(x.rotas, 'rota', 'rotas')}`}>
-        <T v="mut" cor={C.onDark}>{projecao(todos, hoje, mes, em?.metaGanho)}</T>
+        <T v="mut" cor={C.onDark}>{projecao(todos, hoje, mes, em?.metaGanho, parados(app.boot!.usuarios))}</T>
       </Destaque>
       <Indicadores itens={itens} />
       {em && em.metaGanho > 0 ? (
@@ -94,4 +94,4 @@ function Desempenho({ tipo, mot, data, mes: mG, onMes }: { tipo: 'mot' | 'emp'; 
   );
 }
 export const Motorista = (p: { mot?: string; data?: string }) => <Desempenho tipo="mot" {...p} />;
-export const Empresas = (p: { id?: string; data?: string }) => <Desempenho tipo="emp" mot={p.id} data={p.data} />;
+export const Empresas = ({ id, ...p }: { id?: string; data?: string; mes?: string; onMes?: (m: string) => void }) => <Desempenho tipo="emp" {...p} mot={id} />;

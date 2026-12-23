@@ -195,48 +195,67 @@ function aceito(l,item,r){
   VER[a.key]=v;if(a.de)VER[a.mot+'|'+a.de]='0';
   l.forEach(x=>{const b=alvo(x.path);if(!b||x.u!==item.u)return;if(b.base===a.key)x.v=v;else if(a.de&&b.base===a.mot+'|'+a.de)x.v='0'});
 }
-let flushing=false;
-const FALHAS_MAX=5;
+// o dia aceito entra também na cópia do último boot: trocar de perfil ou reabrir sem internet não traz o dia antigo de volta
+function bootDia(item,r){
+  const a=alvo(item.path);if(!a||!r)return;
+  const f=b=>{if(!b||!Array.isArray(b.dias))return;
+    b.dias=b.dias.filter(d=>!(d.mot===a.mot&&(d.data===a.data||d.data===a.de)));
+    if(item.method!=='DELETE')b.dias.push({mot:a.mot,data:a.data,dia:r.dia||item.body,v:r.v})};
+  f(ultBoot);try{const c=lerCache();if(c&&c!==ultBoot){f(c);gravarCache(c)}}catch(e){}
+}
+/* A fila é a única porta de saída: todo envio é guardado no aparelho ANTES de ir para a rede e só sai quando o servidor responde.
+   Cada item tem um número próprio (q), porque a fila pode mudar enquanto um envio está em andamento. */
+let fluxo=null;
+const FALHAS_MAX=5,FEITOS=new Map(); // resultado de cada envio, para quem está esperando por ele
+const novoQ=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 // motivos que pausam a fila e mantêm o item; só erro de validação do lançamento vai para "não aceitos"
 const PAUSA_FILA=new Set(['sem_acesso','inativo','sessao','csrf']);
 // devolve quantos envios saíram da fila (aceitos ou recusados): quem chama precisa reler o servidor
-async function flush(){
-  if(flushing||!eu)return 0;flushing=true;let n=0;
-  try{
-    for(;;){
-      let l=obAll();const i=l.findIndex(x=>x.u===eu.id);if(i<0)break;
-      const item=l[i];
-      try{const r=await api(item.method,comV(item),item.body);l=obAll();l.splice(i,1);aceito(l,item,r);obSave(l);n++}
-      catch(e){
-        if(e.codigo==='erro_interno'){ // falha que se repete no mesmo envio não pode travar a fila
-          l=obAll();l[i].falhas=(l[i].falhas||0)+1;obSave(l);
-          if(l[i].falhas<FALHAS_MAX)break;
-          e=new ApiErr('http','erro_interno');
-        }else if(e.tipo==='rede'||e.tipo==='sessao')break;
-        else if(PAUSA_FILA.has(e.codigo)){ // acesso/sessão: não é erro do lançamento; a fila pausa e o item continua guardado
-          if(typeof showGate==='function'&&(e.codigo==='sem_acesso'||e.codigo==='inativo'))showGate(e.codigo,(e.dados||{}).email);
-          else avisoErro('Envio pausado: '+errMsg(e)+' O que falta enviar continua guardado neste aparelho.');
-          break;
-        }
-        // recusado: sai da fila e vai para os não aceitos, junto com o que dependia dele
-        const a=alvo(item.path);l=obAll();l.splice(i,1);recusar(item,e);
-        if(a)l=l.filter(x=>{const b=alvo(x.path);if(x.u!==item.u||!b||b.base!==a.key)return true;recusar(x,e);return false});
-        obSave(l);n++;avisoErro('Um envio não foi aceito e ficou guardado: '+(e.codigo==='data_ocupada'&&a?msgOcupada(a.data,a.mot):errMsg(e)));
+function flush(){
+  if(!eu)return Promise.resolve(0);
+  return fluxo||(fluxo=esvaziar().finally(()=>{fluxo=null;setSt()}));
+}
+async function esvaziar(){
+  let n=0;
+  for(;;){
+    let l=obAll();const item=l.find(x=>x.u===eu.id);if(!item)break;
+    if(!item.q){item.q=novoQ();obSave(l)} // fila gravada por versão anterior
+    try{
+      const r=await api(item.method,comV(item),item.body);
+      l=obAll().filter(x=>x.q!==item.q);aceito(l,item,r);obSave(l);bootDia(item,r);FEITOS.set(item.q,{r});n++;
+    }catch(e){
+      l=obAll();const at=l.find(x=>x.q===item.q);
+      if(!at)continue; // trocado por um mais novo enquanto ia (metas): o resultado deste não importa
+      if(e.codigo==='erro_interno'){ // falha que se repete no mesmo envio não pode travar a fila
+        at.falhas=(at.falhas||0)+1;obSave(l);
+        if(at.falhas<FALHAS_MAX){FEITOS.set(item.q,{e});break}
+      }else if(e.tipo==='rede'||e.tipo==='sessao'){FEITOS.set(item.q,{e});break}
+      else if(PAUSA_FILA.has(e.codigo)){ // acesso/sessão: não é erro do lançamento; a fila pausa e o item continua guardado
+        if(typeof showGate==='function'&&(e.codigo==='sem_acesso'||e.codigo==='inativo'))showGate(e.codigo,(e.dados||{}).email);
+        else avisoErro('Envio pausado: '+errMsg(e)+' O que falta enviar continua guardado neste aparelho.');
+        break;
       }
+      // recusado: sai da fila e vai para os não aceitos, junto com o que dependia dele
+      const a=alvo(item.path);l=l.filter(x=>x!==at);recusar(item,e);FEITOS.set(item.q,{e,recusado:true});
+      if(a)l=l.filter(x=>{const b=alvo(x.path);if(x.u!==item.u||!b||b.base!==a.key)return true;recusar(x,e);FEITOS.set(x.q,{e,recusado:true});return false});
+      obSave(l);n++;avisoErro((e.codigo==='data_ocupada'&&a?msgOcupada(a.data,a.mot):errMsg(e))+' O lançamento ficou guardado em “não aceitos”.');
     }
-  }finally{flushing=false;setSt()}
+  }
   return n;
 }
 window.addEventListener('online',async()=>{if(await flush())carregar(true)});
 async function enviar(method,path,body,v){
-  const a=alvo(path),item={u:eu.id,method,path,body,v:v!==undefined?v:a?verDe(a.mot,a.de||a.data):undefined};
-  const guardar=()=>{const l=obAll();l.push(item);obSave(l)};
-  if(obMeus().length){guardar();if(await flush())await carregar(true);return}
-  try{const r=await api(method,comV(item),body),l=obAll();aceito(l,item,r);obSave(l);return r}
-  catch(e){
-    if(e.tipo==='rede'||e.tipo==='sessao'){guardar();setSt();if(e.tipo==='sessao')showGate('sessao',null,e.codigo);else avisoErro(errMsg(e));return}
-    recusar(item,e);setSt();avisoErro((e.codigo==='data_ocupada'&&a?msgOcupada(a.data,a.mot):errMsg(e))+' O lançamento ficou guardado em “não aceitos”.');await carregar(true);
+  const a=alvo(path),item={q:novoQ(),u:eu.id,method,path,body,v:v!==undefined?v:a?verDe(a.mot,a.de||a.data):undefined};
+  const antes=obMeus().length,l=obAll();l.push(item);obSave(l);
+  if(!obAll().some(x=>x.q===item.q)){ // aparelho sem espaço: vai direto, sem cópia
+    try{const r=await api(method,comV(item),body);bootDia(item,r);if(a&&r&&r.v!=null)VER[a.key]=r.v;return r}catch(e){avisoErro(errMsg(e));return}
   }
+  await flush();
+  const F=FEITOS.get(item.q)||{};FEITOS.clear();
+  if(F.recusado){await carregar(true);return}
+  if(F.e){if(F.e.tipo==='sessao')showGate('sessao',null,F.e.codigo);else avisoErro(F.e.codigo==='erro_interno'?'O servidor falhou agora. O lançamento está guardado neste aparelho e será enviado de novo.':errMsg(F.e));return}
+  if(antes&&F.r){await carregar(true);return}
+  return F.r;
 }
 /* ---- tela dos envios não aceitos ---- */
 const recResumo=(m,d,p)=>p==='/meta-pessoal'?'metas pessoais':m==='DELETE'?'excluir o dia':d?`${num(d.ent,0)} entregues · ${plu(+d.fal||0,'insucesso','insucessos')} · ${brl(+d.gan||0)}`:'sem registro';
@@ -265,11 +284,11 @@ document.addEventListener('click',async ev=>{
     if(x.erro!=='conflito'&&!bt.dataset.ok){bt.dataset.ok='1';bt.textContent='Confirmar descarte';return}
     tirar();return;
   }
-  const l=obAll();l.push({u:x.u,method:x.method,path:x.path,body:x.body,v:x.erro==='conflito'?x.vs:x.v});obSave(l);tirar();
+  const l=obAll();l.push({q:novoQ(),u:x.u,method:x.method,path:x.path,body:x.body,v:x.erro==='conflito'?x.vs:x.v});obSave(l);tirar();
   await flush();await carregar(true);
 });
 // versão do aplicativo web (a mesma do cache em sw.js; um teste confere que as duas andam juntas)
-const WEB_VERSAO='p90';
+const WEB_VERSAO='p91';
 // nova versão do app: o service worker novo assumiu o controle; avisa e deixa recarregar quando não há formulário aberto
 let novaVersaoAvisada=false;
 function avisarNovaVersao(){

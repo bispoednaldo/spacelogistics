@@ -66,7 +66,7 @@ function Empresas() {
           </Card>
         );
       })}
-      <Botao tipo="sec" titulo="+ Adicionar empresa" onPress={() => nav.ir({ tela: 'empresa' })} />
+      <Botao tipo="sec" icone="mais_um" titulo="Adicionar empresa" onPress={() => nav.ir({ tela: 'empresa' })} />
     </>
   );
 }
@@ -81,7 +81,7 @@ function Usuarios() {
             sub={`${u.email} · ${[u.gestor && 'gestor', u.motorista && 'motorista'].filter(Boolean).join(' e ')}${u.ativo ? '' : ' · desativado'}`} />)}
         </Lista>
       </Card>
-      <Botao tipo="sec" titulo="+ Novo usuário" onPress={() => nav.ir({ tela: 'usuario' })} />
+      <Botao tipo="sec" icone="mais_um" titulo="Novo usuário" onPress={() => nav.ir({ tela: 'usuario' })} />
     </>
   );
 }

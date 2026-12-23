@@ -17,9 +17,11 @@ type R = { i0?: number; nome: string; emp: string; ent: string; fal: string; par
 const hora = (t: string) => (t.length === 4 ? '0' + t : t);
 const txt = (v?: number) => (v ? String(v).replace('.', ',') : '');
 
-export default function Registro({ data, mot, rota }: { data?: string; mot?: string; rota?: { data: string; ini: string; fim: string } }) {
+export default function Registro({ data: pedida, mot, rota }: { data?: string; mot?: string; rota?: { data: string; ini: string; fim: string } }) {
   const app = useApp(), nav = useNav(), G = app.gestor;
   const motoristas = app.boot!.usuarios.filter((u) => u.motorista && u.ativo);
+  // data pedida (lembrete, calendário) sem registro ainda: é um dia novo que já abre nela, com rascunho e soma de rotas
+  const [data] = useState(() => (pedida && app.registros.some((r) => r.data === pedida && r.mot === (mot || app.eu.id)) ? pedida : undefined));
   const [quem, setQuem] = useState(mot || (G ? motoristas[0]?.id || '' : app.eu.id));
   const antigo = data ? app.registros.find((r) => r.data === data && r.mot === quem)?.dia : undefined;
   const dono = app.boot!.usuarios.find((u) => u.id === quem);
@@ -27,7 +29,7 @@ export default function Registro({ data, mot, rota }: { data?: string; mot?: str
   const nova = (): R => ({ nome: '', emp: emps[0]?.id || '', ent: '', fal: '', par: '', km: '', ini: '', fim: '', un: txt(emps[0]?.un), fx: txt(emps[0]?.fx), bex: '' });
   // vindo do cronômetro: primeira rota já com início e término
   const primeira = (): R => (rota ? { ...nova(), ini: rota.ini, fim: rota.fim } : nova());
-  const diaNovo = rota?.data || app.hoje();
+  const diaNovo = rota?.data || pedida || app.hoje();
   const [quando, setQuando] = useState(dataBR(data || diaNovo));
   const trava = useRef(travaSalvar()).current;
   const [rotas, setRotas] = useState<R[]>(() => antigo ? antigo.rotas.map((r, i0) => ({
@@ -47,7 +49,8 @@ export default function Registro({ data, mot, rota }: { data?: string; mot?: str
   // alterou algo desde que abriu? então pergunta antes de descartar
   const agora = JSON.stringify([quando, rotas, desp]);
   const [aoAbrir, setAoAbrir] = useState(agora);
-  sujo.v = agora !== aoAbrir;
+  const salvo = useRef(false); // depois de salvar, nenhum redesenho volta a dizer que há algo a perder
+  sujo.v = !salvo.current && agora !== aoAbrir;
   useEffect(() => () => { sujo.v = false; }, []);
 
   // rascunho: um dia novo em preenchimento sobrevive a fechar o app (chave por usuário e data, só neste aparelho, vale 24 h)
@@ -66,7 +69,7 @@ export default function Registro({ data, mot, rota }: { data?: string; mot?: str
         const t = ult ? await AsyncStorage.getItem(pre + app.eu.id + '_' + ult) : null;
         const r = t ? JSON.parse(t) : null;
         if (r && (r.marca || '') === marca && Date.now() - r.t < 24 * 3600e3 && Array.isArray(r.rotas) && r.rotas.length) {
-          const ok = !G || app.boot!.usuarios.some((u) => u.id === r.quem && u.motorista && u.ativo);
+          const ok = (!pedida || r.quando === dataBR(pedida)) && (!G || app.boot!.usuarios.some((u) => u.id === r.quem && u.motorista && u.ativo)); // tocou numa data: o rascunho de outro dia não entra nela
           if (ok) {
             if (G) setQuem(r.quem);
             restaurado.current = JSON.stringify([r.quando, r.rotas, r.desp || []]);
@@ -134,6 +137,8 @@ export default function Registro({ data, mot, rota }: { data?: string; mot?: str
     if (!k) return avisar('Data inválida', 'Use o formato dia/mês/ano.');
     if (rotas.some((r) => r.ent.trim() === '' || r.fal.trim() === '' || !r.ini || !r.fim)) return avisar('Campos obrigatórios', 'Preencha entregues, insucessos, início e término.');
     if (rotas.some((r) => !horaValida(r.ini) || !horaValida(r.fim))) return avisar('Horário inválido', 'Use o formato 08:30.');
+    const sp = G ? rotas.findIndex((r) => !parseBR(r.un) && !parseBR(r.fx)) : -1;
+    if (sp >= 0) { setAberta(sp); return avisar('Falta o valor da rota', 'Informe o valor por pacote ou o valor fixo. Sem ele, o ganho do dia ficaria zerado.'); }
     // os mesmos limites do servidor, avisados antes de enviar
     if (rotas.some((r) => [r.ent, r.fal, r.par].some((v) => +v > 5000))) return avisar('Quantidade fora do limite', 'Entregues, insucessos e paradas vão de 0 a 5.000 por rota.');
     const pr = rotas.find((r) => +r.par > (+r.ent || 0) + (+r.fal || 0));
@@ -153,7 +158,7 @@ export default function Registro({ data, mot, rota }: { data?: string; mot?: str
       } finally {
         setIndo(false); trava.sair();
       }
-      if (ok) { sujo.v = false; if (!data) limparRascunho(); if (rota) await app.salvarRota(null); nav.voltar(); }
+      if (ok) { salvo.current = true; sujo.v = false; if (!data) limparRascunho(); if (rota) await app.salvarRota(null); nav.voltar(); }
     };
     if (k > app.hoje()) return avisar('Data no futuro', `${dbr(k)} ainda não chegou.`);
     if (previa.hr > 24) return avisar('Horários impossíveis', 'As rotas somam mais de 24 horas. Confira início e término.');
@@ -230,7 +235,9 @@ export default function Registro({ data, mot, rota }: { data?: string; mot?: str
           {rotas.length > 1 ? <Botao tipo="perigo" titulo="Remover rota" rotulo={`Remover rota ${i + 1}`} onPress={() => setRotas((L) => L.filter((_, j) => j !== i))} /> : null}
         </Caixa>
       ))}
-      <Botao tipo="sec" titulo="+ Adicionar rota" onPress={() => setRotas((L) => [...L, nova()])} />
+      <Botao tipo="sec" icone="mais_um" titulo="Adicionar rota" onPress={() => setRotas((L) => { // como na web: repete a empresa e o preço da última e começa quando ela terminou
+        const u = L[L.length - 1], n = nova(); return [...L, u && emps.some((e) => e.id === u.emp) ? { ...n, emp: u.emp, un: u.un, fx: u.fx, ini: u.fim } : n];
+      })} />
 
       {!G && quem === app.eu.id ? (
         <View style={{ gap: E.s3 }}>
@@ -238,7 +245,7 @@ export default function Registro({ data, mot, rota }: { data?: string; mot?: str
             style={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: E.s2, paddingHorizontal: E.s4, borderWidth: 1.5, borderStyle: 'dashed', borderColor: C.ctl, borderRadius: 14, backgroundColor: C.card }}>
             <Icone n="cadeado" size={16} cor={C.tx} />
             <T v="b" style={{ flex: 1, fontSize: 14 }} >Despesas · só neste aparelho</T>
-            <T v="b" cor={C.act}>{previa.dep ? brl(previa.dep) : '+ Adicionar'}</T>
+            {previa.dep ? <T v="b" cor={C.act}>{brl(previa.dep)}</T> : <TI n="mais_um" cor={C.act}>Adicionar</TI>}
           </Pressable>
           {despAberta ? (
             <Card>
@@ -251,7 +258,7 @@ export default function Registro({ data, mot, rota }: { data?: string; mot?: str
                   </View>
                 </View>
               ))}
-              <Botao tipo="sec" titulo="+ Adicionar despesa" onPress={() => setDesp((L) => [...L, { cat: CATS[0], val: '' }])} />
+              <Botao tipo="sec" icone="mais_um" titulo="Adicionar despesa" onPress={() => setDesp((L) => [...L, { cat: CATS[0], val: '' }])} />
               <T v="mut">Ficam só neste aparelho: o gestor não as vê.</T>
             </Card>
           ) : null}

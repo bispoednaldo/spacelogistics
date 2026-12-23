@@ -39,7 +39,6 @@ async function gravar(k: string, v: string) {
 }
 
 // Endereço https do retorno (página estática que repassa para gestaoentregas://oauth). Usa o servidor informado.
-export const RETORNO_WEB = retornoWeb(API_PADRAO);
 export const redirectUri = () => AuthSession.makeRedirectUri({ scheme: 'gestaoentregas', path: 'oauth' });
 
 // Toda chamada de rede do login tem prazo: sem ele, uma conexão parada deixava a tela "Abrindo…" para sempre.
@@ -250,6 +249,7 @@ export async function sair() {
 }
 let renovando: Promise<string | null> | null = null;
 export async function accessToken(forcar = false): Promise<string | null> {
+  if (renovando) return renovando; // enquanto a sessão nova é gravada em partes, a leitura veria "sem sessão"
   const bruto = await ler(K);
   if (!bruto) return null;
   const s: Sessao = JSON.parse(bruto);

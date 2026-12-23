@@ -918,7 +918,9 @@ await T('9) restauração de backup: horário "99:99" é recusado (v3 e v2); cor
   assert.equal(r.s, 200, JSON.stringify(r.j)); assert.deepEqual(r.j.invalidos.map((x) => [x.data, x.erro]), [['2026-11-10', 'horario_invalido']]);
   assert.deepEqual(e.DB._db.prepare("SELECT data FROM dias WHERE data>='2026-11-10'").all().map((x) => x.data), ['2026-11-11']);
   // content-length declarado acima do limite: 413 sem ler o corpo
-  r = await g('POST', '/api/backup', { v: 3, dias: [] }, { 'content-length': String(3 * 1024 * 1024) }); assert.equal(r.s, 413);
+  r = await g('POST', '/api/backup', { v: 3, dias: [] }, { 'content-length': String(41 * 1024 * 1024) }); assert.equal(r.s, 413);
+  r = await g('POST', '/api/backup', { v: 3, dias: [], sobra: 'x'.repeat(3 * 1024 * 1024) }); assert.equal(r.s, 200, 'backup de anos cabe');
+  r = await g('PUT', '/api/config', {}, { 'content-length': String(3 * 1024 * 1024) }); assert.equal(r.s, 413, 'fora do backup o limite segue 2 MB');
   // cfgMudou: restaurar o próprio backup não mexe na versão da config; mudar uma empresa mexe
   const cv = async () => (await g('GET', '/api/boot')).j.cv, backup = (await g('GET', '/api/backup')).j;
   const v0 = await cv(); assert.equal((await g('POST', '/api/backup', backup)).s, 200); assert.equal(await cv(), v0, 'config igual: versão intacta');

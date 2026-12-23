@@ -96,7 +96,7 @@ export function EditarEmpresa({ id }: { id?: string }) {
           </Card>
         ))}
         {!regras.length ? <T v="mut">Nenhuma regra de bônus.</T> : null}
-        <Botao tipo="sec" titulo="+ Adicionar regra" onPress={() => setRegras((L) => [...L, { nome: '', dia: '-1', min: '0', tipo: 'fixo', val: '', modo: 'acum', ini: '', fim: '', tem: false }])} />
+        <Botao tipo="sec" icone="mais_um" titulo="Adicionar regra" onPress={() => setRegras((L) => [...L, { nome: '', dia: '-1', min: '0', tipo: 'fixo', val: '', modo: 'acum', ini: '', fim: '', tem: false }])} />
       </> : null}
       <Botao titulo="Salvar" onPress={salvar} />
       {e && aba === 'bon' ? <Botao tipo="sec" titulo="Recalcular bônus dos dias já lançados" onPress={() => confirmar('Recalcular bônus',

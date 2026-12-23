@@ -33,22 +33,24 @@ export async function agenda(env, agora = Date.now()) {
   const [U, cfg, dias] = await Promise.all([env.DB.prepare('SELECT id,nome,email,gestor,motorista,ativo FROM usuarios WHERE ativo=1').all(), lerConfig(env), lerDias(env, { de: menos(hoje, 90) })]);
   const usuarios = U.results.map((u) => ({ ...u, nome: u.nome || 'Motorista', gestor: !!u.gestor, motorista: !!u.motorista, ativo: true })), nomes = usuarios.map((u) => u.nome).filter((n) => n !== 'Motorista').sort((a, b) => b.length - a.length);
   const out = { gestores: 0, motoristas: 0, avisos: 0 };
+  const ia = []; // os textos vêm depois de todos os avisos: uma IA lenta não atrasa nem corta o aviso de ninguém
   const lancou = dias.some((d) => d.data === menos(hoje, 1)); // ninguém lançou o dia anterior: nenhuma notificação, fora o fechamento da semana ou da quinzena para o gestor
   if (dias.length) {
     const pend = await contarPendencias(env, dias, usuarios, hoje), resumo = ALERTAS.resumo({ dias, usuarios, hoje });
     for (const g of usuarios.filter((u) => u.gestor)) {
       const A = ALERTAS.gestor({ dias, usuarios, empresas: cfg.empresas, resp: await lerRespostas(env, g.id), hoje });
       const av = lancou ? ALERTAS.aviso(resumo, A.length, pend) : avisoFechamento(resumo);
-      if (av) { out.avisos += (await avisar(env, [g.id], { ...av, ir: 'alertas', tag: 'resumo' })).ok; out.gestores++; } // o aviso sai antes da IA: ela nunca atrasa nem impede o envio
-      await escrever(env, g.id, 'gestor', [...(lancou ? [resumoComoAlerta(resumo, A)] : []), ...A], { nomes, max: 5, dia: hoje }).catch((e) => console.error('ia', e && e.message));
+      if (av) { out.avisos += (await avisar(env, [g.id], { ...av, ir: 'alertas', tag: 'resumo' })).ok; out.gestores++; }
+      ia.push(() => escrever(env, g.id, 'gestor', [...(lancou ? [resumoComoAlerta(resumo, A)] : []), ...A], { nomes, max: 5, dia: hoje }));
     }
     for (const m of usuarios.filter((u) => u.motorista && !u.gestor)) {
       const B = ALERTAS.motorista({ dias: dias.filter((d) => d.mot === m.id), resp: [], hoje }).filter((a) => a.tom === 'bom');
       const novo = B.find((a) => a.tipo === 'recorde' && a.ir.data === menos(hoje, 1)) || (new Date(hoje + 'T12:00:00Z').getUTCDay() === 1 ? B.find((a) => a.tipo === 'taxa_alta') : null);
       if (lancou && novo) { out.avisos += (await avisar(env, [m.id], { titulo: novo.titulo, texto: novo.fato + ' ' + novo.sug, ir: 'alertas', tag: 'elogio' })).ok; out.motoristas++; }
-      await escrever(env, m.id, 'motorista', B, { max: 2, dia: hoje }).catch((e) => console.error('ia', e && e.message));
+      ia.push(() => escrever(env, m.id, 'motorista', B, { max: 2, dia: hoje }));
     }
   }
   await env.DB.batch([env.DB.prepare("DELETE FROM alerta_textos WHERE em<datetime('now','-60 day')"), env.DB.prepare("DELETE FROM alerta_respostas WHERE em<datetime('now','-180 day')")]);
+  for (const f of ia) await f().catch((e) => console.error('ia', e && e.message));
   return out;
 }

@@ -21,15 +21,15 @@ function msgLeitura(r){
 function msgForm(){
   const M=msgMots(),E=msgEnv().slice(0,5),b=(id,t,on)=>`<button type="button" data-rc="para" data-id="${esc(id)}" aria-pressed="${on}">${esc(t)}</button>`,todos=!M.some(m=>msgD.fora.has(m.id));
   if(!M.length)return '';
-  return `<section class="card rec" aria-labelledby="rec-t"><h3 id="rec-t">${ic('recado')} Enviar alerta aos motoristas</h3>`
+  return `<section class="card rec" aria-labelledby="msg-t"><h3 id="msg-t">${ic('recado')} Enviar alerta aos motoristas</h3>`
     +(M.length>1?`<div class="rec-p" role="group" aria-label="Quem recebe">${b('','Todos',todos)}${M.map(m=>b(m.id,m.nome||'Motorista',!todos&&!msgD.fora.has(m.id))).join('')}</div>`:`<div class="mut">Para ${esc(M[0].nome||'Motorista')}</div>`)
-    +`<div><label for="rec-x">Mensagem</label><textarea id="rec-x" maxlength="${REC_MAX}" aria-describedby="rec-d">${esc(msgD.texto)}</textarea><div class="rec-n mut"><span id="rec-d">Aparece na tela bloqueada do celular. Evite valores e dados pessoais.</span><span id="rec-c">${msgD.texto.length}/${REC_MAX}</span></div></div>`
-    +`<p class="${msgD.erro?'neg':'mut'}" id="rec-m" role="status" style="margin:0"${msgD.msg?'':' hidden'}>${esc(msgD.msg)}</p><button type="button" class="p" data-rc="envia"${msgD.texto.trim()?'':' disabled'}>Enviar alerta</button>`
+    +`<div><label for="msg-x">Mensagem</label><textarea id="msg-x" maxlength="${REC_MAX}" aria-describedby="msg-d">${esc(msgD.texto)}</textarea><div class="rec-n mut"><span id="msg-d">Aparece na tela bloqueada do celular. Evite valores e dados pessoais.</span><span id="msg-c">${msgD.texto.length}/${REC_MAX}</span></div></div>`
+    +`<p class="${msgD.erro?'neg':'mut'}" id="msg-m" role="status" style="margin:0"${msgD.msg?'':' hidden'}>${esc(msgD.msg)}</p><button type="button" class="p" data-rc="envia"${msgD.texto.trim()?'':' disabled'}>Enviar alerta</button>`
     +(E.length?`<ul aria-label="Alertas enviados">${E.map(r=>`<li><div><p>${esc(r.texto)}</p><div class="mut">${msgEm(r.em)} · ${msgLeitura(r)}</div></div><button type="button" class="g" data-rc="apaga" data-id="${esc(r.id)}" aria-label="Apagar a mensagem de ${msgEm(r.em)}">Apagar</button></li>`).join('')}</ul>`:'')+`</section>`;
 }
 function msgBoot(f){f(ultBoot);try{const c=lerCache();if(c&&c!==ultBoot){f(c);gravarCache(c)}}catch(e){}}
 document.addEventListener('input',ev=>{
-  if(ev.target.id!=='rec-x')return;msgD.texto=ev.target.value;msgD.id='';msgD.msg='';$('#rec-c').textContent=msgD.texto.length+'/'+REC_MAX;$('#rec-m').hidden=true;$('[data-rc=envia]').disabled=!msgD.texto.trim();
+  if(ev.target.id!=='msg-x')return;msgD.texto=ev.target.value;msgD.id='';msgD.msg='';$('#msg-c').textContent=msgD.texto.length+'/'+REC_MAX;$('#msg-m').hidden=true;$('[data-rc=envia]').disabled=!msgD.texto.trim();
 });
 document.addEventListener('click',async ev=>{
   const b=ev.target.closest&&ev.target.closest('[data-rc]');if(!b)return;const k=b.dataset.rc,id=b.dataset.id||'',foco=s=>{render();const x=document.querySelector(s);if(x)x.focus({preventScroll:true})};
@@ -45,10 +45,10 @@ document.addEventListener('click',async ev=>{
       const para=msgMots().filter(m=>!msgD.fora.has(m.id));msgD.id=msgD.id||(window.crypto&&crypto.randomUUID?crypto.randomUUID():'r'+Date.now()+Math.random().toString(36).slice(2)); // o mesmo envio repetido não duplica
       b.textContent='Enviando…';const r=await api('POST','/recados',{id:msgD.id,para:para.map(m=>m.id),texto:msgD.texto});
       msgBoot(x=>{if(x)x.recadosEnviados=r.recadosEnviados||[]});const s=(r.semAviso||[]).map(motNome);
-      msgD={id:'',texto:'',fora:msgD.fora,erro:false,msg:'Alerta enviado.'+(s.length?` ${msgNomes(s)} ${s.length>1?'vão ver ao abrir o app: não têm':'vai ver ao abrir o app: não tem'} notificações ativas.`:'')};foco('#rec-x');
+      msgD={id:'',texto:'',fora:msgD.fora,erro:false,msg:'Alerta enviado.'+(s.length?` ${msgNomes(s)} ${s.length>1?'vão ver ao abrir o app: não têm':'vai ver ao abrir o app: não tem'} notificações ativas.`:'')};foco('#msg-x');
     }else if(k==='apaga'){
       if(!confirm('Apagar esta mensagem? Ela some da tela dos motoristas.')){b.disabled=false;return}
-      const r=await api('DELETE','/recados/'+id);msgBoot(x=>{if(x)x.recadosEnviados=r.recadosEnviados||[]});foco('#rec-x');aviso('Mensagem apagada.');
+      const r=await api('DELETE','/recados/'+id);msgBoot(x=>{if(x)x.recadosEnviados=r.recadosEnviados||[]});foco('#msg-x');aviso('Mensagem apagada.');
     }else if(k==='lido'){
       const r=await api('PUT','/recados/'+id+'/lido');msgBoot(x=>{((x&&x.recados)||[]).forEach(y=>{if(y.id===id)y.lido=r.lido})});foco('#v-'+view+' button');
     }

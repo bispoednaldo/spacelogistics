@@ -94,6 +94,12 @@ await T('IA no boot: escreve depois da resposta, sem nome do motorista, uma vez;
   DB._db.exec('DELETE FROM alerta_textos'); saida = '{"veredito":"aprovado","contexto":"Caiu 77 pontos.","sugestao":"x"}'; await boot(); const t = ALERTAS.texto(a, (await boot()).alertaTextos); assert.match(t.contexto, /67% dos insucessos/); assert.equal(t.sugestao, a.sug);
   DB._db.exec("DELETE FROM alerta_textos; UPDATE meta SET valor='2026-12-17|60' WHERE chave='ia_uso'"); const m = pedidos.length; await boot(); assert.equal(pedidos.length, m, 'limite diário');
 });
+await T('dia sem lançamento: a IA não escreve sobre o resumo vazio', async () => {
+  const ag = Date.now, f = [], ped = []; const t = ag(); Date.now = () => ag() + 864e5 * 2; // dois dias depois, ninguém lançou ontem
+  DB._db.exec("DELETE FROM alerta_textos; DELETE FROM meta WHERE chave='ia_uso'"); env.AI = { run: async (m, o) => { ped.push(o.messages[1].content); return { choices: [{ message: { content: '{}' } }] }; } };
+  const r = await call('g@x.com', 'GET', '/api/boot', null, { waitUntil: (p) => f.push(p) }); await Promise.all(f); Date.now = ag;
+  assert.equal(r.s, 200); assert.ok(ped.every((p) => !/Resumo de|Nenhum dia lançado/.test(p)), ped.join('\n'));
+});
 await T('6h: um resumo por gestor, não repete no mesmo dia, IA fora do ar não impede', async () => {
   const u = DB._db.prepare("SELECT id FROM usuarios WHERE email='g@x.com'").get().id, par = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
   DB._db.prepare("INSERT INTO aparelhos (id,usuario_id,tipo,destino,p256dh,auth) VALUES ('a',?,'web','https://fcm.googleapis.com/x',?,?)").run(u, Buffer.from(await crypto.subtle.exportKey('raw', par.publicKey)).toString('base64url'), Buffer.alloc(16, 1).toString('base64url'));

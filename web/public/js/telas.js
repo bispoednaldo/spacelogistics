@@ -67,7 +67,6 @@ function metaSucPond(L){
   return !c.length?0:w?c.reduce((t,x)=>t+x.m*x.w,0)/w:c.reduce((t,x)=>t+x.m,0)/c.length;
 }
 const dMes=(m,n)=>{const[y,mm]=m.split('-').map(Number),d=new Date(y,mm-1+n,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
-const dtxt=(a,b)=>{if(!(b>0))return '';const d=(a-b)/b*100;return `<span class="${d>=0?'pos':'neg'}">${ic(d>=0?'up':'down','sm')} ${pf(Math.abs(d))}%</span>`};
 // comparativo com o MESMO período do mês anterior (mês atual: do dia 1 até hoje; mês passado: o mês inteiro)
 function periodoAnt(cur){
   const pm=dMes(cur,-1),ult=new Date(+pm.slice(0,4),+pm.slice(5),0).getDate();
@@ -110,10 +109,12 @@ function itensRitmo(pred){
   }));
   return out;
 }
+// quem saiu da equipe: o que já ganhou conta, os dias que faltam não
+const parados=()=>USERS.filter(u=>!u.ativo).map(u=>u.id);
 // Previsão do mês corrente: soma o que já entrou aos dias que o motorista costuma trabalhar até o fim do mês
 function projHtml(pred,mes,mg){
   const h=hoje();if(mes!==h.slice(0,7))return '';
-  const pr=CALC.projetarMes(itensRitmo(pred),h);if(pr==null)return '';
+  const pr=CALC.projetarMes(itensRitmo(pred),h,parados());if(pr==null)return '';
   return `<div class="hl2">Projeção do mês ${brl(pr)}${mg>0?' · '+pct(pr/mg)+' da meta':''}</div>`;
 }
 // insucessos do mês: quanto são, a média por dia e onde se concentram (o pior dia e os dias na meta estão em "Dias de destaque")
@@ -146,7 +147,7 @@ function avisosItens(list){
   // meta de ganhos do mês em risco (só no mês corrente, a partir do dia 8, projeção abaixo de 90% da meta)
   { const h=hoje(),mAtual=(typeof isDesk==='function'&&isDesk()?dkMes:resMes)===h.slice(0,7);
     if(mAtual&&+h.slice(8)>=8){
-      porEmpresa(list,true).forEach(o=>{const mg=+o.metaGanho||0;if(!(mg>0)||!(o.ganho>0))return;const pr=CALC.projetarMes(itensRitmo({emp:o.id}),h);
+      porEmpresa(list,true).forEach(o=>{const mg=+o.metaGanho||0;if(!(mg>0)||!(o.ganho>0))return;const pr=CALC.projetarMes(itensRitmo({emp:o.id}),h,parados());
         if(pr!=null&&pr<mg*.9)out.push({tone:'warn',m:`${esc(o.nome)}: projeção de ${brl(pr)} para a meta de ${brl(mg)}`,t:`Meta de ${esc(o.nome)} em risco`,d:`Projeção do mês ${brl(pr)} (${pct(pr/mg)} da meta de ${brl(mg)})`,a:'Ver empresa',ak:`data-dx-emp="${esc(o.id)}"`})})}}
   const vence=(fech.liberacoes||[]).filter(l=>{const t=new Date(l.expira.replace(' ','T')+'Z')-Date.now();return t>0&&t<864e5});
   if(vence.length)out.push({tone:'warn',m:`${vence.length===1?'1 liberação de edição vence':vence.length+' liberações de edição vencem'} em menos de 24 h`,t:`${vence.length===1?'1 liberação de edição vence':vence.length+' liberações de edição vencem'} em menos de 24 h`,d:'Confira antes que expirem'});
@@ -217,7 +218,6 @@ function empContrib(pe,liq,liqTxt){
       <div class="mut"><b style="color:var(--tx)">${pf(sh*100)}%</b> ${liqTxt}${liq!=null?' · '+brl(liq*sh):''}</div>`}${det?`
       <div class="mut">${det}</div>`:''}</div>`}).join('');
 }
-const PALD=['var(--cat0)','var(--cat1)','var(--cat2)','var(--cat3)','var(--cat4)','var(--cat5)','var(--cat6)'];
 const metaK=()=>'entregas_meta_'+(eu&&eu.id);
 function lerMeta(){try{const o=JSON.parse(localStorage.getItem(metaK())||'null');return o&&typeof o==='object'?{mes:Math.max(0,+o.mes||0),pt:o.pt==='mes'?'mes':'sem',pv:Math.max(0,+o.pv||0)}:{mes:0,pt:'sem',pv:0}}catch(e){return {mes:0,pt:'sem',pv:0}}}
 function gravMeta(o,quieto){try{localStorage.setItem(metaK(),JSON.stringify(o));return true}catch(e){if(!quieto)avisoErro('Não foi possível salvar neste aparelho.');return false}}
@@ -235,7 +235,7 @@ function sincMeta(srv){
 async function enviarMeta(o){
   if(!metaSrvAtivo||!eu)return 'local';
   const body={mes:+o.mes||0,pt:o.pt==='mes'?'mes':'sem',pv:+o.pv||0},l=obAll().filter(x=>!(x.u===eu.id&&x.path==='/meta-pessoal'));
-  l.push({u:eu.id,method:'PUT',path:'/meta-pessoal',body});obSave(l);
+  l.push({q:novoQ(),u:eu.id,method:'PUT',path:'/meta-pessoal',body});obSave(l);
   await flush();
   return metaPend()?'fila':recMeus().some(x=>x.path==='/meta-pessoal')?'recusado':'ok';
 }
@@ -305,11 +305,10 @@ function renderRes(){
   const metaSuc=comp?(+em.metaSuc||0):metaSucPond(pe0.map(o=>({m:+o.metaSuc||0,w:o.ent+o.fal})));
   const sucOk=!isNaN(s.suc)&&metaSuc>0&&s.suc*100>=metaSuc;
   const sucCls=isNaN(s.suc)||!(metaSuc>0)?'':sucOk?'pos':'neg';
-  const kSuc='';
   {
     const R=(l,sub,v,cls='')=>`<div class="r"><div><div style="font-weight:600">${l}</div><div class="mut">${sub}</div></div><b class="${cls}">${v}</b></div>`;
     const V=compVar(cur,rows,null)||{};
-    h+=`<div class="card kl">${R('Pacotes entregues',subKpi(plu(s.fal,'insucesso','insucessos'),V.ent),num(s.ent,0))}${R('Taxa de sucesso',subKpi(kSuc,V.suc),pct(s.suc),sucCls)}${R('Líquido por hora',subKpi(`${isNaN(s.pph)?'—':num(s.pph,0)} pacotes/h`,V.rh),isNaN(s.rh)?'—':brl(s.rh))}${R('Líquido por parada',porParada(s),isNaN(s.rpar)?'—':brl(s.rpar))}${R('Horas trabalhadas',`${s.dias?fmtH(s.hr/s.dias):'—'} por dia`,fmtH(s.hr))}</div>`;
+    h+=`<div class="card kl">${R('Pacotes entregues',subKpi(plu(s.fal,'insucesso','insucessos'),V.ent),num(s.ent,0))}${R('Taxa de sucesso',subKpi('',V.suc),pct(s.suc),sucCls)}${R('Líquido por hora',subKpi(`${isNaN(s.pph)?'—':num(s.pph,0)} pacotes/h`,V.rh),isNaN(s.rh)?'—':brl(s.rh))}${R('Líquido por parada',porParada(s),isNaN(s.rpar)?'—':brl(s.rpar))}${R('Horas trabalhadas',`${s.dias?fmtH(s.hr/s.dias):'—'} por dia`,fmtH(s.hr))}</div>`;
   }
   h+=(G?dkDestaques(rows,metaSuc):'')+insucessosHtml(rows,metaSuc);
   if(!G){const fd0=diasFaltaHtml(cur,rows);if(rows.length||fd0)h+=`<div class="card calc"><b>${(x=>x[0].toUpperCase()+x.slice(1))(mname(cur))} dia a dia</b><div class="mut">Pacotes entregues${metaSuc>0?' · '+ic('check','sm')+' verde = na meta, '+ic('down','sm')+' vermelho = abaixo da meta':''} · toque num dia para ver o ganho</div>${dkCal(rows,cur,metaSuc,eu.id)}${fd0}</div>`}
@@ -421,7 +420,7 @@ function drawMeta(){
 // toques no Resumo (delegação: a tela é redesenhada a cada mudança)
 document.addEventListener('click',ev=>{const b=ev.target.closest('[data-retry]');if(!b)return;const m=b.dataset.retry;delete mesErro[m];const pc=garantirMes(m);render();pc.then(ch=>{if(ch)render()})});
 function reFoco(attr,val){const f=[...document.querySelectorAll('#v-'+view+' ['+attr+']')].find(x=>x.getAttribute(attr)===val);if(f)f.focus({preventScroll:true})}
-['#v-res','#v-des'].forEach(q=>$(q).addEventListener('click',ev=>{
+['#v-res','#v-des','#v-ale'].forEach(q=>$(q).addEventListener('click',ev=>{
   const c=ev.target.closest('[data-emp]'),r=ev.target.closest('[data-rk]'),re=ev.target.closest('[data-rke]'),rm=ev.target.closest('[data-rm]'),hj=ev.target.closest('[data-hoje]'),wa=ev.target.closest('[data-wall]'),ra=ev.target.closest('[data-rk-all]'),nr=ev.target.closest('[data-nr]'),pl=ev.target.closest('[data-pl]'),dm=ev.target.closest('[data-dx-mot]'),de=ev.target.closest('[data-dx-emp]');
   if(ra){rankTodos[ra.dataset.rkAll]=!rankTodos[ra.dataset.rkAll];render();reFoco('data-rk-all',ra.dataset.rkAll);return}
   if(nr){abrirNovoEm(nr.dataset.nr);return}
@@ -487,7 +486,7 @@ function diasTotalHtml(L,desk,escopo){
   if(!desk){ // celular: igual ao app (cartão com fundo de abas, título com os dias e três colunas)
     const K=[['Entregues',num(c.ent,0)],['Taxa',pct(c.suc)],['Horas',c.hr?fmtH(c.hr):'—'],[G?'Ganho':'Ganho bruto',brl(c.ger)]];
     if(!G)K.push(['Despesas',brl(c.dep)],['Líquido',brl(c.liq)]);
-    return `<div class="card tot3" id="dias-tot"><b>Total do período · ${plu(dias,'dia','dias')}</b><div class="t3">${K.map(k=>`<div><div class="mut">${k[0]}</div><b>${k[1]}</b></div>`).join('')}</div></div>`;
+    return `<div class="card tot3${G?' q2':''}" id="dias-tot"><b>Total do período · ${plu(dias,'dia','dias')}</b><div class="t3">${K.map(k=>`<div><div class="mut">${k[0]}</div><b>${k[1]}</b></div>`).join('')}</div></div>`;
   }
   const K=[['Dias',String(dias),plu(L.length,'registro','registros')],['Entregues',num(c.ent,0),plu(c.fal,'insucesso','insucessos')],['Taxa de sucesso',pct(c.suc),''],['Horas',c.hr?fmtH(c.hr):'—',c.par?plu(c.par,'parada','paradas'):''],
     G?['Ganho',brl(c.ger),'']:['Ganho bruto',brl(c.ger),'']];
@@ -507,15 +506,22 @@ function diasBar(todas){
   const mots=[...new Set(todas.map(r=>r[1]))],E=empresas();
   if(dkDMot&&!mots.includes(dkDMot))dkDMot='';
   const comMot=isG()&&mots.length>1,comEmp=E.length>1,sig=[month,comMot?mots.join(','):'',comEmp?E.map(x=>x.id).join(','):'',isG()].join('|');
-  if(bar.dataset.sig===sig&&bar.querySelector('#dm-q')){const x=bar.querySelector('#dm-x');if(x)x.hidden=!diasFiltrado();return}
+  if(bar.dataset.sig===sig&&bar.querySelector('#dm-q')){const x=bar.querySelector('#dm-x');if(x)x.hidden=!diasFiltrado();diasFiltroResumo();return}
   bar.dataset.sig=sig;
   const op=(v,l,on)=>`<option value="${esc(v)}"${on?' selected':''}>${esc(l)}</option>`;
   const L=(l,id,h)=>`<div class="dbf"><label for="${id}">${l}</label>${h}</div>`;
   bar.innerHTML=L('Buscar dias','dm-q',`<input id="dm-q" type="search" inputmode="search" placeholder="${isG()?'Buscar dia, motorista ou empresa':'Ex.: 12/12 ou sáb'}" aria-label="Buscar dias" value="${esc(dkDQ)}" autocomplete="off">`)
-    +(comMot?L('Motorista','dm-m',`<select id="dm-m" aria-label="Filtrar por motorista">${op('','Todos os motoristas',!dkDMot)}${mots.map(i=>op(i,motNome(i),i===dkDMot)).join('')}</select>`):'')
+    +`<details class="dd dfl"${diasFiltrado()&&!dkDQ?' open':''}><summary>Filtros<span class="mut" id="dm-fr"></span></summary><div class="ddp">`+(comMot?L('Motorista','dm-m',`<select id="dm-m" aria-label="Filtrar por motorista">${op('','Todos os motoristas',!dkDMot)}${mots.map(i=>op(i,motNome(i),i===dkDMot)).join('')}</select>`):'')
     +(comEmp?L('Empresa','dm-e',`<select id="dm-e" aria-label="Filtrar por empresa">${op('','Todas as empresas',!dkDEmp)}${E.map(x=>op(x.id,x.nome||'Empresa',x.id===dkDEmp)).join('')}</select>`):'')
-    +L('Período','dm-p',`<select id="dm-p" aria-label="Filtrar por período">${[['','Mês inteiro'],['1','1ª quinzena (1 a 15)'],['2','2ª quinzena (16 em diante)']].map(([v,l])=>op(v,l,v===dkDPer)).join('')}</select>`)
+    +L('Período','dm-p',`<select id="dm-p" aria-label="Filtrar por período">${[['','Mês inteiro'],['1','1ª quinzena (1 a 15)'],['2','2ª quinzena (16 em diante)']].map(([v,l])=>op(v,l,v===dkDPer)).join('')}</select>`)+'</div></details>'
     +`<button type="button" id="dm-x" class="ghost"${diasFiltrado()?'':' hidden'}>Limpar</button>`;
+  diasFiltroResumo();
+}
+// o que está filtrado aparece mesmo com o painel fechado
+function diasFiltroResumo(){
+  const e=$('#dm-fr');if(!e)return;
+  const E=empresas().find(x=>x.id===dkDEmp),p=[dkDMot&&motNome(dkDMot),dkDEmp&&(E?E.nome:'Empresa'),dkDPer&&(dkDPer==='1'?'1ª quinzena':'2ª quinzena')].filter(Boolean);
+  e.textContent=p.length?': '+p.join(', '):'';
 }
 let diasLimM=40;
 function renderDias(semCarga){
@@ -530,7 +536,7 @@ function renderDias(semCarga){
   const CF=isG()?conferirMapa():{};
   const card=([k,mot,e])=>{const l=(+e.gan||0)-(+e.dep||0),t=(+e.ent||0)+(+e.fal||0),lk=travado(k,mot),bon=(+e.bon||0)+(+e.bex||0),ped=lk&&!isG()&&pedAberto(k);
     const emp=[...new Set(rotasDe(e).map(r=>empNome(r.emp,r)))].join(', ');
-    return `<div class="card it dc" role="button" tabindex="0" data-k="${k}" data-m="${esc(mot)}" aria-label="${semanaCurta(k)}, ${dbr(k)}${nm?', '+esc(motNome(mot,(e.rotas||[])[0])):''}${lk?', bloqueado':''}${ped?', pedido de liberação enviado':''}${CF[mot+'|'+k]?', conferir: '+esc(CF[mot+'|'+k].join('. ')):''}, abrir o dia"><div class="dch"><div class="dcl"><div class="dct">${lk?ic('lock','sm')+' ':''}${semanaCurta(k)}, ${dbr(k)}${seloConf(CF[mot+'|'+k])}</div>${nm?`<div class="dcm">${esc(motNome(mot,(e.rotas||[])[0]))}</div>`:''}${emp?`<div class="mut">${esc(emp)}</div>`:''}${ped?'<div class="dcp">Pedido de liberação enviado</div>':''}</div><div class="dcr"><div class="mut">${isG()?'Ganho':'Líquido'}</div><h3>${brl(l)}</h3>${!isG()&&+e.dep>0?`<div class="mut">bruto ${brl(+e.gan||0)}</div>`:''}</div></div><div class="t3">${cel('Entregues',num(e.ent,0))}${cel('Insucessos',num(e.fal,0))}${cel('Taxa',t?pct(e.ent/t):'—')}${cel('Horas',+e.hr?fmtH(e.hr):'—')}${+e.par?cel('Paradas',num(e.par,0)):''}${bon?cel('Bônus',brl(bon)):''}</div></div>`};
+    return `<div class="card it dc" role="button" tabindex="0" data-k="${k}" data-m="${esc(mot)}" aria-label="${semanaCurta(k)}, ${dbr(k)}${nm?', '+esc(motNome(mot,(e.rotas||[])[0])):''}${lk?', bloqueado':''}${ped?', pedido de liberação enviado':''}${CF[mot+'|'+k]?', conferir: '+esc(CF[mot+'|'+k].join('. ')):''}, abrir o dia"><div class="dch"><div class="dcl"><div class="dct">${lk?ic('lock','sm')+' ':''}${semanaCurta(k)}, ${dbr(k)}${seloConf(CF[mot+'|'+k])}</div>${nm?`<div class="dcm">${esc(motNome(mot,(e.rotas||[])[0]))}</div>`:''}${emp?`<div class="mut">${esc(emp)}</div>`:''}${ped?'<div class="dcp">Pedido de liberação enviado</div>':''}</div><div class="dcr"><div class="mut">${isG()?'Ganho':'Líquido'}</div><h3>${brl(l)}</h3>${!isG()&&+e.dep>0?`<div class="mut">bruto ${brl(+e.gan||0)}</div>`:''}</div></div><div class="t3${+e.par||bon?' n5':''}">${cel('Entregues',num(e.ent,0))}${cel('Insucessos',num(e.fal,0))}${cel('Taxa',t?pct(e.ent/t):'—')}${cel('Horas',+e.hr?fmtH(e.hr):'—')}${+e.par?cel('Paradas',num(e.par,0)):''}${bon?cel('Bônus',brl(bon)):''}</div></div>`};
   $('#dias-list').innerHTML=(bn?`<div class="card">${bn}</div>`:'')+diasTotalHtml(rows,false,dkDiasEscopo(month))+(rows.length?vis.map(card).join('')
     +(rows.length>lim?`<button type="button" class="dmais" id="dm-mais">Mostrar mais (${rows.length-lim} restantes)</button>`:'')
     +`<button type="button" class="dmais" id="dm-csv">Compartilhar CSV</button>`
@@ -560,7 +566,7 @@ function relPrev(){
 function fillRelMonths(){
   const ms=months(); if(!ms.includes(relMonth))ms.push(relMonth);
   $('#rmes').innerHTML=ms.sort().reverse().map(m=>`<option value="${m}" ${m===relMonth?'selected':''}>${cap(mname(m))}</option>`).join('');
-  fqRender();
+  fillWho();relPrev();fqRender();
 }
 /* ---------- Fechamento da quinzena (gestor): uma linha por motorista, total, CSV e PDF por motorista ---------- */
 let fqMes='',fqQz='';
@@ -589,9 +595,9 @@ function fqRender(){
   const stTxt=x=>{const p=pgDe(x);return !x.R.dias.length||!cob?'':p?'Pago em '+emBR(p.em):'A pagar'};
   const tr=L.map(x=>{const s=x.R.s,tem=x.R.dias.length>0,p=pgDe(x);
     const stc=!tem?'':!cob?'<span class="mut sm">—</span>':`<span class="fqw"><button type="button" class="ghost sm fqp${p?' on':''}" data-fq-pago="${esc(x.id)}" aria-pressed="${!!p}" aria-label="${p?'Pago em '+emBR(p.em)+'. Alterar o pagamento de ':'Marcar como pago: '}${esc(x.nome)}">${p?'Pago':'Marcar pago'}</button><span class="mut sm fqs">${p?'Pago em '+emBR(p.em)+' · '+brl(pagValor(p,s.ger)):'A pagar'}</span></span>`;
-    return `<tr><td><b>${esc(x.nome)}</b>${tem?'':'<span class="mut sm"> · sem registros</span>'}</td><td class="r" data-l="Dias">${tem?s.dias:'—'}</td><td class="r" data-l="Pacotes">${tem?num(s.ent,0):'—'}</td><td class="r" data-l="Taxa de sucesso">${tem?pct(s.suc):'—'}</td><td class="r" data-l="Bônus">${tem&&s.bonus?brl(s.bonus):'—'}</td><td class="r" data-l="Ganho bruto"><b>${tem?brl(s.ger):'—'}</b></td><td class="r fqst" data-l="Status">${stc}</td><td class="r">${tem?`<button type="button" class="ghost sm" data-fq-pdf="${esc(x.id)}" aria-label="PDF de ${esc(x.nome)}">PDF</button>`:''}</td></tr>`}).join('');
+    return `<tr><td><b>${esc(x.nome)}</b>${tem?'':'<span class="mut sm"> · sem registros</span>'}</td><td class="r" data-l="Dias">${tem?s.dias:'—'}</td><td class="r" data-l="Pacotes">${tem?num(s.ent,0):'—'}</td><td class="r" data-l="Taxa">${tem?pct(s.suc):'—'}</td><td class="r" data-l="Bônus">${tem&&s.bonus?brl(s.bonus):'—'}</td><td class="r" data-l="Ganho bruto"><b>${tem?brl(s.ger):'—'}</b></td><td class="r fqst" data-l="Status">${stc}</td><td class="r">${tem?`<button type="button" class="ghost sm" data-fq-pdf="${esc(x.id)}" aria-label="PDF de ${esc(x.nome)}">PDF</button>`:''}</td></tr>`}).join('');
   const t=T.s;
-  const tot=vazio?'':`<tr class="tot"><td><b>Total</b></td><td class="r" data-l="Dias">${t.dias}</td><td class="r" data-l="Pacotes">${num(t.ent,0)}</td><td class="r" data-l="Taxa de sucesso">${pct(t.suc)}</td><td class="r" data-l="Bônus">${t.bonus?brl(t.bonus):'—'}</td><td class="r" data-l="Ganho bruto"><b>${brl(t.ger)}</b></td><td class="r fqst" data-l="Status">${cob&&nPago?`<span class="fqs">${brl(vPago)} pagos</span>`:''}</td><td></td></tr>`;
+  const tot=vazio?'':`<tr class="tot"><td><b>Total</b></td><td class="r" data-l="Dias">${t.dias}</td><td class="r" data-l="Pacotes">${num(t.ent,0)}</td><td class="r" data-l="Taxa">${pct(t.suc)}</td><td class="r" data-l="Bônus">${t.bonus?brl(t.bonus):'—'}</td><td class="r" data-l="Ganho bruto"><b>${brl(t.ger)}</b></td><td class="r fqst" data-l="Status">${cob&&nPago?`<span class="fqs">${brl(vPago)} pagos</span>`:''}</td><td></td></tr>`;
   dkCsvDados.fechamento=vazio?null:{nome:`fechamento-${fqMes}-${fqQz}.csv`,cab:['Motorista','Dias','Pacotes','Taxa de sucesso','Bônus','Ganho bruto','Status','Valor pago'],
     linhas:[...L.filter(x=>x.R.dias.length).map(x=>{const p=pgDe(x);return [x.nome,x.R.s.dias,x.R.s.ent,isNaN(x.R.s.suc)?'':f(x.R.s.suc*100)+'%',f(x.R.s.bonus||0),f(x.R.s.ger),stTxt(x),p?f(pagValor(p,x.R.s.ger)):'']}),['Total',t.dias,t.ent,isNaN(t.suc)?'':f(t.suc*100)+'%',f(t.bonus||0),f(t.ger),cob?`${nPago} de ${nCom} pagos`:'',cob?f(vPago):'']]};
   box.innerHTML=`<section class="pn fq">${cab}<div class="mut" style="margin:0 0 8px" id="fq-per">${per}</div>`+(vazio?'<div class="mut">Sem registros nesta quinzena. Escolha outro mês ou quinzena.</div>'
@@ -604,7 +610,7 @@ const qNum=qz=>qz==='q2'?2:1;
 const pagValor=(p,ganho)=>p&&p.valor!=null?+p.valor:ganho;
 let pgCtx=null;
 function pgAtualiza(L,mot,mes){
-  PAGTOS=PAGTOS.filter(p=>!(p.mot===mot&&p.mes===mes)).concat(L);
+  PAGTOS=PAGTOS.filter(p=>!(p.mot===mot&&p.mes===mes)).concat(L);if(ultBoot)ultBoot.pagamentos=PAGTOS;
   try{const c=lerCache();if(c){c.pagamentos=PAGTOS;gravarCache(c)}}catch(e){}
 }
 function abrirPagto(id){

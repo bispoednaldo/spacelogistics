@@ -17,8 +17,8 @@ const dom=new JSDOM(html,{runScripts:'dangerously',url:'https://app.exemplo.com/
 const w=dom.window,d=w.document;await sleep(150);
 const ev=(el,t)=>el.dispatchEvent(new w.Event(t)),type=(el,v)=>{el.value=v;ev(el,'input')},q=s=>d.querySelector(s),tab=(a,v)=>q(`[data-${a}="${v}"]`).click();
 const btn=(root,t)=>[...root.querySelectorAll('button')].find(b=>b.textContent===t);
-q('#nav [data-v=mais]').click();tab('ct','emp');btn(q('#ep-list'),'+ Adicionar empresa').click();type(q('#e_nome'),'Alfa');tab('st','bon');
-btn(q('#l-bon'),'+ Adicionar regra').click();
+q('#nav [data-v=mais]').click();tab('ct','emp');btn(q('#ep-list'),'Adicionar empresa').click();type(q('#e_nome'),'Alfa');tab('st','bon');
+btn(q('#l-bon'),'Adicionar regra').click();
 assert.match(q('#l-bon').textContent,/acumulativa ou condicional/);
 q('#l-bon button[data-modo=acum]').click();
 assert.match(q('#l-bon').textContent,/tem validade/);
@@ -31,7 +31,7 @@ q('#ep-edit .csave').click();await sleep(100);
 assert.match(q('#ep-edit .cmsg').textContent,/início e fim/);
 const dts=[...q('#l-bon .f2').querySelectorAll('input[type=date]')];type(dts[0],'2026-12-10');type(dts[1],'2026-12-20');
 // segunda regra recorrente
-btn(q('#l-bon'),'+ Adicionar regra').click();q('#l-bon button[data-modo=acum]').click();q('#l-bon button[data-val=nao]').click();
+btn(q('#l-bon'),'Adicionar regra').click();q('#l-bon button[data-modo=acum]').click();q('#l-bon button[data-val=nao]').click();
 const rr=[...d.querySelectorAll('#l-bon .f2')][1];assert.equal(rr.querySelectorAll('input[type=date]').length,0);
 const rin=[...rr.querySelectorAll('input')].filter(i=>i.type==='number'||i.inputMode==='decimal');type(rr.querySelector('input[type=text]'),'Meta mensal');type(rin[0],100);const s2=rr.querySelectorAll('select');s2[1].value='fixo';ev(s2[1],'change');type(rin[1],10);
 tab('st','val');tab('vt','pct');type(q('#l-pct input'),'4.5');

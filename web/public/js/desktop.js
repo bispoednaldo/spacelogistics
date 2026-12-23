@@ -4,11 +4,9 @@
 const isDesk=()=>document.documentElement.getAttribute('data-layout')==='desk'&&isG();
 let dkMes=hoje().slice(0,7),dkDMot='';
 let evoZ='m';try{evoZ=localStorage.getItem('entregas_evoz')||'m'}catch(e){}
-const dkSort={mot:['ganho',-1],emp:['ganho',-1],ep:['ganho',-1],mp:['ganho',-1],dias:['data',-1]};
+const dkSort={dias:['data',-1]};
 const DKV=['res','mot','emp','dias'];
 const dkTx=o=>(o.ent+o.fal)?o.ent/(o.ent+o.fal):NaN;
-const dkBar=(p,cls='')=>`<div class="dkpb ${cls}" aria-hidden="true"><i style="width:${Math.max(0,Math.min(100,p||0)).toFixed(1)}%"></i></div>`;
-const dkVal=x=>isNaN(x)?'—':brl(x);
 
 /* ---------- barra superior: mês único para todas as telas ---------- */
 function dkBarra(){
@@ -23,14 +21,6 @@ function dkSetMes(m){
 }
 
 /* ---------- blocos reutilizáveis ---------- */
-// tabela ordenável: cols=[{k,l,al,s(o)→valor de ordenação,f(o)→html}], opts={row(o)→atributos, foot→html}
-function dkTabela(id,cols,rows,opts={}){
-  const [sk,sd]=dkSort[id],c=cols.find(x=>x.k===sk)||cols[0];
-  const R=[...rows].sort((a,b)=>{const x=c.s(a),y=c.s(b);return(typeof x==='string'?x.localeCompare(y):((isNaN(x)?-1e18:x)-(isNaN(y)?-1e18:y)))*sd});
-  const th=cols.map(x=>`<th scope="col" class="${x.al||'r'}" aria-sort="${x.k===c.k?(sd>0?'ascending':'descending'):'none'}"><button type="button" data-dx-sort="${id}:${x.k}">${x.l}${x.k===c.k?`<span class="ar">${ic(sd>0?'up':'down','sm')}</span>`:''}</button></th>`).join('');
-  const tr=R.map(o=>`<tr ${opts.row?opts.row(o):''}>${cols.map(x=>`<td class="${x.al||'r'}">${x.f(o)}</td>`).join('')}</tr>`).join('');
-  return `<div class="tw"><table class="dt"><thead><tr>${th}</tr></thead><tbody>${tr||`<tr><td colspan="${cols.length}" class="mut">Sem registros no período.</td></tr>`}</tbody>${opts.foot?`<tfoot>${opts.foot}</tfoot>`:''}</table></div>`;
-}
 // "Dias de destaque": melhor e pior dia em ganho e em taxa, e quantos dias ficaram na meta (um só cartão; o gráfico e Insucessos não repetem isso)
 function dkDestaques(rows,metaSuc){
   const tit='Dias de destaque',G=isG();

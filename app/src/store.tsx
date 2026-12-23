@@ -12,14 +12,13 @@ import { chaveRota, lerRota, type RotaAtual } from './rotaAtual';
 import type { Boot, Desp, Dia, MetaPessoal, Pagamento, Registro } from './types';
 import { somaDia, ultimoDia } from './format';
 import { esquecer, sujo } from './lembrar';
-import { aoSair } from './notificacoes';
+import { aoSair, soltarOutroDono } from './notificacoes';
 
 // último aviso de erro/envio: o Alert some ao tocar fora ou ao trocar de tela, então o texto completo
 // e a hora ficam também na tela Início até a pessoa fechar
 export type UltAviso = { titulo: string; texto: string; em: number };
 let ultAviso: UltAviso | null = null;
 const ouvAviso = new Set<() => void>();
-export const lerUltAviso = () => ultAviso;
 export const limparUltAviso = () => { ultAviso = null; ouvAviso.forEach((f) => f()); };
 export const useUltAviso = () => {
   const [, f] = useState(0);
@@ -109,6 +108,7 @@ function useStore() {
     setRota(rt);
     if (b.eu.email) { await AsyncStorage.setItem('ultimo_email', b.eu.email); setUltimo(b.eu.email); }
     await AsyncStorage.removeItem('saiu');
+    soltarOutroDono(b.eu.id); // aparelho que recebia avisos de outra pessoa
     // mesma pessoa: os meses antigos já lidos continuam na tela enquanto são conferidos de novo (sem piscar "vazio")
     if (uid.current !== b.eu.id) { uid.current = b.eu.id; setExtras([]); setMesesOk([]); setMesesErro({}); }
     if (!m) { // sem internet (boot guardado): o que está guardado no aparelho vale
@@ -223,8 +223,8 @@ function useStore() {
     epoca.current++;
     // a sessão fica guardada para "Acessar novamente"; "Entrar com outro e-mail" é que a apaga
     await AsyncStorage.setItem('saiu', '1');
-    await AsyncStorage.multiRemove(['boot', 'modo']);
-    esquecer();
+    await AsyncStorage.removeItem('boot');
+    esquecer(); limparUltAviso(); // o aviso de erro é de quem saiu
     uid.current = ''; setMesesOk([]); setMesesErro({}); setPausa('');
     setBoot(null); setMeta(null); setMetaPend(false); setPagamentos([]); setExtras([]); setDesp({}); setRota(null); setPend([]); setRecus([]);
     setModoMot(false); setOffline(false); setErro(''); carregados.current = new Set();
@@ -343,21 +343,28 @@ function useStore() {
   const versao = (mot: string, k: string) => versaoDoDia(pend, [...extras, ...(boot?.dias || [])], mot, k);
   // o dia e a versão dele lidos no mesmo instante (mesma tela): o envio sempre parte da versão do dia que foi somado
   const diaEVersao = (mot: string, k: string | null): { dia?: Dia; v?: string } => k ? { dia: registros.find((r) => r.data === k && r.mot === mot)?.dia, v: versao(mot, k) } : {};
+  // o que o servidor acabou de aceitar entra na tela e na cópia do aparelho antes de reler tudo: se a releitura falhar, o dia não some
+  const mostrarFeitos = async (feitos: Feito[]) => {
+    if (!feitos.length) return;
+    const f = (b: Boot): Boot => ({ ...b, dias: aplicarEnvios(b.dias, feitos) }), desde = boot?.desde || '';
+    setExtras((L) => aplicarEnvios(L, feitos).filter((r) => r.data < desde || L.includes(r)));
+    setBoot((b) => (b ? f(b) : b)); await atualizarCache(f);
+  };
   const mandar = async (method: string, path: string, body?: unknown, v?: string) => {
-    await enfileirar({ u: eu!.id, method, path, body, v });
+    const q = await enfileirar({ u: eu!.id, method, path, body, v });
     await lerPend(eu!.id);
-    const r = await esvaziar(eu!.id);
-    setPausa(r.pausa);
+    const r = await esvaziar(eu!.id), recusado = (await recusados()).some((x) => x.q === q); // pode ter saído por outro envio em andamento
+    setPausa(r.pausa); await mostrarFeitos(r.feitos);
     if (r.naoAceitos) avisar('O servidor não aceitou o envio', `${r.motivos[0] ? r.motivos[0] + ' ' : ''}Nada foi perdido: o lançamento ficou guardado em "não aceitos". Resolva na tela Início.`);
     if ((await fila()).some((x) => x.u === eu!.id)) {
       await lerPend(eu!.id);
       if (r.pausa === 'sessao') avisar('Sessão expirada', 'O envio ficou guardado neste aparelho. Entre de novo para enviá-lo.');
       else if (r.pausa) avisar('Envio guardado', r.pausa === 'inativo' ? 'Seu acesso está desativado. Fale com o gestor; o envio fica guardado.' : 'Seu acesso não está liberado. Fale com o gestor; o envio fica guardado.');
       else { setOffline(true); avisar('Guardado no aparelho', 'Será enviado quando a conexão voltar.'); }
-      return !r.naoAceitos;
+      return !recusado;
     }
     else await carregar();
-    return !r.naoAceitos;
+    return !recusado;
   };
   const salvarDia = async (mot: string, k: string, dia: Dia, despesas: Desp[], antiga?: string, v?: string) => {
     if (!gestor && mot === eu!.id) await guardarDesp(k, despesas, antiga);
@@ -372,7 +379,7 @@ function useStore() {
   };
 
   const resolver = async (id: string, usar: boolean) => {
-    if (usar) { await reenviar(id); await esvaziar(eu!.id); } else await descartar(id);
+    if (usar) { await reenviar(id); await mostrarFeitos((await esvaziar(eu!.id)).feitos); } else await descartar(id);
     await lerPend(eu!.id); await carregar();
   };
   // mês fechado / retroativo: o motorista só edita o que o gestor liberou (o servidor confere)
@@ -390,7 +397,7 @@ function useStore() {
   const enviarAgora = async () => {
     if (!eu) return;
     const r = await esvaziar(eu.id);
-    setPausa(r.pausa); await lerPend(eu.id);
+    setPausa(r.pausa); await mostrarFeitos(r.feitos); await lerPend(eu.id);
     if (r.sessaoVencida) { setPausa('sessao'); avisar('Sessão expirada', 'Entre de novo para enviar o que está guardado.'); return; }
     await carregar();
   };

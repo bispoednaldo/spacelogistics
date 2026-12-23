@@ -50,7 +50,10 @@ async function carregar(quieto){
     if(await flush()){b=await api('GET','/boot');aplicarBoot(b)}
     try{gravarCache(b)}catch(e){avisoArmazenamento('Sem espaço neste aparelho: os dados não ficarão guardados para abrir sem internet.')}
     try{sessionStorage.removeItem(RECK)}catch(x){}
-    hideGate();setSt();render();return true;
+    hideGate();setSt();
+    // mês antigo aberto na tela: o boot só traz os recentes, então ele é buscado de novo em vez de aparecer vazio
+    const P=[...new Set(view==='rel'?[relMonth,fqMes]:[isDesk()?dkMes:resMes,month])].filter(m=>m&&precisaCarga(m)).map(garantirMes);
+    render();if(P.length)Promise.all(P).then(()=>render());return true;
   }catch(e){
     if(e.tipo==='http'&&(e.codigo==='sem_acesso'||e.codigo==='inativo')){showGate(e.codigo,e.dados.email);return false}
     if(e.tipo==='sessao'){showGate('sessao',null,e.codigo);return false}
@@ -200,7 +203,6 @@ function months(){
   return [...set].sort().reverse();
 }
 const mname=m=>{const[y,mm]=m.split('-');return new Date(y,mm-1,1).toLocaleDateString('pt-BR',{month:'long',year:'numeric'})};
-function kpi(l,v,s,cls=''){return `<div class="card kpi"><div class="l">${l}</div><div class="v ${cls}">${v}</div><div class="s">${s||''}</div></div>`}
 
 
 {const st=document.getElementById('st'),go=()=>{if(st.getAttribute('role')==='button')flush().then(()=>carregar(true))};st.addEventListener('click',go);st.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}})}
