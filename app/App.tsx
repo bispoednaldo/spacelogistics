@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, BackHandler, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, View, Appearance, useWindowDimensions } from 'react-native';
+import { BackHandler, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, View, Appearance, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
@@ -8,6 +8,7 @@ import { SpaceGrotesk_500Medium, SpaceGrotesk_700Bold } from '@expo-google-fonts
 import { IBMPlexMono_500Medium } from '@expo-google-fonts/ibm-plex-mono';
 import { StoreProvider, useApp, confirmar } from './src/store';
 import Atualizacao from './src/atualizacao';
+import Abertura from './src/abertura';
 import { C, E, F, aplicarTema, escuro, type Tema } from './src/theme';
 import { TemaCtx, useTema } from './src/tema';
 import { definirTela, sujo } from './src/lembrar';
@@ -34,7 +35,8 @@ import Alertas from './src/screens/Alertas';
 import { useAvisos } from './src/avisosApp';
 
 export default function App() {
-  const [ok] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, SpaceGrotesk_500Medium, SpaceGrotesk_700Bold, IBMPlexMono_500Medium });
+  const [carregou, erroFonte] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, SpaceGrotesk_500Medium, SpaceGrotesk_700Bold, IBMPlexMono_500Medium });
+  const ok = carregou || !!erroFonte; // sem a fonte da marca o app abre com a do aparelho, em vez de não abrir
   const [tema, setTema] = useState<Tema | null>(null);
   const usar = (v: Tema) => { Appearance.setColorScheme?.(v === 'auto' ? 'unspecified' : v === 'escuro' ? 'dark' : 'light'); aplicarTema(v); recriarEstilos(); setTema(v); };
   useEffect(() => { AsyncStorage.getItem('tema').then((v) => usar((v as Tema) || 'auto')); }, []);
@@ -44,23 +46,36 @@ export default function App() {
     const s = Appearance.addChangeListener(() => usar('auto'));
     return () => s.remove();
   }, [tema]);
-  if (!ok || !tema) return <View style={{ flex: 1, backgroundColor: C.deep }} />;
   const mudar = (v: Tema) => { AsyncStorage.setItem('tema', v); usar(v); };
+  // a abertura fica por cima e é uma só do primeiro quadro até o app estar pronto: o app carrega por trás, sem recomeçar a animação
+  const [abre, setAbre] = useState<{ abrindo: boolean; cancelar?: () => void }>({ abrindo: true });
   return (
-    <TemaCtx.Provider value={{ tema, mudar }}>
-      <SafeAreaProvider><StoreProvider><Raiz /><Atualizacao /></StoreProvider></SafeAreaProvider>
-    </TemaCtx.Provider>
+    <View style={{ flex: 1, backgroundColor: C.deep }}>
+      <View style={{ flex: 1 }} importantForAccessibility={abre.abrindo ? 'no-hide-descendants' : 'auto'}>
+      {ok && tema ? (
+        <TemaCtx.Provider value={{ tema, mudar }}>
+          <SafeAreaProvider><StoreProvider><AvisaFase f={setAbre} /><Raiz /><Atualizacao /></StoreProvider></SafeAreaProvider>
+        </TemaCtx.Provider>
+      ) : null}
+      </View>
+      <Abertura abrindo={abre.abrindo} letras={ok} cancelar={abre.cancelar} />
+    </View>
   );
 }
 
+function AvisaFase({ f }: { f: (x: { abrindo: boolean; cancelar?: () => void }) => void }) {
+  const { fase, cancelarEntrada } = useApp();
+  useEffect(() => f({ abrindo: fase === 'abrindo', cancelar: cancelarEntrada }), [fase]);
+  return null;
+}
+
 function Entrada() {
-  const { fase, erro, base, ultimo, login, acessarDeNovo, trocarConta, cancelarEntrada, carregar } = useApp();
-  const [demora, setDemora] = useState(false);
-  useEffect(() => { setDemora(false); if (fase !== 'abrindo') return; const t = setTimeout(() => setDemora(true), 20000); return () => clearTimeout(t); }, [fase]);
+  const { fase, erro, base, ultimo, login, acessarDeNovo, trocarConta, carregar } = useApp();
   // o endereço é informação interna: só é pedido se o app foi compilado sem um (desenvolvimento)
   const [url, setUrl] = useState(API_PADRAO || base || 'https://');
   const [msg, setMsg] = useState('');
   const [indo, setIndo] = useState(false);
+  useEffect(() => { if (fase === 'login' || fase === 'erro') setIndo(false); }, [fase]); // cancelou a abertura: os botões voltam na hora
   const [lg, setLg] = useState(estadoLogin());
   const [aindaSem, setAindaSem] = useState(false);
   const [detalhes, setDetalhes] = useState(false);
@@ -90,7 +105,7 @@ function Entrada() {
         <Text style={{ fontFamily: F.h, fontSize: 14, letterSpacing: 7, color: C.white, marginTop: -12 }}>LOGISTICS</Text>
         <Text style={{ fontFamily: F.t, color: C.onDark }}>Cada entrega, uma missão cumprida.</Text>
       </View>
-      {fase === 'abrindo' ? <View style={{ gap: 16 }}><ActivityIndicator color={C.cyan} size="large" />{demora ? <View style={[s.card, { gap: 12 }]}><T>Está demorando mais que o normal.</T><Botao titulo="Cancelar e tentar de novo" tipo="sec" onPress={cancelarEntrada} /></View> : null}</View> : (
+      {fase === 'abrindo' ? null : (
         <View style={[s.card, { gap: 12 }]}>
           {ajuda}
           {fase === 'erro' ? <>

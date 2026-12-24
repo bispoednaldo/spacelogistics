@@ -37,6 +37,7 @@ Menu: 12. Mínimo: 11, só no calendário.
 | Chip | empresa | selecionado |
 | Cartão | comum, destaque, alerta | |
 | Meta do motorista (barra e anel) | vermelho até 1/3, amarelo até 2/3, azul até bater, verde com a meta batida | `CALC.faixaMeta`; tokens `--fm1..4` no cartão e `--fh1..4` no destaque. Percentual sempre escrito e "Meta batida" em texto: a cor nunca informa sozinha |
+| Abertura do app | animada, parada (animações desligadas no aparelho), demorada (20 s, com Cancelar) | o foguete percorre o S e entrega no ponto laranja. Volta de 2 s; o app espera só a primeira entrega (1,3 s). Começa igual à tela de abertura do Android: mudou `imageWidth` no `app.json`, ajuste `LADO` em `abertura.tsx` |
 | Filtros | recolhido, aberto | resume o que está filtrado mesmo fechado |
 | Números do cartão de dia | quatro por linha; três com paradas ou bônus, tela estreita ou letra grande | |
 | Menu inferior | motorista, gestor | ativo (ícone preenchido) |

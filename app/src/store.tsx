@@ -195,7 +195,9 @@ function useStore() {
       // login que ficou em andamento no navegador (o Android pode ter matado o app): conclui se o link de retorno chegou
       if (await tentarRetomar()) return;
       const saiu = await AsyncStorage.getItem('saiu'); // quem saiu volta pela tela de entrada
-      if (SEM_LOGIN || (!saiu && b && (await auth.accessToken().catch(() => 'offline')))) await carregar(); else setFase('login');
+      const e0 = epoca.current, entra = SEM_LOGIN || (!saiu && b && (await auth.accessToken().catch(() => 'offline')));
+      if (e0 !== epoca.current) return; // cancelou a espera: não tira a pessoa da tela de entrada
+      if (entra) await carregar(); else setFase('login');
     })();
   }, [carregar]);
   useEffect(() => {
