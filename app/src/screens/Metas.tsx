@@ -32,15 +32,15 @@ export default function Metas() {
       ) : null}
       <Card>
         <Campo rotulo="Meta mensal (R$)" value={mes} onChangeText={(t) => { setMexeu(true); setMes(t); }} keyboardType="decimal-pad" placeholder="0,00" />
-        <Barra valor={vm > 0 ? doMes.liq / vm : 0} concluida={vm > 0 && doMes.liq / vm >= 1} />
-        <T v="mut">{vm > 0 ? `Já fez ${brl(doMes.liq)} (${pct(Math.min(1, doMes.liq / vm))}). Faltam ${brl(Math.max(0, vm - doMes.liq))}.` : 'Defina um valor para acompanhar o progresso no Início.'}</T>
+        <Barra valor={vm > 0 ? doMes.liq / vm : 0} etapas rotulo="Meta mensal" />
+        <T v="mut">{vm > 0 && doMes.liq >= vm ? `Meta batida: ${brl(doMes.liq)} de ${brl(vm)} (${pct(doMes.liq / vm)}).` : vm > 0 ? `Já fez ${brl(doMes.liq)} (${pct(doMes.liq / vm)}). Faltam ${brl(Math.max(0, vm - doMes.liq))}.` : 'Defina um valor para acompanhar o progresso no Início.'}</T>
       </Card>
       <Card>
         <T v="b">Meta de pacotes entregues</T>
         <Abas opcoes={[['sem', 'Semanal'], ['mes', 'Mensal']]} valor={pt} onChange={(v) => { setMexeu(true); setPt(v); }} />
         <Campo rotulo={pt === 'sem' ? 'Pacotes por semana' : 'Pacotes por mês'} value={pv} onChangeText={(t) => { setMexeu(true); setPv(t.replace(/\D/g, '')); }} keyboardType="number-pad" placeholder="0" />
-        <Barra valor={vp > 0 ? feito / vp : 0} concluida={vp > 0 && feito / vp >= 1} />
-        <T v="mut">{vp > 0 ? `${pt === 'sem' ? 'Esta semana' : 'Este mês'}: ${num(feito)} de ${num(vp)} pacotes (${pct(Math.min(1, feito / vp))}).` : 'Defina uma quantidade para acompanhar.'}</T>
+        <Barra valor={vp > 0 ? feito / vp : 0} etapas rotulo="Meta de pacotes" />
+        <T v="mut">{vp > 0 ? `${feito >= vp ? 'Meta batida. ' : ''}${pt === 'sem' ? 'Esta semana' : 'Este mês'}: ${num(feito)} de ${num(vp)} pacotes (${pct(feito / vp)}).` : 'Defina uma quantidade para acompanhar.'}</T>
       </Card>
       <Botao titulo="Salvar metas" onPress={async () => {
         const r = await app.salvarMeta({ mes: Math.max(0, vm), pv: vp, pt });

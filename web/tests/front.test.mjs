@@ -864,13 +864,16 @@ await T('ids únicos nas telas Motorista e Empresas; sw.js guarda a página e co
 });
 
 // ---------- p76 ----------
-await T('p76: barra de meta fica verde em 100%; calendário igual ao do app; aviso de atualização', async () => {
+await T('p92: barra e anel da meta mudam de cor por etapa; calendário igual ao do app; aviso de atualização', async () => {
   const X = await abrir('joao@x.com'); await sleep(40);
   X.js(`(()=>{metaD={mes:0.01,pv:1,pt:'mes'};view='meta';drawMeta();return 1})()`);
-  assert.equal(X.d.querySelectorAll('#v-meta .prog.ok').length, 2, 'meta mensal e de pacotes batidas: duas barras verdes');
+  assert.equal(X.d.querySelectorAll('#v-meta .prog.et4').length, 2, 'metas batidas: duas barras verdes'); assert.equal((X.q('#v-meta').textContent.match(/Meta batida/g) || []).length, 2, 'a palavra confirma, não só a cor');
   X.js(`(()=>{metaD={mes:99999999,pv:99999999,pt:'sem'};drawMeta();return 1})()`);
-  assert.equal(X.d.querySelectorAll('#v-meta .prog.ok').length, 0, 'abaixo de 100%: barras na cor normal');
-  assert.ok(/--barra:#12A150/i.test(CSS) && /\.prog\.ok i\{background:var\(--barra\)\}/.test(CSS));
+  assert.equal(X.d.querySelectorAll('#v-meta .prog.et1').length, 2, 'começo: duas barras vermelhas');
+  // digitar a meta já troca a cor
+  const liq = X.js("calc(inMonth(hoje().slice(0,7)).map(r=>r[1])).liq"); assert.ok(liq > 0);
+  for (const [f, n] of [[5, 1], [2, 2], [1.2, 3], [0.9, 4]]) { const i = X.q('#mm'); i.value = String((liq * f).toFixed(2)).replace('.', ','); i.dispatchEvent(new X.w.Event('input', { bubbles: true })); assert.ok(X.q('#v-meta .prog').classList.contains('et' + n), `meta de ${f}x: etapa ${n}, veio ${X.q('#v-meta .prog').className}`);
+    assert.match(X.js(`(()=>{const l=lerMeta;lerMeta=()=>({mes:${liq * f}});const h=heroLiquido(hoje().slice(0,7),calc(inMonth(hoje().slice(0,7)).map(r=>r[1])));lerMeta=l;return h})()`), new RegExp('--fh' + n + '\\)')); }
   X.js(`(()=>{metaD=null;return 1})()`);
   X.js("setView('des')"); await sleep(60);
   const cal = X.q('#v-des .calc'); assert.ok(cal, 'bloco calendário');

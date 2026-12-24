@@ -36,6 +36,7 @@ Menu: 12. Mínimo: 11, só no calendário.
 | Campo | texto, número, seleção | foco, erro, só leitura |
 | Chip | empresa | selecionado |
 | Cartão | comum, destaque, alerta | |
+| Meta do motorista (barra e anel) | vermelho até 1/3, amarelo até 2/3, azul até bater, verde com a meta batida | `CALC.faixaMeta`; tokens `--fm1..4` no cartão e `--fh1..4` no destaque. Percentual sempre escrito e "Meta batida" em texto: a cor nunca informa sozinha |
 | Filtros | recolhido, aberto | resume o que está filtrado mesmo fechado |
 | Números do cartão de dia | quatro por linha; três com paradas ou bônus, tela estreita ou letra grande | |
 | Menu inferior | motorista, gestor | ativo (ícone preenchido) |

@@ -278,8 +278,8 @@ function pillMes(cur){
 }
 // destaque "Líquido no mês" com o anel da meta pessoal
 function heroLiquido(cur,s){
-    const M=lerMeta(),pm=M.mes>0?Math.min(100,Math.max(0,s.liq/M.mes*100)):0,C=2*Math.PI*40;
-    return `<div class="hero rg">${M.mes>0?`<svg aria-hidden="true" width="92" height="92" viewBox="0 0 100 100" style="flex:none"><circle cx="50" cy="50" r="40" fill="none" stroke="var(--hero-trk)" stroke-width="12"/><circle cx="50" cy="50" r="40" fill="none" stroke="${pm>=100?'var(--barra)':'var(--laranja)'}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(pm/100*C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 50 50)"/><text x="50" y="55" text-anchor="middle" font-weight="800" font-size="15" fill="#fff">${pf(pm)}%</text></svg>`:''}
+    const M=lerMeta(),pm=M.mes>0?Math.min(100,Math.max(0,s.liq/M.mes*100)):0,C=2*Math.PI*40,pa=pf(Math.floor(pm*100+1e-6)/100); // para baixo: 100% só com a meta batida
+    return `<div class="hero rg">${M.mes>0?`<svg role="img" aria-label="${pa}% da meta mensal" width="92" height="92" viewBox="0 0 100 100" style="flex:none"><circle cx="50" cy="50" r="40" fill="none" stroke="var(--hero-trk)" stroke-width="12"/><circle cx="50" cy="50" r="40" fill="none" stroke="var(--fh${CALC.faixaMeta(s.liq/M.mes)})" stroke-width="12" stroke-dasharray="${(pm/100*C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 50 50)"/><text x="50" y="55" text-anchor="middle" font-weight="800" font-size="13.5" fill="#fff">${pa}%</text></svg>`:''}
       <div style="min-width:0"><div class="hl2">Líquido no mês</div><div class="hv m">${brl(s.liq)}</div>${compHero(cur,s,'','liq')}</div></div>`;
 }
 // gestor: Início. Motorista: a tela "Meu desempenho" (o Início dele é curto e fica em fluxo.js)
@@ -390,14 +390,15 @@ function drawMeta(){
   const cur=hoje().slice(0,7),sm=calc(inMonth(cur).map(r=>r[1])),[a,b]=semAtual();
   const pacSem=Object.keys(entries).filter(k=>k>=a&&k<=b).reduce((t,k)=>t+calc([entries[k]]).ent,0),pacMes=sm.ent;
   const h2=mk$('h2','Minhas metas');h2.style.cssText='margin:0';box.append(h2,mk$('div','Só você vê e edita. '+(metaSrvAtivo?'Ficam salvas na sua conta e aparecem em qualquer aparelho em que você entrar.':'Ficam salvas neste aparelho.')+(metaPend()?' Há alterações aguardando envio.':''),'mut metanota'));
-  const bar=(v,m)=>{const d=mk$('div',null,'prog'),i=document.createElement('i');i.style.width=Math.min(100,Math.max(0,m>0?v/m*100:0))+'%';d.classList.toggle('ok',m>0&&v>=m);d.append(i);return d};
+  const bar=()=>{const d=mk$('div',null,'prog');d.setAttribute('aria-hidden','true');d.append(document.createElement('i'));return d};
+  const pinta=(d,v,m)=>{const r=m>0?v/m:0;d.firstChild.style.width=Math.min(100,Math.max(0,r*100))+'%';d.className='prog et'+CALC.faixaMeta(r)};
   const fld=(inp,pre,suf)=>{const d=mk$('div',null,'fld');if(pre)d.append(mk$('span',pre));d.append(inp);if(suf)d.append(mk$('span',suf));return d};
   const c1=mk$('div',null,'card');c1.style.cssText='margin-top:14px;display:flex;flex-direction:column;gap:12px';
   const l1=mk$('label','Meta mensal (R$)'),i1=document.createElement('input');l1.htmlFor=i1.id='mm';i1.placeholder='0,00';moeda(i1,M.mes,v=>{M.mes=Math.max(0,v);up1()});
   const f1=i1;
   const t1=mk$('div',null,'mut');
-  const p1=bar(sm.liq,M.mes);
-  const up1=()=>{const v=parseBR(i1.value);t1.textContent=v>0?`Já fez ${brl(sm.liq)} (${pf(Math.min(100,sm.liq/v*100))}%). Faltam ${brl(Math.max(0,v-sm.liq))}.`:'Defina um valor para acompanhar o progresso no Início.';p1.firstChild.style.width=Math.min(100,v>0?sm.liq/v*100:0)+'%';p1.classList.toggle('ok',v>0&&sm.liq>=v)};
+  const p1=bar();
+  const up1=()=>{const v=parseBR(i1.value);t1.textContent=v>0&&sm.liq>=v?`Meta batida: ${brl(sm.liq)} de ${brl(v)} (${pf(sm.liq/v*100)}%).`:v>0?`Já fez ${brl(sm.liq)} (${pf(sm.liq/v*100)}%). Faltam ${brl(Math.max(0,v-sm.liq))}.`:'Defina um valor para acompanhar o progresso no Início.';pinta(p1,sm.liq,v)};
   const g1=mk$('div');g1.append(l1,f1);c1.append(g1,p1,t1);
   const c2=mk$('div',null,'card');c2.style.cssText='display:flex;flex-direction:column;gap:12px';c2.append(mk$('b','Meta de pacotes entregues'));
   const tg=mk$('div',null,'tabs');tg.style.margin='0';tg.setAttribute('role','group');tg.setAttribute('aria-label','Período da meta');
@@ -405,8 +406,8 @@ function drawMeta(){
   const i2=document.createElement('input');i2.type='number';i2.step='1';i2.inputMode='numeric';i2.value=M.pv||'';i2.placeholder='0';
   const l2=mk$('label',M.pt==='sem'?'Pacotes por semana':'Pacotes por mês');l2.htmlFor=i2.id='mp';
   const feito=M.pt==='sem'?pacSem:pacMes,t2=mk$('div',null,'mut');
-  const p2=bar(feito,M.pv);
-  const up2=()=>{const v=+i2.value||0;t2.textContent=v>0?`${M.pt==='sem'?'Esta semana':'Este mês'}: ${num(feito,0)} de ${num(v,0)} pacotes (${pf(Math.min(100,feito/v*100))}%).`:'Defina uma quantidade para acompanhar.';p2.firstChild.style.width=Math.min(100,v>0?feito/v*100:0)+'%';p2.classList.toggle('ok',v>0&&feito>=v)};
+  const p2=bar();
+  const up2=()=>{const v=+i2.value||0;t2.textContent=v>0?`${feito>=v?'Meta batida. ':''}${M.pt==='sem'?'Esta semana':'Este mês'}: ${num(feito,0)} de ${num(v,0)} pacotes (${pf(feito/v*100)}%).`:'Defina uma quantidade para acompanhar.';pinta(p2,feito,v)};
   i2.oninput=()=>{M.pv=Math.max(0,Math.round(+i2.value||0));up2()};
   const g2=mk$('div');g2.append(l2,i2);c2.append(tg,g2,p2,t2);
   const sv=mk$('button','Salvar metas');sv.type='button';sv.className='p pl';sv.onclick=async()=>{

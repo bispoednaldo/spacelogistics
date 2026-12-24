@@ -219,5 +219,7 @@
   }
   // nome automático da rota sem nome: A, B, C… (depois de Z: AA, AB…)
   function nomeAuto(i) { var n = i, t = ''; do { t = String.fromCharCode(65 + (n % 26)) + t; n = Math.floor(n / 26) - 1; } while (n >= 0); return 'Rota ' + t; }
-  return { diasHabituais: diasHabituais, aReceber: aReceber, aPagar: aPagar, conferirDias: conferirDias, quinzenaDe: quinzenaDe, fmtH: fmtH, somaHoras: somaHoras, fimDoDia: fimDoDia, nomeAuto: nomeAuto, projetarMes: projetarMes, ausencia: ausencia, resumoTexto: resumoTexto, horas: horas, rotaHoras: rotaHoras, valRegra: valRegra, regrasAplicadas: regrasAplicadas, bonusAuto: bonusAuto, montarDia: montarDia };
+  // etapa da meta pessoal do motorista: 1 vermelho (até 1/3), 2 amarelo (até 2/3), 3 azul (até bater), 4 verde (meta batida)
+  function faixaMeta(p) { p = +p || 0; return p >= 1 ? 4 : p >= 2 / 3 ? 3 : p >= 1 / 3 ? 2 : 1; }
+  return { faixaMeta: faixaMeta, diasHabituais: diasHabituais, aReceber: aReceber, aPagar: aPagar, conferirDias: conferirDias, quinzenaDe: quinzenaDe, fmtH: fmtH, somaHoras: somaHoras, fimDoDia: fimDoDia, nomeAuto: nomeAuto, projetarMes: projetarMes, ausencia: ausencia, resumoTexto: resumoTexto, horas: horas, rotaHoras: rotaHoras, valRegra: valRegra, regrasAplicadas: regrasAplicadas, bonusAuto: bonusAuto, montarDia: montarDia };
 });

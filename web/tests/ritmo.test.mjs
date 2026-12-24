@@ -14,6 +14,7 @@ await T('previsão segue os dias em que o motorista trabalha', () => {
   assert.equal(CALC.projetarMes(fds, '2026-12-17'), 2425);
 });
 await T('quem saiu da equipe não entra nos dias que faltam', () => assert.equal(CALC.projetarMes(fds, '2026-12-17', ['a']), 1212.5));
+await T('etapas da meta: vermelho, amarelo, azul e verde só quando bate', () => assert.deepEqual([0, 0.33, 1 / 3, 0.66, 2 / 3, 0.9999, 1, 3, NaN, -1].map(CALC.faixaMeta), [1, 1, 2, 2, 3, 3, 4, 4, 1, 1]));
 await T('sem uma semana de histórico não há previsão', () => assert.equal(CALC.projetarMes(fds.slice(0, 1), '2026-12-08'), null));
 await T('motorista de fim de semana não é cobrado na quinta', () => {
   const datas = fds.map((x) => x.data);

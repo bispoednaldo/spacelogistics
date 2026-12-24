@@ -26,15 +26,16 @@ export function Destaque({ rotulo, mes, atual, anteriores, campo = 'ger', extra,
   const lim = `${pm}-${String(d).padStart(2, '0')}`, nm = nomeMes(pm).split(' ')[0];
   const ant = somar(anteriores.filter((r) => r.data.startsWith(pm) && r.data <= lim)), base = ant[campo], v = atual[campo];
   const dif = base > 0 ? (v - base) / base : NaN, p = anel == null ? 0 : Math.min(1, Math.max(0, anel)), circ = 2 * Math.PI * 40;
+  const pa = num(Math.floor(p * 1e4 + 1e-6) / 100, 2); // para baixo: 100% só com a meta batida
   return (
     <Card escuro style={{ flexDirection: 'row', alignItems: 'center' }}>
       {anel != null ? (
-        <View style={{ width: 88, height: 88, alignItems: 'center', justifyContent: 'center' }}>
+        <View accessible accessibilityRole="image" accessibilityLabel={`${pa}% da meta mensal`} style={{ width: 88, height: 88, alignItems: 'center', justifyContent: 'center' }}>
           <Svg width={88} height={88} viewBox="0 0 100 100" style={{ position: 'absolute' }}>
-            <Circle cx="50" cy="50" r="40" fill="none" stroke="#FFFFFF33" strokeWidth="12" />
-            <Circle cx="50" cy="50" r="40" fill="none" stroke={p >= 1 ? C.ok : C.orange} strokeWidth="12" strokeLinecap="round" strokeDasharray={`${p * circ} ${circ}`} rotation="-90" origin="50, 50" />
+            <Circle cx="50" cy="50" r="40" fill="none" stroke={C.heroTrack} strokeWidth="12" />
+            <Circle cx="50" cy="50" r="40" fill="none" stroke={C[`metaH${CALC.faixaMeta(p)}` as const]} strokeWidth="12" strokeDasharray={`${p * circ} ${circ}`} rotation="-90" origin="50, 50" />
           </Svg>
-          <Text style={{ fontFamily: F.h, color: C.white, fontSize: 14 }}>{num(p * 100, 0)}%</Text>
+          <Text style={{ fontFamily: F.h, color: C.white, fontSize: 13 }}>{pa}%</Text>
         </View>
       ) : null}
       <View style={{ flex: 1, gap: E.s1 }}>

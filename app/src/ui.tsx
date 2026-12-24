@@ -2,7 +2,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import React, { useRef } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, TextInputProps, View, ViewStyle, StyleProp } from 'react-native';
 import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
-import { C, E, F } from './theme';
+import CALC from './calc';
+import { C, E, F, escuro } from './theme';
 import { FOGUETE, ICONES } from './icones';
 import { nomeMes, somaMes } from './format';
 import { useApp } from './store';
@@ -109,10 +110,12 @@ export function SeletorMes({ mes, max, onChange }: { mes: string; max: string; o
   const n = nomeMes(mes);
   return <View style={s.mes}>{seta(-1, false)}<Text style={s.h2}>{n[0].toUpperCase() + n.slice(1)}</Text>{seta(1, mes >= max)}</View>;
 }
-// `concluida`: meta batida (100% ou mais) deixa a barra verde; as demais barras não mudam
-export const Barra = ({ valor, cor = C.btn, fundo = C.track, concluida }: { valor: number; cor?: string; fundo?: string; concluida?: boolean }) => (
-  <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(Math.max(0, Math.min(1, valor || 0)) * 100) }} style={{ height: 8, borderRadius: 4, backgroundColor: fundo, overflow: 'hidden' }}>
-    <View style={{ height: 8, width: `${Math.max(0, Math.min(1, valor || 0)) * 100}%`, backgroundColor: concluida ? C.ok : cor }} />
+// `etapas`: meta pessoal do motorista, a cor muda conforme o percentual (CALC.faixaMeta); as demais barras não mudam
+export const Barra = ({ valor, cor = C.btn, fundo = C.track, etapas, rotulo }: { valor: number; cor?: string; fundo?: string; etapas?: boolean; rotulo?: string }) => (
+  <View accessible={!!rotulo} accessibilityLabel={rotulo} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(Math.max(0, Math.min(1, valor || 0)) * 100) }} style={{ height: 8, borderRadius: 4, backgroundColor: fundo, overflow: 'hidden' }}>
+    <View style={{ height: 8, width: `${Math.max(0, Math.min(1, valor || 0)) * 100}%`, backgroundColor: etapas ? C[`meta${CALC.faixaMeta(valor)}` as const] : cor,
+      // o amarelo quase some no sol: a ponta escura marca onde a barra termina
+      ...(etapas && !escuro && CALC.faixaMeta(valor) === 2 ? { borderRightWidth: 2, borderRightColor: C.tx } : null) }} />
   </View>
 );
 // duas ou três colunas iguais (campos lado a lado)
