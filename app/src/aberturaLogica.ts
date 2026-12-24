@@ -3,10 +3,10 @@
 // Tudo sai de um único valor de 0 a 1 e usa só posição, giro, escala e opacidade: roda fora do JavaScript,
 // então não engasga enquanto o app carrega.
 
-export const CICLO = 2000; // ms de uma volta
-export const T = { parte: 0.05, rota: 0.14, chega: 0.62, some: 0.66, volta: 0.7, pronto: 0.8 } as const;
-// a primeira entrega sempre termina; depois disso o app abre assim que estiver pronto
-export const MINIMO = Math.round(CICLO * 0.66);
+export const CICLO = 2400; // ms de uma volta
+export const T = { parte: 0.04, rota: 0.11, chega: 0.47, some: 0.505, volta: 0.66, pronto: 0.78, laranja: 0.88 } as const;
+// a primeira entrega sempre termina e o verde é visto; depois disso o app abre assim que estiver pronto
+export const MINIMO = Math.round(CICLO * 0.64);
 
 export const BASE = { x: 32, y: 68, giro: 45 }, PINO = { x: 76.2, y: 27 }; // posições do logo, em 100 x 100
 const TAN8 = Math.tan((8 * Math.PI) / 180), R = 10.5;
@@ -43,6 +43,13 @@ export const foguete = {
   giro: curva([[0, BASE.giro], [T.parte, BASE.giro], ...voo.map((v) => [v.t, v.p.giro] as [number, number]), [T.some, 50], [T.some + 0.01, 50], [T.volta - 0.01, BASE.giro], [1, BASE.giro]]),
   escala: curva([[0, 1], [T.parte, 1], [T.rota, 0.78], [T.chega, 0.78], [T.some, 0], [T.volta, 0], [T.pronto - 0.02, 1.1], [T.pronto + 0.02, 1], [1, 1]]),
 };
+/** Comprimento da chama: acende na partida, tremula no voo e apaga dentro do ponto. Parado, o logo não tem chama. */
+const ACENDE = 0.03, TREME = [1, 0.72, 1.12, 0.82, 1.2, 0.7, 0.98, 0.78, 1.16];
+const tremula: [number, number][] = [];
+for (let i = 0, t = ACENDE + 0.03; t < T.chega; i++, t += 0.017) tremula.push([t, TREME[i % TREME.length]]); // cerca de 40 ms cada
+export const chama = curva([[0, 0], [ACENDE, 0], ...tremula, [T.chega, 0.9], [T.some, 0], [1, 0]]);
+/** Missão cumprida: o ponto fica verde quando o foguete entra nele e volta ao laranja antes da próxima partida. */
+export const verde = curva([[0, 0], [T.chega + 0.01, 0], [T.some + 0.015, 1], [T.laranja, 1], [T.laranja + 0.07, 0], [1, 0]]);
 /** Frente da luz em cada faixa do S (em x): 0 e 2 acendem da esquerda para a direita, 1 da direita para a esquerda. */
 export const luz = ([0, 1, 2] as const).map((f) => {
   const apagada = f === 1 ? 100 : 0, acesa = f === 1 ? 0 : 100, L: [number, number][] = [[0, apagada]];

@@ -4,9 +4,9 @@ import { AccessibilityInfo, Animated, Easing, Platform, StyleSheet, Text, View }
 import Svg, { Circle, G, Path } from 'react-native-svg';
 import { StatusBar } from 'expo-status-bar';
 import { C, F } from './theme';
-import { FOGUETE } from './icones';
+import { FOGUETE, ICONES } from './icones';
 import { Botao, T as Txt, s } from './ui';
-import { CICLO, MINIMO, PINO, cheio, foguete, luz, onda, pino, type Curva } from './aberturaLogica';
+import { CICLO, MINIMO, PINO, chama, cheio, foguete, luz, onda, pino, verde, type Curva } from './aberturaLogica';
 
 // mesmo tamanho do logo na tela de abertura do Android (imagem de 1024 px em 280 dp, logo com 635 px): a troca não pisca
 const nativo = Platform.OS !== 'web'; // no navegador (prévia) a repetição não funciona com o motor nativo
@@ -21,6 +21,7 @@ const Rota = ({ cor }: { cor: string }) => (
     </G>
   </Svg>
 );
+const CHAMA = { l: 8, h: 13 };
 const FAIXAS = [{ y: 60.5, h: 21 }, { y: 39.5, h: 21.4 }, { y: 18.5, h: 21.4 }]; // sobra de 0,4 para não aparecer emenda
 
 function LogoAnimado({ t }: { t: Animated.Value }) {
@@ -29,7 +30,9 @@ function LogoAnimado({ t }: { t: Animated.Value }) {
     return {
       x: em(foguete.x, k, -14 * k), y: em(foguete.y, k, -14 * k), esc: em(foguete.escala),
       giro: t.interpolate({ inputRange: foguete.giro.inputRange, outputRange: foguete.giro.outputRange.map((v) => `${v}deg`) }),
-      cheio: em(cheio), pino: em(pino), ondaE: em(onda.escala), ondaO: em(onda.opaca),
+      cheio: em(cheio), verde: em(verde),
+      // a escala parte do meio da chama: a subida compensa, para ela ficar presa à saída do foguete
+      fogo: em(chama, 0.8), fogoY: em(chama, (0.8 * CHAMA.h * k) / 2, (-CHAMA.h * k) / 2), pino: em(pino), ondaE: em(onda.escala), ondaO: em(onda.opaca),
       // a janela anda e o desenho dentro dela anda ao contrário: o S fica parado e só a luz avança
       luz: luz.map((c, i) => (i === 1 ? { fora: em(c, k), dentro: em(c, -k) } : { fora: em(c, k, -LADO), dentro: em(c, -k, LADO) })),
     };
@@ -44,11 +47,20 @@ function LogoAnimado({ t }: { t: Animated.Value }) {
         </Animated.View>
       ))}
       <Animated.View style={[cheia, { opacity: m.cheio }]}><Rota cor={C.white} /></Animated.View>
-      <Animated.View style={[disco(11.5), { borderWidth: 2, borderColor: C.orange, opacity: m.ondaO, transform: [{ scale: m.ondaE }] }]} />
+      <Animated.View style={[disco(11.5), { borderWidth: 2, borderColor: C.metaH4, opacity: m.ondaO, transform: [{ scale: m.ondaE }] }]} />
       <Animated.View style={[disco(12.5), { transform: [{ scale: m.pino }] }]}>
         <Svg width="100%" height="100%" viewBox="-1 -1 25 25"><Circle cx="11.5" cy="11.5" r="11.5" fill={C.orange} /><Circle cx="11.5" cy="11.5" r="5" fill={C.deep} /></Svg>
+        <Animated.View style={[StyleSheet.absoluteFill, { opacity: m.verde }]}>
+          <Svg width="100%" height="100%" viewBox="-1 -1 25 25"><Circle cx="11.5" cy="11.5" r="11.6" fill={C.metaH4} /><G transform="translate(4.3 4.3) scale(0.9)">{ICONES.check.map((d, i) => <Path key={i} d={d} fill={C.deep} stroke={C.deep} strokeWidth="0.7" />)}</G></Svg>
+        </Animated.View>
       </Animated.View>
       <Animated.View style={{ position: 'absolute', left: 0, top: 0, width: 28 * k, height: 28 * k, transform: [{ translateX: m.x }, { translateY: m.y }, { rotate: m.giro }, { scale: m.esc }] }}>
+        <Animated.View style={{ position: 'absolute', left: (14 - CHAMA.l / 2) * k, top: 24.6 * k, width: CHAMA.l * k, height: CHAMA.h * k, transform: [{ translateY: m.fogoY }, { scaleY: m.fogo }] }}>
+          <Svg width="100%" height="100%" viewBox="0 0 8 13">
+            <Path d="M0.9 0H7.1C8.2 4 6 8.2 4 13C2 8.2 -0.2 4 0.9 0Z" fill={C.orange} />
+            <Path d="M2.3 0H5.7C6.3 2.6 5.2 5 4 8C2.8 5 1.7 2.6 2.3 0Z" fill={C.metaH2} />
+          </Svg>
+        </Animated.View>
         <Svg width="100%" height="100%" viewBox="-14 -14 28 28">
           <G transform="translate(-12.4 -12.4) scale(1.55)">{FOGUETE.map((d, i) => <Path key={i} d={d} fill={C.cyan} stroke={C.deep} strokeWidth="0.6" />)}</G>
         </Svg>
