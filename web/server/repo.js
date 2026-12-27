@@ -14,6 +14,7 @@ const ate = (a, n) => { const o = []; for (let i = 0; i < a.length; i += n) o.pu
 const nn = (x) => (isFinite(+x) ? +x : 0);
 
 /* ---------------- empresas ---------------- */
+const lerPag = (x) => { try { return x ? JSON.parse(x) : null; } catch { return null; } }; // regra de pagamento: null = quinzenal
 export async function lerConfig(env) {
   const [E, R] = await Promise.all([
     env.DB.prepare('SELECT * FROM empresas ORDER BY ordem, nome').all(),
@@ -25,7 +26,7 @@ export async function lerConfig(env) {
       nome: r.nome, dia: r.dia, min: r.min, tipo: r.tipo, val: r.val, modo: r.modo, ...(r.ini && r.fim ? { ini: r.ini, fim: r.fim } : {}),
     });
   });
-  return { empresas: E.results.map((e) => ({ id: e.id, nome: e.nome, un: e.un, fx: e.fx, metaGanho: e.meta_ganho, metaSuc: e.meta_suc, pg1: e.pg1 || 0, pg2: e.pg2 || 0, regras: regras[e.id] || [] })) };
+  return { empresas: E.results.map((e) => ({ id: e.id, nome: e.nome, un: e.un, fx: e.fx, metaGanho: e.meta_ganho, metaSuc: e.meta_suc, pg1: e.pg1 || 0, pg2: e.pg2 || 0, pag: lerPag(e.pag), regras: regras[e.id] || [] })) };
 }
 // comandos que deixam as tabelas iguais à config recebida
 export function cmdsConfig(env, cfg) {
@@ -37,9 +38,9 @@ export function cmdsConfig(env, cfg) {
   } else {
     cmds.push(env.DB.prepare('DELETE FROM usuario_empresas'), env.DB.prepare('DELETE FROM empresa_regras'), env.DB.prepare('DELETE FROM empresas'));
   }
-  cmds.push(...multi(env, 'empresas', ['id', 'nome', 'un', 'fx', 'meta_ganho', 'meta_suc', 'ordem', 'pg1', 'pg2'],
-    cfg.empresas.map((e, i) => [e.id, e.nome, e.un, e.fx, e.metaGanho, e.metaSuc, i, e.pg1 || 0, e.pg2 || 0]),
-    'ON CONFLICT(id) DO UPDATE SET nome=excluded.nome,un=excluded.un,fx=excluded.fx,meta_ganho=excluded.meta_ganho,meta_suc=excluded.meta_suc,ordem=excluded.ordem,pg1=excluded.pg1,pg2=excluded.pg2'));
+  cmds.push(...multi(env, 'empresas', ['id', 'nome', 'un', 'fx', 'meta_ganho', 'meta_suc', 'ordem', 'pg1', 'pg2', 'pag'],
+    cfg.empresas.map((e, i) => [e.id, e.nome, e.un, e.fx, e.metaGanho, e.metaSuc, i, e.pg1 || 0, e.pg2 || 0, e.pag ? JSON.stringify(e.pag) : '']),
+    'ON CONFLICT(id) DO UPDATE SET nome=excluded.nome,un=excluded.un,fx=excluded.fx,meta_ganho=excluded.meta_ganho,meta_suc=excluded.meta_suc,ordem=excluded.ordem,pg1=excluded.pg1,pg2=excluded.pg2,pag=excluded.pag'));
   ids.forEach((id) => cmds.push(env.DB.prepare('DELETE FROM empresa_regras WHERE empresa_id=?').bind(id)));
   cmds.push(...multi(env, 'empresa_regras', ['empresa_id', 'ord', 'nome', 'dia', 'min', 'tipo', 'val', 'modo', 'ini', 'fim'],
     cfg.empresas.flatMap((e) => e.regras.map((r, i) => [e.id, i, r.nome, r.dia, r.min, r.tipo, r.val, r.modo, r.ini || '', r.fim || '']))));
@@ -145,3 +146,14 @@ export async function lerPagamentos(env, { mot, mes, desde } = {}) {
 export const cmdsPagamentos = (env, linhas) => multi(env, 'pagamentos', ['usuario_id', 'mes', 'q', 'valor', 'pago_em', 'por_id'],
   linhas.map((x) => [x.mot, x.mes, x.q, x.valor == null ? null : x.valor, x.em, x.por || null]),
   'ON CONFLICT(usuario_id,mes,q) DO UPDATE SET valor=excluded.valor,pago_em=excluded.pago_em,por_id=excluded.por_id');
+// baixas por empresa e período. { mot?, desde? }: desde vale para o fim do período
+export async function lerPagEmp(env, { mot, desde } = {}) {
+  const w = [], a = [];
+  if (mot) { w.push('usuario_id=?'); a.push(mot); }
+  if (desde) { w.push('fim>=?'); a.push(desde); }
+  const r = await env.DB.prepare(`SELECT * FROM pagamentos_empresa${w.length ? ' WHERE ' + w.join(' AND ') : ''} ORDER BY fim, usuario_id, empresa_id, ini`).bind(...a).all();
+  return r.results.map((x) => ({ mot: x.usuario_id, emp: x.empresa_id, ini: x.ini, fim: x.fim, valor: x.valor == null ? null : x.valor, bruto: x.bruto == null ? null : x.bruto, em: x.pago_em, por: x.por_id || null }));
+}
+export const cmdsPagEmp = (env, linhas) => multi(env, 'pagamentos_empresa', ['usuario_id', 'empresa_id', 'ini', 'fim', 'valor', 'bruto', 'pago_em', 'por_id'],
+  linhas.map((x) => [x.mot, x.emp, x.ini, x.fim, x.valor == null ? null : x.valor, x.bruto == null ? null : x.bruto, x.em, x.por || null]),
+  'ON CONFLICT(usuario_id,empresa_id,ini,fim) DO UPDATE SET valor=excluded.valor,bruto=excluded.bruto,pago_em=excluded.pago_em,por_id=excluded.por_id');

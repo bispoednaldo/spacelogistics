@@ -2,7 +2,7 @@
 let edraft=[], mdraft=[], cfgV=null; // cfgV: versão das empresas quando a edição começou (o servidor recusa se mudou)
 const cfgS={ct:'fech',eid:null,uid:null,st:'met',vt:'pct',bt:'exp'};
 const cmsg=t=>document.querySelectorAll('.cmsg').forEach(x=>x.textContent=t);
-const cloneEmp=e=>({...e,regras:(e.regras||[]).map(r=>({...r}))});
+const cloneEmp=e=>({...e,pag:e.pag?{...e.pag}:null,regras:(e.regras||[]).map(r=>({...r}))});
 const empTitulo=(em,i)=>(em.nome||'').trim()||('Empresa '+(i+1));
 const motTitulo=(m,i)=>(m.nome||'').trim()||('Motorista '+(i+1));
 const newId=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
@@ -44,7 +44,7 @@ function resumoEmp(em){
   if(+em.fx)p.push(brl(+em.fx)+' fixo/rota');
   const rg=(em.regras||[]).filter(r=>+r.val);if(rg.length)p.push('Bonificações: '+rg.map((r,n)=>r.nome||('Bonificação '+(n+1))).join(', '));
   if(+em.metaGanho)p.push('meta '+brl(+em.metaGanho));
-  const pg=[+em.pg1?`1ª quinzena no dia ${+em.pg1}`:'',+em.pg2?`2ª no dia ${+em.pg2}`:''].filter(Boolean);if(pg.length)p.push('Pagamento: '+pg.join(', '));
+  const pg=pagErro(em)?'':CALC.descrevePagamento(pagLimpo(em));if(pg)p.push('Pagamento '+pg);
   return p.length?p.join(' · '):'Ainda sem valores, metas ou bônus.';
 }
 const motsDaEmp=id=>motoristas().filter(m=>(m.emps||[]).includes(id)).map((m,i)=>motTitulo(m,i));
@@ -61,15 +61,47 @@ function drawLista(){
     c.append(head,l1,l2);box.append(c);
   });
 }
-// dia do pagamento de cada quinzena: vazio = não informado
+/* regra de pagamento: em.pag = null (quinzena, com pg1 e pg2) ou { t:'sem'|'mes'|'dias', ... }. Formato em lib/calc.js */
 const pgRuim=v=>v!==''&&v!=null&&!(Number.isInteger(+v)&&+v>=1&&+v<=31);
-function pintaPg(em){
-  const r=pgRuim(em.pg1||''),s=pgRuim(em.pg2||''),x=$('#e_pgx');
-  $('#e_pg1')[r?'setAttribute':'removeAttribute']('aria-invalid','true');$('#e_pg2')[s?'setAttribute':'removeAttribute']('aria-invalid','true');
-  x.classList.toggle('neg',r||s);
-  x.textContent=r||s?'Informe um dia de 1 a 31.':CALC.exemploPagamento(+em.pg1||0,+em.pg2||0,hoje())||'Sem data, a quinzena aparece só como "a pagar".';
+const PAG_INI={sem:{t:'sem',fecha:6,dia:5,mais:0},mes:{t:'mes',fecha:31,dia:''},dias:{t:'dias',cada:'',ini:'',apos:''}};
+const DSEM=['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado'];
+// [id do campo, mensagem] do primeiro problema, ou null
+function pagErro(em){
+  const g=em.pag,n=(v,a,b)=>v!==''&&v!=null&&Number.isInteger(+v)&&+v>=a&&+v<=b;
+  if(!g)return pgRuim(em.pg1||'')?['e_pg1','Informe um dia de 1 a 31.']:pgRuim(em.pg2||'')?['e_pg2','Informe um dia de 1 a 31.']:null;
+  if(g.t==='mes')return n(g.dia,1,31)?null:['e_pgd','Informe em que dia do mês a empresa paga, de 1 a 31.'];
+  if(g.t==='dias')return !n(g.cada,1,31)?['e_pgn','Informe o intervalo, de 1 a 31 dias.']:!g.ini?['e_pgi','Informe a data em que um período começa.']:!(g.apos===''||n(g.apos,0,45))?['e_pga','Informe de 0 a 45 dias.']:null;
+  return null;
 }
-['pg1','pg2'].forEach(k=>$('#e_'+k).addEventListener('input',ev=>{const em=empAtual();if(!em)return;ev.target.value=ev.target.value.replace(/\D/g,'');em[k]=ev.target.value===''?0:ev.target.value==='0'||ev.target.value==='00'?'0':+ev.target.value;pintaPg(em)}));
+function pagLimpo(em){
+  const g=em.pag,pag=!g?null:g.t==='sem'?{t:'sem',fecha:+g.fecha,dia:+g.dia,mais:+g.mais||0}:g.t==='mes'?{t:'mes',fecha:+g.fecha,dia:+g.dia}:{t:'dias',cada:+g.cada,ini:g.ini,apos:+g.apos||0};
+  return {pg1:+em.pg1||0,pg2:+em.pg2||0,pag};
+}
+function pintaPg(em){
+  const e=pagErro(em),x=$('#e_pgx'),vazio=e&&(($('#'+e[0])||{}).value||'')==='';
+  document.querySelectorAll('#e_pgf input').forEach(i=>i[e&&!vazio&&i.id===e[0]?'setAttribute':'removeAttribute']('aria-invalid','true'));
+  x.classList.toggle('neg',!!e&&!vazio);
+  x.textContent=e?e[1]:CALC.exemploPagamento(pagLimpo(em),hoje())||'Sem data, o pagamento aparece só como "a pagar".';
+}
+function pagCampos(em){
+  const g=em.pag,op=(L,v)=>L.map(([k,t])=>`<option value="${k}"${+k===+v?' selected':''}>${t}</option>`).join(''),D=DSEM.map((t,i)=>[i,t]);
+  const sel=(id,k,rot,L)=>`<div><label for="${id}">${rot}</label><select id="${id}" data-pk="${k}">${op(L,g[k])}</select></div>`;
+  const num=(id,k,rot,v,ph,mx=2)=>`<div><label for="${id}">${rot}</label><input type="text" id="${id}" data-pk="${k}" inputmode="numeric" maxlength="${mx}" value="${esc(String(v||(v===0&&k==='apos'?0:'')))}" placeholder="${ph}" autocomplete="off" aria-describedby="e_pgx"></div>`;
+  $('#e_pgt').value=g?g.t:'qui';
+  $('#e_pgf').innerHTML='<div class="f2">'+(!g?num('e_pg1','pg1','1ª quinzena (1 a 15)',em.pg1,'Dia. Ex.: 5')+num('e_pg2','pg2','2ª quinzena (16 ao fim)',em.pg2,'Dia. Ex.: 20')
+    :g.t==='sem'?sel('e_pgw','fecha','A semana fecha em',D)+sel('e_pgs','dia','Dia do pagamento',D)+sel('e_pgm','mais','Quando paga',[[0,'Logo depois de fechar'],[1,'1 semana depois'],[2,'2 semanas depois'],[3,'3 semanas depois']])
+    :g.t==='mes'?sel('e_pgw','fecha','O mês fecha no',[[31,'Último dia'],...Array.from({length:30},(_,i)=>[i+1,'Dia '+(i+1)])])+num('e_pgd','dia','Dia do pagamento',g.dia,'Ex.: 10')
+    :num('e_pgn','cada','A cada quantos dias',g.cada,'Ex.: 10')+num('e_pga','apos','Paga quantos dias depois',g.apos,'Ex.: 5')+`<div class="tudo"><label for="e_pgi">Um período começa em</label><input type="date" id="e_pgi" data-pk="ini" value="${esc(g.ini||'')}" aria-describedby="e_pgx"></div>`)+'</div>';
+  pintaPg(em);
+}
+// trocar o tipo guarda o que já foi preenchido no outro, enquanto a tela estiver aberta
+$('#e_pgt').addEventListener('change',ev=>{const em=empAtual();if(!em)return;const t=ev.target.value,R=em._regras||(em._regras={});if(em.pag)R[em.pag.t]=em.pag;em.pag=t==='qui'?null:R[t]||{...PAG_INI[t]};pagCampos(em)});
+$('#e_pgf').addEventListener('input',ev=>{
+  const em=empAtual(),i=ev.target,k=i.dataset.pk;if(!em||!k)return;
+  if(i.inputMode==='numeric'||i.getAttribute('inputmode')==='numeric')i.value=i.value.replace(/\D/g,'');
+  if(em.pag)em.pag[k]=i.tagName==='SELECT'?+i.value:i.value;else em[k]=i.value===''?0:+i.value===0?'0':+i.value;
+  pintaPg(em);
+});
 function drawEdit(){
   const em=empAtual();if(!em){cfgS.eid=null;return}
   const i=edraft.indexOf(em);
@@ -78,7 +110,7 @@ function drawEdit(){
   const ms=motsDaEmp(em.id);
   $('#e_mots').textContent=ms.length?'Motoristas: '+ms.join(', '):'Nenhum motorista associado. Associe em Configurações › Cadastro de usuários.';
   $('#e_mots').classList.toggle('neg',!ms.length);
-  $('#e_pg1').value=em.pg1||'';$('#e_pg2').value=em.pg2||'';pintaPg(em);
+  pagCampos(em);
   const {st,vt}=cfgS;
   if(st==='met'){const box=$('#l-met');box.innerHTML='';const g=mk$('div',null,'f2');g.style.marginBottom='0';g.style.gridTemplateColumns='1fr';
     g.append(numFld('Meta de ganhos / mês (R$, bruto)',em,'metaGanho','0,00'),numFld('Meta de taxa de sucesso (%)',em,'metaSuc','98,00'));box.append(g)}
@@ -289,7 +321,7 @@ function showCfg(){
 }
 ['ct','st','vt','bt'].forEach(a=>document.querySelectorAll('[data-'+a+']').forEach(b=>b.onclick=()=>{cfgS[a]=b.dataset[a];showCfg()}));
 $('#e_nome').oninput=()=>{const em=empAtual();if(em)em.nome=$('#e_nome').value};
-$('#eadd').onclick=()=>{const id=newId('e');edraft.push({id,nome:'',un:0,fx:0,metaGanho:0,metaSuc:0,pg1:0,pg2:0,regras:[]});cfgS.eid=id;cfgS.st='met';showCfg();$('#e_nome').focus()};
+$('#eadd').onclick=()=>{const id=newId('e');edraft.push({id,nome:'',un:0,fx:0,metaGanho:0,metaSuc:0,pg1:0,pg2:0,pag:null,regras:[]});cfgS.eid=id;cfgS.st='met';showCfg();$('#e_nome').focus()};
 $('#eback').onclick=()=>{cfgS.eid=null;showCfg()};
 $('#edel').onclick=()=>{const em=empAtual();if(!em||!confirm('Remover a empresa '+(em.nome||'sem nome')+'? Vale depois de salvar.'))return;edraft=edraft.filter(e=>e!==em);cfgS.eid=null;showCfg()};
 function openCfg(){
@@ -297,8 +329,8 @@ function openCfg(){
   showCfg();
 }
 async function aplicarCfg(){
-  const er=edraft.find(e=>pgRuim(e.pg1||'')||pgRuim(e.pg2||''));if(er){cfgS.ct='emp';cfgS.eid=er.id;showCfg();cmsg('O dia de pagamento vai de 1 a 31.');$(pgRuim(er.pg1||'')?'#e_pg1':'#e_pg2').focus();return false}
-  const empresas=edraft.map((e,i)=>({id:e.id,nome:empTitulo(e,i),un:+e.un||0,fx:+e.fx||0,metaGanho:+e.metaGanho||0,metaSuc:+e.metaSuc||0,pg1:+e.pg1||0,pg2:+e.pg2||0,regras:(e.regras||[]).filter(r=>+r.val).map((r,n)=>({nome:String(r.nome||'').trim().slice(0,40)||('Bonificação '+(n+1)),dia:+r.dia,min:+r.min||0,tipo:r.tipo,val:+r.val,modo:r.modo==='cond'?'cond':'acum',...(r.temVal?{ini:r.ini||'',fim:r.fim||''}:{})}))}));
+  const er=edraft.find(pagErro);if(er){const [campo,msg]=pagErro(er);cfgS.ct='emp';cfgS.eid=er.id;showCfg();cmsg(msg);$('#'+campo).focus();return false}
+  const empresas=edraft.map((e,i)=>({id:e.id,nome:empTitulo(e,i),un:+e.un||0,fx:+e.fx||0,metaGanho:+e.metaGanho||0,metaSuc:+e.metaSuc||0,...pagLimpo(e),regras:(e.regras||[]).filter(r=>+r.val).map((r,n)=>({nome:String(r.nome||'').trim().slice(0,40)||('Bonificação '+(n+1)),dia:+r.dia,min:+r.min||0,tipo:r.tipo,val:+r.val,modo:r.modo==='cond'?'cond':'acum',...(r.temVal?{ini:r.ini||'',fim:r.fim||''}:{})}))}));
   for(const e of empresas)for(const r of e.regras){if('ini' in r&&(!r.ini||!r.fim||r.fim<r.ini)){cfgS.ct='emp';cfgS.eid=e.id;cfgS.st='bon';showCfg();cmsg('Informe início e fim da validade (o fim não pode ser antes do início) na bonificação de '+e.nome+'.');return false}}
   try{const r=await api('PUT','/config',{empresas},cfgV!=null?{'if-match':'"'+cfgV+'"'}:undefined);if(r&&r.v!=null)cfgV=String(r.v);await carregar(true);return true}
   catch(e){if(e.codigo==='conflito_config'){await carregar(true);openCfg()}cmsg(errMsg(e));return false}

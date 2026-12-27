@@ -6,7 +6,7 @@ import { avisar, chavePublica, chaveOk, contaFcm, destinoWebOk, idAparelho, idsG
 import ALERTAS from '../public/lib/alertas.js';
 import { escrever, lerTextos, resumoComoAlerta } from './ia.js';
 import { lerRespostas } from './agenda.js';
-import { lerConfig, cmdsConfig, empsDe, mapaEmps, cmdsEmps, cmdsDias, cmdApagarDia, lerDias, lerDiaV, estavel, novaVersao, lerMetaPessoal, cmdMetaPessoal, lerPagamentos, cmdsPagamentos } from './repo.js';
+import { lerConfig, cmdsConfig, empsDe, mapaEmps, cmdsEmps, cmdsDias, cmdApagarDia, lerDias, lerDiaV, estavel, novaVersao, lerMetaPessoal, cmdMetaPessoal, lerPagamentos, cmdsPagamentos, lerPagEmp, cmdsPagEmp } from './repo.js';
 
 // Configuração do Access: aceita os nomes TEAM_DOMAIN/POLICY_AUD ou os equivalentes em português (DOMINIO_EQUIPE/POLITICA_AUD,
 // como o painel do Cloudflare traduzido pode ter sido preenchido); espaços sobrando no valor colado são ignorados.
@@ -194,12 +194,21 @@ export function cleanRegra(r, rotulo = 'Regra') {
 }
 // dia do mês em que a empresa paga a quinzena: 1 a 31, ou 0 = não informado
 const diaPg = (v, rotulo, campo) => { const x = lim(v, 31, rotulo, campo); if (x !== Math.floor(x)) throw new ValorInvalido(campo, `${rotulo}: ${x} não é um dia do mês`); return x; };
-// `antes`: config gravada. App antigo não envia os dias de pagamento: ausente mantém o que está no banco, 0 apaga
+// regra de pagamento da empresa (formato em lib/calc.js). null = quinzenal, com pg1 e pg2
+const regraPag = (g, R) => {
+  if (!g || g.t === 'qui') return null;
+  const num = (v, min, max, nome) => { const x = +v; if (v == null || v === '' || !Number.isInteger(x) || x < min || x > max) throw new ValorInvalido('pag', `${R}${nome} deve ser um número de ${min} a ${max}`); return x; };
+  if (g.t === 'sem') return { t: 'sem', fecha: num(g.fecha, 0, 6, 'dia em que a semana fecha'), dia: num(g.dia, 0, 6, 'dia da semana do pagamento'), mais: num(g.mais || 0, 0, 3, 'semanas depois') };
+  if (g.t === 'mes') return { t: 'mes', fecha: num(g.fecha, 1, 31, 'dia em que o mês fecha'), dia: num(g.dia, 1, 31, 'dia do pagamento') };
+  if (g.t === 'dias') { if (!dataReal(g.ini)) throw new ValorInvalido('pag', R + 'informe a data em que um período começa'); return { t: 'dias', cada: num(g.cada, 1, 31, 'intervalo em dias'), ini: g.ini, apos: num(g.apos || 0, 0, 45, 'dias depois do fim') }; }
+  throw new ValorInvalido('pag', R + 'regra de pagamento desconhecida');
+};
 // empresa que saiu do cadastro do motorista mas ainda tem dias dele: só nome e datas de pagamento, para a previsão. Não entra na escolha da rota
 const pgForaDoCadastro = (todas, dele, dias) => {
   const usadas = new Set(dias.flatMap((d) => [...(d.dia.rotas || []).map((r) => r.emp), ...(d.dia.bonL || []).map((b) => b.e)]));
-  return todas.filter((e) => usadas.has(e.id) && !dele.some((x) => x.id === e.id)).map((e) => ({ id: e.id, nome: e.nome, pg1: e.pg1 || 0, pg2: e.pg2 || 0 }));
+  return todas.filter((e) => usadas.has(e.id) && !dele.some((x) => x.id === e.id)).map((e) => ({ id: e.id, nome: e.nome, pg1: e.pg1 || 0, pg2: e.pg2 || 0, pag: e.pag || null }));
 };
+// `antes`: config gravada. App antigo não envia a regra nem os dias de pagamento: ausente mantém o que está no banco; 0 (ou null na regra) apaga
 export function cleanConfig(c, antes) {
   c = c || {};
   const era = Object.fromEntries(((antes && antes.empresas) || []).map((e) => [e.id, e]));
@@ -215,6 +224,7 @@ export function cleanConfig(c, antes) {
       un: lim(e && e.un, TETOS.un, R + 'valor por pacote', 'un'), fx: lim(e && e.fx, TETOS.fx, R + 'valor fixo', 'fx'),
       metaGanho: lim(e && e.metaGanho, TETOS.metaGanho, R + 'meta de ganhos', 'metaGanho'), metaSuc: lim(e && e.metaSuc, 100, R + 'meta de sucesso (%)', 'metaSuc'),
       pg1: diaPg(e && e.pg1 != null ? e.pg1 : (era[id] || {}).pg1, R + 'dia de pagamento da 1ª quinzena', 'pg1'), pg2: diaPg(e && e.pg2 != null ? e.pg2 : (era[id] || {}).pg2, R + 'dia de pagamento da 2ª quinzena', 'pg2'),
+      pag: regraPag(e && e.pag !== undefined ? e.pag : (era[id] || {}).pag, R),
       regras: (Array.isArray(e && e.regras) ? e.regras : []).slice(0, 40).map((r, j) => cleanRegra(r, R + 'regra ' + (j + 1))),
     };
   });
@@ -304,13 +314,14 @@ function resumoDia(a, b) {
 const audCmd = (env, eu, o) => env.DB.prepare('INSERT INTO auditoria (por_id,por_nome,alvo_id,data,acao,resumo,antes,depois) VALUES (?,?,?,?,?,?,?,?)')
   .bind(eu.id, String(eu.nome || eu.email || '').slice(0, 60), o.alvo || null, o.data || null, o.acao, String(o.resumo || '').slice(0, 400),
     o.antes ? JSON.stringify(o.antes) : null, o.depois ? JSON.stringify(o.depois) : null);
-const ROTULO = { un: 'valor por pacote', fx: 'valor fixo', metaGanho: 'meta de ganhos', metaSuc: 'meta de sucesso', nome: 'nome', pg1: 'dia de pagamento da 1ª quinzena', pg2: 'dia de pagamento da 2ª quinzena' };
+const ROTULO = { un: 'valor por pacote', fx: 'valor fixo', metaGanho: 'meta de ganhos', metaSuc: 'meta de sucesso', nome: 'nome' };
 function resumoConfig(a, b) {
   const out = [], am = Object.fromEntries(a.empresas.map((e) => [e.id, e]));
   b.empresas.forEach((e) => {
     const o = am[e.id];
     if (!o) { out.push('nova empresa ' + e.nome); return; }
-    const ch = ['nome', 'un', 'fx', 'metaGanho', 'metaSuc', 'pg1', 'pg2'].filter((f) => o[f] !== e[f]).map((f) => { const d = (v) => (/^pg/.test(f) && !v ? 'sem data' : v); return `${ROTULO[f]} de ${d(o[f])} para ${d(e[f])}`; });
+    const ch = ['nome', 'un', 'fx', 'metaGanho', 'metaSuc'].filter((f) => o[f] !== e[f]).map((f) => `${ROTULO[f]} de ${o[f]} para ${e[f]}`);
+    const pa = CALC.descrevePagamento(o) || 'sem data', pb = CALC.descrevePagamento(e) || 'sem data'; if (pa !== pb) ch.push(`pagamento de ${pa} para ${pb}`);
     if (JSON.stringify(o.regras) !== JSON.stringify(e.regras)) ch.push('regras de bônus');
     if (ch.length) out.push(e.nome + ': ' + ch.join(', '));
   });
@@ -342,8 +353,21 @@ function valorPago(v) {
   if (x < 0 || x > 1e6) throw new ValorInvalido('valor', `Valor pago: ${x} fora do permitido (0 a 1000000)`);
   return { v: Math.round(x * 100) / 100 };
 }
+// ganho dos dias na hora da baixa: pode ser negativo (desconto lançado num dia)
+function brutoPago(v) {
+  if (v == null || v === '') return { v: null };
+  return typeof v === 'boolean' || !isFinite(+v) || Math.abs(+v) > 1e6 ? { e: erro(400, 'valor_invalido') } : { v: Math.round(+v * 100) / 100 };
+}
 const msgPedido = (acao, D) => ({ titulo: acao === 'liberar' ? 'Edição liberada' : 'Pedido recusado', texto: acao === 'liberar' ? `Você já pode editar ${D.length > 1 ? 'os dias ' : 'o dia '}${D.map(dbr).join(', ')}. Vale por 7 dias.` : `O gestor recusou o pedido ${D.length > 1 ? 'dos dias ' : 'do dia '}${D.map(dbr).join(', ')}.`, ir: 'dias', tag: 'pedido-' + D[0] });
 const msgPago = (mes, q) => ({ titulo: 'Quinzena paga', texto: `A ${q}ª quinzena de ${mes.slice(5)}/${mes.slice(0, 4)} foi marcada como paga.`, ir: 'inicio', tag: 'pago-' + mes + '-' + q });
+// a baixa da quinzena inteira (apps antigos) cobre todas as empresas: não serve se alguma tem outra regra ou se parte dos dias já foi paga por empresa. Aceitar pagaria duas vezes
+const MSG_POR_EMPRESA = 'Agora o pagamento é marcado por empresa. Atualize o app e use a tela Pagamentos.';
+async function soPorEmpresa(env, mots, mes, q) {
+  if ((await cfgGeral(env)).empresas.some((e) => e.pag)) return true;
+  const ini = mes + (q === 1 ? '-01' : '-16'), fim = mes + (q === 1 ? '-15' : '-31');
+  return (await lerPagEmp(env, { desde: ini })).some((p) => p.ini <= fim && mots.includes(p.mot));
+}
+const msgPagoEmp = (L, E) => ({ titulo: L.length === 1 ? 'Pagamento marcado como feito' : 'Pagamentos marcados como feitos', texto: L.slice(0, 3).map((x) => `${E.get(x.emp)}: ${CALC.nomePeriodo(x.ini, x.fim)}`).join('. ') + (L.length > 3 ? `. E mais ${L.length - 3}.` : '.'), ir: 'inicio', tag: 'pago-' + L[0].emp + '-' + L[0].ini });
 const resumoPag = (nome, mes, q, a, b) => {
   const per = `${q}ª quinzena de ${mes.slice(5)}/${mes.slice(0, 4)}`;
   if (!b) return `Desfez o pagamento da ${per} de ${nome}`;
@@ -552,8 +576,9 @@ export async function handle(request, env, ctx) {
       const all = await usuariosOut(env, mapa);
       let usuarios, config, dias, meses, libs, ped, conferidos;
       const mesHoje = hojeBR().slice(0, 7);
-      const [metaPessoal, pagamentos] = await Promise.all([lerMetaPessoal(env, eu.id),
-        lerPagamentos(env, souG ? { desde: mesAtras(mesHoje, MESES_PAG - 1) } : { mot: eu.id })]);
+      const [metaPessoal, pagamentos, pagEmp] = await Promise.all([lerMetaPessoal(env, eu.id),
+        lerPagamentos(env, souG ? { desde: mesAtras(mesHoje, MESES_PAG - 1) } : { mot: eu.id }),
+        lerPagEmp(env, souG ? { desde: mesAtras(mesHoje, MESES_PAG - 1) + '-01' } : { mot: eu.id })]);
       if (souG) {
         usuarios = all; config = cfg;
         conferidos = (await env.DB.prepare('SELECT c.usuario_id mot,c.data,c.versao v FROM conferencias c JOIN dias d ON d.usuario_id=c.usuario_id AND d.data=c.data AND d.atualizado=c.versao WHERE c.data>=?').bind(cut).all()).results;
@@ -590,7 +615,7 @@ export async function handle(request, env, ctx) {
       })().catch((e) => console.error('ia', e && e.message)));
       return J({
         alertaTextos, recados, ...(souG ? { alertaRespostas, recadosEnviados } : {}),
-        hoje: hojeBR(), agora: Date.now(), metaPessoal, pagamentos, ...(conferidos ? { conferidos } : {}),
+        hoje: hojeBR(), agora: Date.now(), metaPessoal, pagamentos, pagEmp, ...(conferidos ? { conferidos } : {}),
         pedidos: ped.map((x) => ({ id: x.id, mot: x.mot_id, data: x.data, motivo: x.motivo, criado: x.criado, status: x.status || 'aberto' })),
         ...(souG ? {} : { pgEmps: pgForaDoCadastro(cfg.empresas, config.empresas, dias) }),
         eu: uOut(eu, mapa[eu.id]), config, cv, usuarios, desde: cut, meses: meses.map((x) => x.m),
@@ -699,7 +724,7 @@ export async function handle(request, env, ctx) {
         if (alvo.id === eu.id) return erro(400, 'nao_remover_proprio_gestor');
         const tem = await env.DB.prepare('SELECT COUNT(*) c FROM dias WHERE usuario_id=?').bind(alvo.id).first();
         if (tem.c > 0) return erro(409, 'tem_registros', { dias: tem.c });
-        await env.DB.batch([env.DB.prepare('DELETE FROM usuario_empresas WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM metas_pessoais WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM pagamentos WHERE usuario_id=?').bind(alvo.id),
+        await env.DB.batch([env.DB.prepare('DELETE FROM usuario_empresas WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM metas_pessoais WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM pagamentos WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM pagamentos_empresa WHERE usuario_id=?').bind(alvo.id),
           // sem chave estrangeira: pedidos e liberações de quem saiu ficariam para sempre na tela do gestor
           env.DB.prepare('DELETE FROM pedidos_liberacao WHERE mot_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM conferencias WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM aparelhos WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM alerta_respostas WHERE usuario_id=?1 OR alvo=?1').bind(alvo.id), env.DB.prepare('DELETE FROM alerta_textos WHERE usuario_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM recados WHERE para_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM liberacoes WHERE mot_id=?').bind(alvo.id), env.DB.prepare('DELETE FROM usuarios WHERE id=?').bind(alvo.id),
           audCmd(env, eu, { acao: 'usuario', alvo: alvo.id, resumo: `Excluiu o usuário ${alvo.nome}` })]);
@@ -836,6 +861,7 @@ export async function handle(request, env, ctx) {
       if (!b.pago) {
         if (ant) await lote(env, [env.DB.prepare('DELETE FROM pagamentos WHERE usuario_id=? AND mes=? AND q=?').bind(mot, mes, q), aud(ant, null)]);
       } else if (!ant) {
+        if (await soPorEmpresa(env, [mot], mes, q)) return erro(409, 'pagamento_por_empresa', { msg: MSG_POR_EMPRESA });
         await lote(env, [...cmdsPagamentos(env, [{ mot, mes, q, valor: vp.v, em: new Date().toISOString().replace('T', ' ').slice(0, 19), por: eu.id }]),
           aud(null, { mot, mes, q, valor: vp.v, por: eu.id })]);
         await avisa([mot], msgPago(mes, q));
@@ -864,10 +890,50 @@ export async function handle(request, env, ctx) {
       }
       const em = new Date().toISOString().replace('T', ' ').slice(0, 19), L = [...novos].map(([mot, valor]) => ({ mot, mes, q, valor, em, por: eu.id }));
       if (L.length) {
+        if (await soPorEmpresa(env, L.map((x) => x.mot), mes, q)) return erro(409, 'pagamento_por_empresa', { msg: MSG_POR_EMPRESA });
         await lote(env, [...cmdsPagamentos(env, L), ...L.map((x) => { const p = { mot: x.mot, mes, q, valor: x.valor, por: eu.id }; return audCmd(env, eu, { acao: 'pagamento', alvo: x.mot, data: mes + (q === 1 ? '-01' : '-16'), resumo: resumoPag(nomes.get(x.mot), mes, q, null, p), depois: p }); })]);
         await avisa(L.map((x) => x.mot), msgPago(mes, q));
       }
       return J({ ok: true, marcados: L.length, pagamentos: await lerPagamentos(env, { mes }) });
+    }
+
+    // PUT /api/pagamentos/empresa  { pago, itens: [{ mot, emp, ini, fim, bruto?, valor?, mais?, antes?, alterar? }] }  (gestor): baixa por empresa e período, tudo ou nada.
+    // bruto = ganho dos dias que o gestor viu ao marcar: o que entrar depois continua a pagar. `mais` completa uma baixa com essa diferença.
+    // Repetir "pago" não muda nem avisa de novo; com `valor` diferente, regrava o valor (a data do pagamento fica)
+    if (seg[0] === 'pagamentos' && seg[1] === 'empresa' && seg.length === 2 && m === 'PUT') {
+      if (!souG) return erro(403, 'so_gestor');
+      const b = await corpo(request), itens = Array.isArray(b.itens) ? b.itens : [], hoje = hojeBR();
+      if (typeof b.pago !== 'boolean' || !itens.length || itens.length > 100) return erro(400, 'pago_invalido');
+      const [us, cfg, atuais] = await Promise.all([env.DB.prepare('SELECT id,nome FROM usuarios').all(), cfgGeral(env), lerPagEmp(env)]); // quem deixou de ser motorista ainda pode ter dias a receber
+      const nomes = new Map(us.results.map((u) => [u.id, u.nome])), E = new Map(cfg.empresas.map((e) => [e.id, e.nome])), ch = (x) => [x.mot, x.emp, x.ini, x.fim].join('|');
+      const ja = new Map(atuais.map((x) => [ch(x), x])), muda = new Map(), em = new Date().toISOString().replace('T', ' ').slice(0, 19);
+      for (const i of itens) {
+        const x = { mot: String((i && i.mot) || ''), emp: String((i && i.emp) || ''), ini: String((i && i.ini) || ''), fim: String((i && i.fim) || '') };
+        if (!nomes.has(x.mot)) return erro(400, 'motorista_inexistente');
+        if (!dataReal(x.ini) || !dataReal(x.fim) || x.fim < x.ini || (dUTC(x.fim) - dUTC(x.ini)) / 864e5 > 61) return erro(400, 'periodo_invalido');
+        if (!E.has(x.emp)) { // empresa apagada, ou rota antiga sem empresa: vale se o motorista tem dias com ela
+          const r = await env.DB.prepare('SELECT emp_nome n FROM dia_rotas WHERE usuario_id=? AND emp_id=? LIMIT 1').bind(x.mot, x.emp).first();
+          if (!r && !ja.has(ch(x))) return erro(400, 'empresa_inexistente'); E.set(x.emp, (r && r.n) || 'Outra empresa');
+        }
+        const ant = ja.get(ch(x)) || null;
+        if (!b.pago) { if (ant) muda.set(ch(x), { ...x, ant }); continue; }
+        if (x.fim > hoje) return erro(400, 'periodo_aberto');
+        const vp = valorPago(i.valor), vb = brutoPago(i.bruto), vm = valorPago(i.mais); if (vp.e || vb.e || vm.e) return (vp.e || vb.e || vm.e);
+        if (!ant) { if (vm.v != null || i.alterar) return erro(409, 'pagamento_mudou'); muda.set(ch(x), { ...x, ant, avisa: true, novo: { ...x, valor: vp.v, bruto: vb.v, em, por: eu.id } }); continue; }
+        if (vm.v != null) { // completa: só se o bruto cresceu desde a baixa (repetir o pedido não soma de novo)
+          if (ant.bruto == null || vb.v == null || vb.v - ant.bruto < 0.005) continue;
+          if (Math.abs((+i.antes || 0) - ant.bruto) >= 0.005) return erro(409, 'pagamento_mudou'); // outro gestor já completou parte: a diferença que este viu não vale mais
+          const dif = Math.round((vb.v - ant.bruto) * 100) / 100, valor = ant.valor == null && vm.v === dif ? null : Math.round(((ant.valor == null ? ant.bruto : ant.valor) + vm.v) * 100) / 100;
+          muda.set(ch(x), { ...x, ant, avisa: true, novo: { ...x, valor, bruto: vb.v, em: ant.em, por: eu.id } });
+        } else if (i.valor !== undefined && vp.v !== ant.valor) muda.set(ch(x), { ...x, ant, novo: { ...x, valor: vp.v, bruto: ant.bruto, em: ant.em, por: eu.id } });
+      }
+      const L = [...muda.values()], novos = L.filter((x) => x.avisa);
+      if (L.length) await lote(env, [
+        ...(b.pago ? cmdsPagEmp(env, L.map((x) => x.novo)) : L.map((x) => env.DB.prepare('DELETE FROM pagamentos_empresa WHERE usuario_id=? AND empresa_id=? AND ini=? AND fim=?').bind(x.mot, x.emp, x.ini, x.fim))),
+        ...L.map((x) => audCmd(env, eu, { acao: 'pagamento', alvo: x.mot, data: x.ini, antes: x.ant, depois: x.novo || null,
+          resumo: `${!x.novo ? 'Desfez o pagamento' : x.ant ? 'Alterou o pagamento' : 'Marcou como pago'}: ${nomes.get(x.mot)}, ${E.get(x.emp)}, ${CALC.nomePeriodo(x.ini, x.fim)}${x.novo && x.novo.valor != null ? ' (' + brl(x.novo.valor) + ')' : ''}` }))]);
+      for (const mot of new Set(novos.map((x) => x.mot))) await avisa([mot], msgPagoEmp(novos.filter((x) => x.mot === mot), E));
+      return J({ ok: true, marcados: L.length, pagEmp: await lerPagEmp(env, { desde: mesAtras(hoje.slice(0, 7), MESES_PAG - 1) + '-01' }) });
     }
 
     // ---- notificações: cada um registra os próprios aparelhos ----
@@ -1046,7 +1112,7 @@ export async function handle(request, env, ctx) {
       const t0 = Date.now();
       const cols = (await env.DB.prepare('PRAGMA table_info(dias)').all()).results.map((c) => c.name);
       const cont = {};
-      for (const t of ['usuarios', 'empresas', 'dias', 'dia_rotas', 'auditoria', 'liberacoes', 'pedidos_liberacao', 'metas_pessoais', 'pagamentos', 'conferencias']) cont[t] = (await env.DB.prepare(`SELECT COUNT(*) c FROM ${t}`).first()).c;
+      for (const t of ['usuarios', 'empresas', 'dias', 'dia_rotas', 'auditoria', 'liberacoes', 'pedidos_liberacao', 'metas_pessoais', 'pagamentos', 'pagamentos_empresa', 'conferencias']) cont[t] = (await env.DB.prepare(`SELECT COUNT(*) c FROM ${t}`).first()).c;
       return J({ ok: true, banco_ms: Date.now() - t0, esquema: { dias_sem_json: !cols.includes('json'), dias_sem_km: !cols.includes('km') }, linhas: cont, hoje: hojeBR(), versao: 'api-3' });
     }
     // POST /api/liberacoes  { mot: id | '*', escopo: dia|semana|mes, data }
@@ -1128,10 +1194,11 @@ export async function handle(request, env, ctx) {
       if (m === 'GET') {
         const us = await usuariosOut(env), dias = await lerDias(env);
         const email = Object.fromEntries(us.map((u) => [u.id, u.email]));
-        const pags = await lerPagamentos(env);
+        const pags = await lerPagamentos(env), pe = await lerPagEmp(env);
         return J({ v: 3, em: new Date().toISOString(), config: await cfgGeral(env), usuarios: us,
           dias: dias.map((d) => ({ email: email[d.mot], data: d.data, dia: d.dia })),
-          pagamentos: pags.filter((p) => email[p.mot]).map((p) => ({ email: email[p.mot], mes: p.mes, q: p.q, valor: p.valor, em: p.em, por: email[p.por] || null })) });
+          pagamentos: pags.filter((p) => email[p.mot]).map((p) => ({ email: email[p.mot], mes: p.mes, q: p.q, valor: p.valor, em: p.em, por: email[p.por] || null })),
+          pagEmp: pe.filter((p) => email[p.mot]).map((p) => ({ email: email[p.mot], emp: p.emp, ini: p.ini, fim: p.fim, valor: p.valor, bruto: p.bruto, em: p.em, por: email[p.por] || null })) });
       }
       if (m === 'POST') {
         const b = await corpo(request, MAXBACKUP);
@@ -1190,17 +1257,23 @@ export async function handle(request, env, ctx) {
           // pagamentos: upsert (o que não está no arquivo não é apagado); linha inválida é ignorada e contada
           const todosUs = (await env.DB.prepare('SELECT id,email FROM usuarios').all()).results, idPorEmail = Object.fromEntries(todosUs.map((u) => [u.email, u.id]));
           const pagMapa = new Map(); let pagIgn = 0;
+          const emDe = (x) => (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?/.test(String(x || '')) ? String(x) : new Date().toISOString()).replace('T', ' ').slice(0, 19);
           for (const p of (Array.isArray(b.pagamentos) ? b.pagamentos : []).slice(0, 5000)) {
             const dono = p && porEmail[String(p.email || '').toLowerCase()], mes = String((p && p.mes) || ''), vp = p ? (() => { try { return valorPago(p.valor); } catch { return { e: 1 }; } })() : { e: 1 };
             if (!dono || !MES_OK.test(mes) || (p.q !== 1 && p.q !== 2) || vp.e) { pagIgn++; continue; }
-            const emOk = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?/.test(String(p.em || '')) ? String(p.em).replace('T', ' ').slice(0, 19) : new Date().toISOString().replace('T', ' ').slice(0, 19);
+            const emOk = emDe(p.em);
             pagMapa.set(dono.id + '|' + mes + '|' + p.q, { mot: dono.id, mes, q: p.q, valor: vp.v, em: emOk, por: idPorEmail[String(p.por || '').toLowerCase()] || eu.id });
           }
-          const pagLinhas = [...pagMapa.values()];
+          const pagLinhas = [...pagMapa.values()], peMapa = new Map();
+          for (const p of (Array.isArray(b.pagEmp) ? b.pagEmp : []).slice(0, 5000)) {
+            const dono = p && porEmail[String(p.email || '').toLowerCase()], vp = p ? (() => { try { return valorPago(p.valor); } catch { return { e: 1 }; } })() : { e: 1 };
+            if (!dono || vp.e || !dataReal(p.ini) || !dataReal(p.fim) || p.fim < p.ini) { pagIgn++; continue; }
+            const emp = idc(p.emp) || ''; peMapa.set([dono.id, emp, p.ini, p.fim].join('|'), { mot: dono.id, emp, ini: p.ini, fim: p.fim, valor: vp.v, bruto: brutoPago(p.bruto).e ? null : brutoPago(p.bruto).v, em: emDe(p.em), por: idPorEmail[String(p.por || '').toLowerCase()] || eu.id });
+          }
           const cfgMudou = estavel(cfgFinal) !== estavel(atualCfg); // só quando o arquivo mudou mesmo alguma empresa (restaurar o mesmo backup não mexe na config nem na versão dela)
-          await lote(env, [...cmdsPagamentos(env, pagLinhas), ...(cfgMudou ? [...cmdsConfig(env, cfgFinal), cmdCfgVersao(env, novaVersao())] : []),
+          await lote(env, [...cmdsPagamentos(env, pagLinhas), ...cmdsPagEmp(env, [...peMapa.values()]), ...(cfgMudou ? [...cmdsConfig(env, cfgFinal), cmdCfgVersao(env, novaVersao())] : []),
             audCmd(env, eu, { acao: 'backup', resumo: `Restaurou ${R.dias} dia(s) de um backup${R.dias_fechados ? `; ${R.dias_fechados} em mês fechado, ignorados` : ''}${R.conflitos.length ? `; ${R.conflitos.length} alterados durante a restauração, mantidos` : ''}` })]);
-          return J({ ok: true, ignorados: ign, invalidos, ...R, pagamentos: { restaurados: pagLinhas.length, ignorados: pagIgn } });
+          return J({ ok: true, ignorados: ign, invalidos, ...R, pagamentos: { restaurados: pagLinhas.length + peMapa.size, ignorados: pagIgn } });
         }
         return erro(400, 'backup_invalido');
       }

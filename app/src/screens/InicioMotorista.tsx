@@ -1,18 +1,17 @@
 // Início do motorista: só o do dia a dia (rota, quanto vai receber e meta do mês). O resto está em "Meu desempenho"
 import React, { useEffect, useState } from 'react';
 import { AppState, Pressable, View } from 'react-native';
-import CALC, { type QuinzenaR } from '../calc';
+import CALC, { type PagamentoItem } from '../calc';
 import { confirmar, useApp } from '../store';
 import { useNav } from '../nav';
 import { Botao, Card, Discreto, Icone, Selo, T, TI, s } from '../ui';
-import { Previsto } from '../analises';
+import { cap, Previsto } from './Pagamentos';
 import { C, E } from '../theme';
 import { brl, diaDoInstante, somaMes } from '../format';
 import { fmtH, plural, somar } from '../stats';
 import { Destaque } from '../secoes';
 import { AvisosEnvio } from '../avisosEnvio';
 import { CartaoAlertas } from './Alertas';
-import { nomeQuinzena } from '../pendencias';
 import { encerrarRota, estadoRota, iniciarRota, minutosDe, rotaLonga } from '../rotaAtual';
 
 // redesenha a cada minuto e ao voltar para o app (o tempo é sempre calculado pelo horário de início)
@@ -75,29 +74,33 @@ function CartaoRota() {
   );
 }
 
+const MAX = 6; // períodos em aberto no cartão; o resto vira uma linha só
 function AReceber() {
-  const app = useApp(), id = app.eu.id;
-  const R = CALC.aReceber(app.registros.filter((r) => r.mot === id).map((r) => ({ data: r.data, ger: +r.dia.gan || 0, ent: +r.dia.ent || 0 })), app.pagamentos.filter((p) => p.mot === id), app.hoje());
-  const linha = (q: QuinzenaR, atual: boolean) => {
-    const dia = q.pago ? diaDoInstante(q.em) : '';
+  const app = useApp(), L = app.pagLista, falta = L.filter((p) => !p.pago), pagos = L.filter((p) => p.pago).sort((a, b) => (a.em < b.em ? 1 : -1)).slice(0, 3), resto = falta.slice(MAX);
+  const soma = (X: PagamentoItem[]) => X.reduce((a, p) => a + p.falta, 0);
+  const linha = (p: PagamentoItem) => {
+    const dia = p.pago ? diaDoInstante(p.em) : '';
     return (
-      <View key={q.mes + q.q} style={{ flexDirection: 'row', alignItems: 'center', gap: E.s3, borderTopWidth: 1, borderTopColor: C.line, paddingTop: E.s3 }}>
+      <View key={p.emp + p.ini} style={{ flexDirection: 'row', alignItems: 'center', gap: E.s3, borderTopWidth: 1, borderTopColor: C.line, paddingTop: E.s3 }}>
         <View style={{ flex: 1, gap: 4 }}>
-          <T v="b">{nomeQuinzena(q.mes, q.q)}{atual ? ' · em andamento' : ''}</T>
-          {atual ? <T v="mut">{plural(q.dias, 'dia', 'dias')} · {plural(q.ent, 'pacote', 'pacotes')}</T> : null}
-          {!atual || q.pago ? <Selo n={q.pago ? 'check' : null} ok={q.pago}>{q.pago ? (dia ? `Pago em ${dia}` : 'Pago') : 'A receber'}</Selo> : null}
-          {q.pago ? null : <Previsto mot={id} mes={q.mes} q={q.q} />}
+          <T v="b">{p.nome}</T>
+          <T v="mut">{cap(CALC.nomePeriodo(p.ini, p.fim))}{p.aberto && !p.pago ? ' · em andamento' : ''}</T>
+          {!p.aberto || p.pago ? <Selo n={p.pago ? 'check' : null} ok={p.pago}>{p.pago ? (dia ? `Pago em ${dia}` : 'Pago') : 'A receber'}</Selo> : null}
+          <Previsto p={p} />
+          {!p.pago && p.ger - p.falta >= 0.005 ? <T v="mut">Já pagos: {brl(p.ger - p.falta)}</T> : null}
         </View>
-        <T v="b" style={{ fontSize: 16 }}>{brl(q.pago ? q.valor ?? q.ger : q.ger)}</T>
+        <T v="b" style={{ fontSize: 16 }}>{brl(p.pago ? p.valor : p.falta)}</T>
       </View>
     );
   };
   return (
     <Card>
       <TI n="carteira" size={16} cor={C.tx}>A receber</TI>
-      <T v="big" style={{ fontSize: 32 }}>{brl(R.total)}</T>
-      {linha(R.atual, true)}
-      {R.anteriores.map((q) => linha(q, false))}
+      <T v="big" style={{ fontSize: 32 }}>{brl(soma(falta))}</T>
+      {falta.slice(0, MAX).map(linha)}
+      {resto.length ? <T v="mut">E mais {plural(resto.length, 'período', 'períodos')}: {brl(soma(resto))}</T> : null}
+      {pagos.map(linha)}
+      {L.length ? null : <T v="mut">Nada lançado nas últimas semanas.</T>}
       <T v="mut">Ganho bruto: pacotes, valor fixo e bônus.</T>
     </Card>
   );

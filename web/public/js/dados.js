@@ -1,8 +1,9 @@
 /* ---------- dados ---------- */
-// pagamentos de quinzena (gestor: todos dos últimos 7 meses; motorista: só os seus) e meta pessoal vindas do servidor.
+// baixas de pagamento (gestor: todas dos últimos 7 meses; motorista: só as suas) e meta pessoal vindas do servidor.
+// PAGEMP = por empresa e período; PAGTOS = as antigas, por quinzena inteira. As contas usam as duas juntas: pagTodos()
 // metaSrvAtivo=false: servidor antigo (boot sem o campo): a meta fica só neste aparelho
-let PAGTOS=[],metaSrvAtivo=false;
-const pagDe=(mot,mes,q)=>PAGTOS.find(p=>p.mot===mot&&p.mes===mes&&+p.q===+q)||null;
+let PAGTOS=[],PAGEMP=[],metaSrvAtivo=false;
+const pagTodos=()=>CALC.juntaPagamentos(PAGTOS,PAGEMP);
 // data do pagamento (o servidor grava em UTC) em dd/mm, no fuso de Brasília
 function emBR(em){
   const t=String(em||'');if(/^\d{4}-\d\d-\d\d$/.test(t))return t.slice(8)+'/'+t.slice(5,7);
@@ -22,7 +23,7 @@ function aplicarBoot(b){
   obMeus().forEach(x=>{const a=alvo(x.path);if(!a)return;const tira=k=>{if(docs[k]){delete docs[k][a.mot];if(!Object.keys(docs[k]).length)delete docs[k]}};
     if(a.de)tira(a.de);if(x.method==='DELETE')tira(a.data);else(docs[a.data]||(docs[a.data]={}))[a.mot]=comDesp(a.data,a.mot,x.body)});
   EXCL.forEach(ek=>{const[m,k]=ek.split('|');if(docs[k]){delete docs[k][m];if(!Object.keys(docs[k]).length)delete docs[k]}});
-  PAGTOS=Array.isArray(b.pagamentos)?b.pagamentos:[];metaSrvAtivo=('metaPessoal' in b);sincMeta(b.metaPessoal);
+  PAGTOS=Array.isArray(b.pagamentos)?b.pagamentos:[];PAGEMP=Array.isArray(b.pagEmp)?b.pagEmp:[];metaSrvAtivo=('metaPessoal' in b);sincMeta(b.metaPessoal);
   rebuild();
 }
 function mesclar(L){

@@ -6,15 +6,14 @@ const fqAvisoAberta=(m,q)=>fqAberta(m,q)?`<div class="mut pss">Esta quinzena ter
 const envK=(m,q)=>'entregas_pdfs_'+(eu&&eu.id)+'_'+m+q;
 const envLer=(m,q)=>{try{const a=JSON.parse(localStorage.getItem(envK(m,q))||'[]');return Array.isArray(a)?a:[]}catch(e){return []}};
 function envMarca(m,q,id){try{const a=envLer(m,q);if(!a.includes(id))localStorage.setItem(envK(m,q),JSON.stringify([...a,id]))}catch(e){}}
-// motoristas com registros na quinzena escolhida; os que faltam pagar
+// motoristas com registros na quinzena escolhida
 const fqCom=()=>fqLinhas().L.filter(x=>x.R.dias.length);
-const fqFalta=L=>L.filter(x=>!pagDe(x.id,fqMes,qNum(fqQz)));
-const pagMes=m=>pendencias().pag.filter(p=>p.mes===m).length;
+const pagMes=m=>pagLista().filter(p=>!p.aberto&&!p.pago&&p.fim.slice(0,7)===m).length;
 function passosHtml(L){
-  const F=fqFalta(L),na=d=>d.slice(0,7)===fqMes&&(+d.slice(8)>15)===(fqQz==='q2'),P=pendencias(),np=P.ped.filter(p=>na(p.data)).length+P.conf.filter(p=>na(p.data)).length;
+  const it=diasPag(),PT=pagTodos(),F=L.map(x=>CALC.situacao(it,PT,x.id,fqMes+(fqQz==='q2'?'-16':'-01'),fqFim(fqMes,fqQz))).filter(x=>x.estado!=='pago'),na=d=>d.slice(0,7)===fqMes&&(+d.slice(8)>15)===(fqQz==='q2'),P=pendencias(),np=P.ped.filter(p=>na(p.data)).length+P.conf.filter(p=>na(p.data)).length;
   const ids=envLer(fqMes,fqQz),ne=L.filter(x=>ids.includes(x.id)).length,S=[];
   S.push(['conf','Conferir os dias',!np,np?plu(np,'pendência','pendências')+' nesta quinzena':'Nada para conferir.',np?'Ver pendências':'']);
-  S.push(['pagar','Marcar os pagamentos',!F.length,F.length?`${L.length-F.length} de ${L.length} pagos · ${brl(F.reduce((a,x)=>a+x.R.s.ger,0))} a pagar`:'Todos pagos.',F.length?'Pagar vários':'']);
+  S.push(['pagar','Marcar os pagamentos',!F.length,F.length?`${L.length-F.length} de ${L.length} pagos · faltam ${brl(F.reduce((a,x)=>a+x.falta,0))}`:'Todos pagos.',F.length?'Ver pagamentos':'']);
   S.push(['pdf','Enviar os PDFs',ne===L.length,`${ne} de ${L.length} enviados`,'Enviar PDFs']);
   if(fqQz==='q2'&&!fqAberta(fqMes,fqQz)){const f=fech.fechados.includes(fqMes);S.push(['mes','Fechar o mês',f,f?'Mês fechado.':'Os motoristas deixam de editar os dias do mês.',f?'':'Fechar o mês'])}
   return `<div class="pso"><h4 id="ps-t" tabindex="-1">Passos do fechamento</h4>${fqAvisoAberta(fqMes,fqQz)}<ol aria-labelledby="ps-t">${S.map(([a,t,ok,s,b],i)=>`<li class="${ok?'ok':''}"><span class="psn">${ok?ic('feito')+'<span class="sr">Feito: </span>':`<span aria-hidden="true">${i+1}</span>`}</span><div class="pst"><b>${t}</b><div class="mut">${s}</div></div>${b?`<button type="button" data-ps="${a}"${ok?' class="ghost"':''}>${b}</button>`:''}</li>`).join('')}</ol></div>`;
@@ -22,24 +21,25 @@ function passosHtml(L){
 const psFoco=()=>{const t=$('#ps-t');if(t)t.focus({preventScroll:true})};
 /* janela de seleção (pagar vários) e de envio dos PDFs */
 let ltCtx=null;
-function ltAbre(tipo){
-  const L=tipo==='pagar'?fqFalta(fqCom()):fqCom();if(!L.length)return;
+// pagar: P = itens de pagLista() da mesma empresa e do mesmo período; PDFs: a quinzena do fechamento
+function ltAbre(tipo,P){
+  const pagar=tipo==='pagar',L=pagar?(P||[]).map(p=>({id:p.mot,nome:motNome(p.mot),v:p.falta,p})):fqCom();if(!L.length)return;
   ltCtx={tipo,mes:fqMes,qz:fqQz,L,sel:new Set(L.map(x=>x.id))};
-  $('#lt-t').textContent=tipo==='pagar'?'Pagar vários':'Enviar os PDFs';
-  $('#lt-txt').innerHTML=`<div>${qNum(fqQz)}ª quinzena de ${mname(fqMes)}</div>`+(tipo==='pagar'?fqAvisoAberta(fqMes,fqQz)+'<div>Vale o ganho bruto de cada um. Para informar outro valor, marque o motorista separadamente.</div>':'<div>A marca de enviado fica só neste aparelho.</div>');
-  $('#lt-msg').textContent='';$('#lt-foot').hidden=$('#lt-tot').hidden=tipo!=='pagar';
+  $('#lt-t').textContent=pagar?'Pagar vários':'Enviar os PDFs';
+  $('#lt-txt').innerHTML=pagar?`<div>${esc(P[0].nome)} · ${esc(CALC.nomePeriodo(P[0].ini,P[0].fim))}</div><div>Vale o ganho bruto de cada um. Para informar outro valor, marque o motorista separadamente.</div>`:`<div>${qNum(fqQz)}ª quinzena de ${mname(fqMes)}</div><div>A marca de enviado fica só neste aparelho.</div>`;
+  $('#lt-msg').textContent='';$('#lt-foot').hidden=$('#lt-tot').hidden=!pagar;
   ltLista();if(!$('#dlg-lt').open)$('#dlg-lt').showModal();
 }
 function ltLista(){
   const c=ltCtx,ids=envLer(c.mes,c.qz);
   $('#lt-l').innerHTML=c.tipo==='pagar'
-    ?`<button type="button" class="lnk ltt" id="lt-all"></button>`+c.L.map(x=>`<label class="ck"><input type="checkbox" data-lt="${esc(x.id)}"${c.sel.has(x.id)?' checked':''}><span class="ltn">${esc(x.nome)}</span><b>${brl(x.R.s.ger)}</b></label>`).join('')
+    ?`<button type="button" class="lnk ltt" id="lt-all"></button>`+c.L.map(x=>`<label class="ck"><input type="checkbox" data-lt="${esc(x.id)}"${c.sel.has(x.id)?' checked':''}><span class="ltn">${esc(x.nome)}</span><b>${brl(x.v)}</b></label>`).join('')
     :c.L.map(x=>{const e=ids.includes(x.id);return `<div class="ltp"><span class="ltn">${esc(x.nome)}${e?`<span class="lte">${ic('feito')} Enviado</span>`:''}</span><button type="button" data-lt-pdf="${esc(x.id)}" aria-label="${e?'Enviar de novo':'Enviar PDF'}: ${esc(x.nome)}">${e?'Enviar de novo':'Enviar PDF'}</button></div>`}).join('');
   if(c.tipo==='pagar')ltSoma();
 }
 function ltSoma(){
   const c=ltCtx,S=c.L.filter(x=>c.sel.has(x.id)),n=S.length;
-  $('#lt-tot').textContent=`${plu(n,'selecionado','selecionados')} · ${brl(S.reduce((a,x)=>a+x.R.s.ger,0))}`;
+  $('#lt-tot').textContent=`${plu(n,'selecionado','selecionados')} · ${brl(S.reduce((a,x)=>a+x.v,0))}`;
   $('#lt-all').textContent=n===c.L.length?'Desmarcar todos':'Marcar todos';
   const b=$('#lt-ok');b.textContent=n===1?'Marcar 1 como pago':`Marcar ${n} como pagos`;b.disabled=!n;
 }
@@ -58,20 +58,16 @@ $('#lt-ok').onclick=async()=>{
   const c=ltCtx,b=$('#lt-ok'),I=c.L.filter(x=>c.sel.has(x.id)),trava=t=>document.querySelectorAll('#dlg-lt button,#dlg-lt input').forEach(x=>{x.disabled=t});
   if(!I.length)return;trava(true);$('#lt-msg').textContent='';
   try{
-    const r=await api('PUT','/pagamentos/lote',{mes:c.mes,q:qNum(c.qz),itens:I.map(x=>({mot:x.id}))});
-    PAGTOS=PAGTOS.filter(p=>p.mes!==c.mes).concat(r.pagamentos||[]);
-    try{const k=lerCache();if(k){k.pagamentos=PAGTOS;gravarCache(k)}}catch(e){}
-    if(ultBoot)ultBoot.pagamentos=PAGTOS;
-    pintaPend();trava(false);ltFecha();
+    const r=await api('PUT','/pagamentos/empresa',{pago:true,itens:I.flatMap(x=>CALC.itensBaixa(x.p))});pagGuarda(r);
+    render();trava(false);ltFecha();
     aviso(r.marcados<I.length?`${plu(r.marcados,'marcado','marcados')}. Os outros já estavam pagos.`:plu(r.marcados,'pagamento marcado','pagamentos marcados')+'.');
   }catch(e){trava(false);b.disabled=false;$('#lt-msg').textContent=e.tipo==='rede'?'Sem conexão. Nenhum pagamento foi gravado: tente de novo quando a conexão voltar.':errMsg(e)}
 };
-// leva ao Fechamento da quinzena pedida (setView volta à quinzena corrente, por isso a escolha vem depois)
-function irFechamento(mes,q){setView('rel');fqMes=mes;fqQz='q'+q;fqRender();const f=$('#fq');if(f&&f.scrollIntoView)f.scrollIntoView({block:'start'})}
 document.addEventListener('click',async ev=>{
   const b=ev.target.closest&&ev.target.closest('[data-ps]');if(!b)return;const a=b.dataset.ps;
   if(a==='conf'){setView('pend');return}
-  if(a==='pagar'||a==='pdf'){ltAbre(a);return}
+  if(a==='pagar'){setView('pag');return}
+  if(a==='pdf'){ltAbre(a);return}
   const m=fqMes,n=pagMes(m);
   if(!confirm((n?`Ainda há ${n} a pagar. `:'')+`Fechar ${mname(m)}? Os motoristas só poderão editar os dias deste mês com a sua liberação.`))return;
   b.disabled=true;
@@ -104,7 +100,7 @@ async function avRenova(){
 }
 function cardAvisos(){
   const c=mk$('div',null,'card avc'),t=mk$('b');t.innerHTML=ic('sino')+' Notificações';
-  const p=[eu.gestor?'quando chegar um pedido de liberação':'',eu.motorista?'quando o gestor mandar uma mensagem, responder um pedido seu ou marcar a sua quinzena como paga':''].filter(Boolean).join(' e ');
+  const p=[eu.gestor?'quando chegar um pedido de liberação':'',eu.motorista?'quando o gestor mandar uma mensagem, responder um pedido seu ou marcar um pagamento seu como feito':''].filter(Boolean).join(' e ');
   const msg=mk$('div',null,'mut'),bts=mk$('div',null,'avb');msg.setAttribute('role','status');
   c.append(t,mk$('div','Receba um aviso '+p+'.','mut'),bts,msg);
   if(!isG()&&eu.motorista)c.append(mk$('div','O lembrete para lançar o dia funciona no app para Android.','mut'));

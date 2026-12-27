@@ -1,13 +1,13 @@
 // Pendências do gestor: o que pede uma ação. Lógica pura (sem React), testável em Node.
 import CALC from './calc';
-import { dbr, nomeMes } from './format';
-import type { Empresa, Pagamento, Pedido, Registro, Usuario } from './types';
+import { dbr } from './format';
+import type { PagamentoItem } from './calc';
+import type { Pedido, Registro, Usuario } from './types';
 
-export const nomeQuinzena = (mes: string, q: number) => `${q}ª quinzena de ${nomeMes(mes).split(' ')[0]}`;
 export type Conferir = { mot: string; data: string; v: string; motivos: string[] };
 export type Entrada = {
   registros: Registro[]; pedidos: Pedido[]; fechados: string[]; conferidos: { mot: string; data: string; v: string }[];
-  usuarios: Usuario[]; pagamentos: Pagamento[]; empresas?: Empresa[]; desde: string; hoje: string;
+  usuarios: Usuario[]; pagar: PagamentoItem[]; desde: string; hoje: string;
 };
 export function montarPendencias(e: Entrada) {
   const pedidos = e.pedidos.filter((p) => p.status === 'aberto');
@@ -18,7 +18,7 @@ export function montarPendencias(e: Entrada) {
   const conferir: Conferir[] = CALC.conferirDias(e.registros)
     .map((x) => ({ ...x, v: ver.get(`${x.mot}|${x.data}`) || '' }))
     .filter((x) => x.v && (!e.desde || x.data >= e.desde) && !e.fechados.includes(x.data.slice(0, 7)) && !ok.has(`${x.mot}|${x.data}|${x.v}`));
-  const pagar = CALC.aPagar(e.registros.map((r) => ({ mot: r.mot, data: r.data, ger: +r.dia.gan || 0, ent: +r.dia.ent || 0 })), e.pagamentos, e.hoje);
+  const pagar = e.pagar; // períodos fechados e ainda não pagos, já calculados em store.tsx
   const semRegistro = e.usuarios.filter((u) => u.motorista && u.ativo).flatMap((u) => {
     const a = CALC.ausencia(e.registros.filter((r) => r.mot === u.id).map((r) => r.data), e.hoje);
     return a?.alerta ? [{ mot: u.id, dias: a.dias, ultimo: a.ultimo }] : [];
@@ -27,7 +27,7 @@ export function montarPendencias(e: Entrada) {
   const titulos = [
     ...pedidos.map((p) => `${nome(p.mot)} · pedido de liberação de ${dbr(p.data)}`),
     ...conferir.map((c) => `${nome(c.mot)} · conferir ${dbr(c.data)}`),
-    ...pagar.map((p) => `${nome(p.mot)} · ${nomeQuinzena(p.mes, p.q)} ${CALC.previsaoPagamento(e.registros.filter((r) => r.mot === p.mot), p, e.empresas || [], e.hoje).atraso ? 'em atraso' : 'a pagar'}`),
+    ...pagar.map((p) => `${nome(p.mot)} · ${p.nome}, ${CALC.nomePeriodo(p.ini, p.fim)}, ${p.atraso ? 'em atraso' : 'a pagar'}`),
     ...semRegistro.map((a) => `${nome(a.mot)} · sem registro há ${a.dias} dias`),
   ];
   return { pedidos, conferir, pagar, semRegistro, titulos, total: titulos.length };

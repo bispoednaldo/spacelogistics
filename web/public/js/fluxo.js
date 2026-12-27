@@ -50,17 +50,18 @@ window.addEventListener('storage',e=>{if(eu&&!isG()&&e.key===ROTAK()&&view==='re
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&eu&&!isG()&&view==='res'&&!$('#dlg').open)render()});
 
 /* ---------- motorista: quanto vou receber ---------- */
-// quando a quinzena de um motorista deve ser paga, pelas datas de cada empresa
-const previstoDe=(mot,mes,q)=>CALC.previsaoPagamento(Object.keys(docs).filter(k=>k.slice(0,7)===mes&&docs[k][mot]).map(k=>({data:k,dia:docs[k][mot]})),{mes,q},[...(meta.empresas||[]),...((ultBoot&&ultBoot.config.empresas)||[]),...((ultBoot&&ultBoot.pgEmps)||[])],hoje(),!isG());
-const previstoHtml=p=>p.txt?`<div class="mut pgp${p.atraso&&isG()?' at':''}">${esc(p.txt)}</div>`:'';
+// empresas com a regra de pagamento de cada uma: as do cadastro e, para o motorista, também as que saíram do cadastro dele e ainda têm dias
+const empsPag=()=>{const b=ultBoot||{};return [...(meta.empresas||[]),...((b.config&&b.config.empresas)||[]),...(b.pgEmps||[])]};
+const diasPag=mot=>{const L=[];Object.keys(docs).forEach(k=>Object.keys(docs[k]).forEach(m=>{if(!mot||m===mot)L.push({mot:m,data:k,dia:docs[k][m]})}));return L};
+// um item por motorista, empresa e período: o que falta, o que já foi pago e quando vence
+const pagLista=mot=>CALC.pagamentos(diasPag(mot),pagTodos(),empsPag(),hoje());
+const previstoHtml=g=>{const t=CALC.textoPrevisto(g,hoje(),!isG());return t?`<div class="mut pgp${g.atraso&&isG()?' at':''}">${esc(t)}</div>`:''};
 const nomeQz=x=>`${x.q}ª quinzena de ${mname(x.mes).split(' ')[0]}`;
 function cartaoReceber(){
-  const it=Object.keys(docs).filter(k=>docs[k][eu.id]).map(k=>({data:k,ger:+docs[k][eu.id].gan||0,ent:+docs[k][eu.id].ent||0}));
-  const R=CALC.aReceber(it,PAGTOS.filter(p=>p.mot===eu.id),hoje());
-  const selo=x=>x.pago?`<span class="sel ok">${ic('check','sm')} Pago${x.em?' em '+emBR(x.em):''}</span>`:'<span class="sel">A receber</span>';
-  const qtd=x=>`${plu(x.dias,'dia','dias')} · ${plu(x.ent,'pacote','pacotes')}`;
-  const ln=(x,at)=>`<div class="r"><div><div class="rq">${nomeQz(x)}${at&&!x.pago?' · em andamento':''}</div>${at?`<div class="mut">${qtd(x)}</div>`:''}${at&&!x.pago?'':selo(x)}${x.pago?'':previstoHtml(previstoDe(eu.id,x.mes,x.q))}</div><b>${brl(x.pago?x.valor:x.ger)}</b></div>`;
-  return `<div class="card rcb"><div class="rch">${ic('wallet')}<b>A receber</b></div><div class="rcv">${brl(R.total)}</div>${ln(R.atual,true)}${R.anteriores.map(x=>ln(x)).join('')}<div class="mut">Ganho bruto: pacotes, valor fixo e bônus.</div></div>`;
+  const C=pagLista(eu.id),falta=C.filter(g=>!g.pago),pagos=C.filter(g=>g.pago).sort((a,b)=>a.em<b.em?1:-1).slice(0,3),MAX=6;
+  const ln=g=>`<div class="r"><div><div class="rq">${esc(g.nome)}</div><div class="mut">${esc(cap(CALC.nomePeriodo(g.ini,g.fim)))}${g.aberto&&!g.pago?' · em andamento':''}</div>${g.pago?`<span class="sel ok">${ic('check','sm')} Pago${g.em?' em '+emBR(g.em):''}</span>`:g.aberto?'':'<span class="sel">A receber</span>'}${previstoHtml(g)}${!g.pago&&g.ger-g.falta>=.005?`<div class="mut">Já pagos: ${brl(g.ger-g.falta)}</div>`:''}</div><b>${brl(g.pago?g.valor:g.falta)}</b></div>`;
+  const resto=falta.slice(MAX);
+  return `<div class="card rcb"><div class="rch">${ic('wallet')}<b>A receber</b></div><div class="rcv">${brl(falta.reduce((a,g)=>a+g.falta,0))}</div>${falta.slice(0,MAX).map(ln).join('')}${resto.length?`<div class="mut">E mais ${plu(resto.length,'período','períodos')}: ${brl(resto.reduce((a,g)=>a+g.falta,0))}</div>`:''}${pagos.map(ln).join('')}${C.length?'':'<div class="mut">Nada lançado nas últimas semanas.</div>'}<div class="mut">Ganho bruto: pacotes, valor fixo e bônus.</div></div>`;
 }
 function renderInicioMot(){
   const cur=resMes=hoje().slice(0,7),s=calc(inMonth(cur).map(r=>r[1]));carregaAnt(cur);
@@ -85,10 +86,10 @@ function conferirMapa(){
 const seloConf=m=>m?` <span class="selc" title="${esc(m.join('. '))}">${ic('alert','sm')} Conferir<span class="sr">: ${esc(m.join('. '))}</span></span>`:'';
 function pendencias(){
   if(!isG()||!eu)return {ped:[],conf:[],pag:[],aus:[],n:0};
-  const h=hoje(),it=[];Object.keys(docs).forEach(k=>Object.keys(docs[k]).forEach(m=>it.push({mot:m,data:k,ger:+docs[k][m].gan||0,ent:+docs[k][m].ent||0})));
+  const h=hoje();
   const ped=(PEDIDOS||[]).filter(p=>p.status==='aberto').slice().sort((a,b)=>a.data<b.data?-1:1);
   const M=conferirMapa(),conf=Object.keys(M).map(ch=>{const i=ch.lastIndexOf('|');return {mot:ch.slice(0,i),data:ch.slice(i+1),motivos:M[ch]}}).sort((a,b)=>a.data<b.data?1:a.data>b.data?-1:0);
-  const pag=CALC.aPagar(it,PAGTOS,h);
+  const pag=pagLista().filter(g=>!g.aberto&&!g.pago);
   const aus=USERS.filter(u=>u.motorista&&u.ativo).map(u=>{const a=CALC.ausencia(Object.keys(docs).filter(k=>docs[k][u.id]),h);return a&&a.alerta?{mot:u.id,dias:a.dias,ultimo:a.ultimo}:null}).filter(Boolean).sort((a,b)=>b.dias-a.dias);
   return {ped,conf,pag,aus,n:ped.length+conf.length+pag.length+aus.length};
 }
@@ -99,17 +100,41 @@ const nomeAl=m=>motNome(m,(((docs[Object.keys(docs).find(k=>docs[k][m])]||{})[m]
 function cartaoPend(){
   const P=pendencias();if(!P.n)return '';
   const T=[...P.ped.map(p=>`${nomeAl(p.mot)}: pedido de liberação de ${dbr(p.data)}`),...P.conf.map(p=>`${nomeAl(p.mot)}: conferir o dia ${dbr(p.data)}`),
-    ...P.pag.map(p=>`${nomeAl(p.mot)}: ${nomeQz(p)} ${previstoDe(p.mot,p.mes,p.q).atraso?'em atraso':'a pagar'}`),...P.aus.map(p=>`${nomeAl(p.mot)}: sem registro há ${plu(p.dias,'dia','dias')}`)].slice(0,3);
+    ...P.pag.map(p=>`${nomeAl(p.mot)}: ${p.nome}, ${CALC.nomePeriodo(p.ini,p.fim)}, ${p.atraso?'em atraso':'a pagar'}`),...P.aus.map(p=>`${nomeAl(p.mot)}: sem registro há ${plu(p.dias,'dia','dias')}`)].slice(0,3);
   return `<div class="card pcd"><div class="row sp"><b>${ic('pend')} Pendências · ${P.n}</b><button type="button" class="lnk" data-ir="pend" aria-label="Ver todas as pendências">Ver todas</button></div><ul>${T.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></div>`;
+}
+/* pagamentos: cada empresa fecha e paga do seu jeito */
+const pagCh=p=>[p.mot,p.emp,p.ini].join('|');
+const secPag=(t,L,ex='')=>L.length?`<section class="pn pdg"><header class="ph"><h3>${t}</h3><span class="bdg">${L.length}</span></header>${ex}${L.join('')}</section>`:'';
+const linhaPag=(tit,sub,bts)=>`<div class="pdi"><div class="pdt"><b>${tit}</b><div class="mut">${sub}</div></div>${bts?`<div class="pdb">${bts}</div>`:''}</div>`;
+const pagTit=p=>`${esc(nomeAl(p.mot))} · ${esc(p.nome)}`,pagPer=p=>esc(CALC.nomePeriodo(p.ini,p.fim));
+function grupoPagar(L){
+  // mesma empresa e mesmo período com dois ou mais motoristas: pagar de uma vez
+  const Q={};L.forEach(p=>{const k=p.emp+'|'+p.ini;(Q[k]||(Q[k]=[])).push(p)});
+  const lotes=Object.keys(Q).filter(k=>Q[k].length>1).map(k=>{const p=Q[k][0];return `<div class="pdi pdl"><div class="pdt">${esc(p.nome)}, ${pagPer(p)}: ${Q[k].length} motoristas</div><div class="pdb"><button type="button" class="p" data-pd="varios" data-id="${esc(k)}" aria-label="Pagar vários: ${esc(p.nome)}, ${pagPer(p)}">Pagar vários</button></div></div>`}).join('');
+  return secPag('Pagamentos a fazer',L.map(p=>linhaPag(pagTit(p),`${cap(pagPer(p))}<br><b class="pdv">${brl(p.falta)}</b> · ${plu(p.dias,'dia','dias')}${p.ger-p.falta>=.005?` · ${brl(p.ger-p.falta)} já pagos`:''}${previstoHtml(p)}`,
+    `<button type="button" class="p" data-pd="pago" data-id="${esc(pagCh(p))}" aria-label="Marcar como pago: ${pagTit(p)}, ${pagPer(p)}">Marcar como pago</button>`)),lotes);
+}
+// valor de uma baixa: o informado; senão, o ganho bruto da hora do pagamento; nas antigas, o dos dias que ela cobre. null = nenhum dia carregado
+function pagoDe(p,it){if(p.valor!=null)return +p.valor;if(p.bruto!=null)return p.bruto;const s=CALC.situacao(it,[p],p.mot,p.ini,p.fim);return s.estado?s.pago:null}
+function renderPag(){
+  const L=pagLista(),it=diasPag(),de=desde||'',ab=L.filter(g=>g.aberto&&!g.pago);
+  const feitos=pagTodos().filter(p=>p.fim>=de).map(p=>({p,v:pagoDe(p,it)})).filter(x=>x.v!=null).sort((a,b)=>a.p.em<b.p.em?1:-1).slice(0,40);
+  const amais=CALC.pagoAMais(it,pagTodos(),de),soma=ab.reduce((a,g)=>a+g.falta,0),dev=L.filter(g=>!g.aberto&&!g.pago);
+  $('#v-pag').innerHTML='<h2>Pagamentos</h2>'
+    +`<div class="card pgr"><div><div class="mut">A pagar</div><b>${brl(dev.reduce((a,g)=>a+g.falta,0))}</b></div><div><div class="mut">Em andamento</div><b>${brl(soma)}</b></div></div>`
+    +(dev.length?'':`<div class="card pdz" role="status">${ic('wallet')}<b>Nenhum pagamento a fazer.</b></div>`)
+    +grupoPagar(dev)
+    +secPag('Em andamento',ab.map(p=>linhaPag(pagTit(p),`${cap(pagPer(p))}<br><b class="pdv">${brl(p.falta)}</b> · ${plu(p.dias,'dia','dias')}${previstoHtml(p)}`,'')))
+    +secPag('Pagos',feitos.map(({p,v},i)=>{const n=esc(nomeAl(p.mot)),e=p.emp==null?'todas as empresas':esc((empsPag().find(x=>x.id===p.emp)||{}).nome||'Outra empresa');
+      return linhaPag(`${n} · ${e}`,`${cap(pagPer(p))}<br><b class="pdv">${brl(v)}</b> · pago em ${emBR(p.em)}${(x=>x?`<div class="mut pgp at">Os dias somam ${brl(x.v)} a menos do que na hora do pagamento.</div>`:'')(amais.find(y=>y.p.mot===p.mot&&y.p.emp===p.emp&&y.p.ini===p.ini&&y.p.fim===p.fim))}`,`<button type="button" data-pd="alterar" data-id="${esc([p.mot,p.emp==null?'*':p.emp,p.ini,p.fim].join('|'))}" aria-label="Alterar o pagamento: ${n}, ${e}, ${pagPer(p)}">Alterar</button>`)}))
+    +`<div class="card"><button type="button" class="mrow" data-ir-emp>${ic('building')}<div><b>Regras de pagamento</b><div class="mut">Semanal, quinzenal, mensal ou outro intervalo, em cada empresa</div></div>${ic('right')}</button></div>`;
 }
 let pedSel=new Set(); // pedidos de liberação selecionados
 function renderPend(){
   const P=pendencias(),box=$('#v-pend');
   const g=(t,L,ex='')=>L.length?`<section class="pn pdg"><header class="ph"><h3>${t}</h3><span class="bdg">${L.length}</span></header>${ex}${L.join('')}</section>`:'';
   const varios=P.ped.length>1;pedSel=new Set(P.ped.filter(p=>varios&&pedSel.has(p.id)).map(p=>p.id));
-  // quinzenas com dois ou mais motoristas a pagar: pagar de uma vez
-  const Q={};P.pag.forEach(p=>{(Q[p.mes+'|'+p.q]||(Q[p.mes+'|'+p.q]=[])).push(p)});
-  const lotes=Object.keys(Q).filter(k=>Q[k].length>1).map(k=>`<div class="pdi pdl"><div class="pdt">${cap(nomeQz(Q[k][0]))}: ${Q[k].length} motoristas</div><div class="pdb"><button type="button" class="p" data-pd="varios" data-id="|${k}" aria-label="Pagar vários: ${nomeQz(Q[k][0])}">Pagar vários</button></div></div>`).join('');
   const selPed=varios?`<div class="pds"><label class="ck"><input type="checkbox" id="pd-all"><span>Marcar todos</span></label><div class="pdb" id="pd-ac" hidden><button type="button" class="p" data-pl2="liberar"></button><button type="button" class="g neg" data-pl2="recusar"></button></div></div>`:'';
   const cx=p=>varios?`<label class="pdc"><input type="checkbox" data-ped="${esc(p.id)}"${pedSel.has(p.id)?' checked':''}><span class="sr">Selecionar o pedido de ${dbr(p.data)} de ${esc(nomeAl(p.mot))}</span></label>`:'';
   const b=(a,x,t,cls,rot)=>`<button type="button" class="${cls}" data-pd="${a}" data-id="${esc(x)}" aria-label="${esc(rot)}">${t}</button>`;
@@ -117,7 +142,7 @@ function renderPend(){
   box.innerHTML='<h2>Pendências</h2>'+(P.n?'':`<div class="card pdz" role="status">${ic('pend')}<b>Tudo em dia. Nenhuma pendência.</b></div>`)
     +g('Pedidos de liberação',P.ped.map(p=>{const n=nomeAl(p.mot),d=dbr(p.data);return it(`${esc(n)} · ${d}`,esc(p.motivo||'Sem motivo informado'),b('liberar',p.id,'Liberar','p',`Liberar ${d} para ${n}`)+b('recusar',p.id,'Recusar','g neg',`Recusar o pedido de ${d} de ${n}`),cx(p))}),selPed)
     +g('Dias para conferir',P.conf.map(p=>{const n=nomeAl(p.mot),d=dbr(p.data),i=p.mot+'|'+p.data;return it(`${esc(n)} · ${d}`,p.motivos.map(esc).join('<br>'),b('dia',i,'Abrir dia','',`Abrir o dia ${d} de ${n}`)+b('certo',i,'Está certo','',`Está certo: dia ${d} de ${n}`))}))
-    +g('Quinzenas a pagar',P.pag.map(p=>{const n=nomeAl(p.mot),i=[p.mot,p.mes,p.q].join('|');return it(`${esc(n)} · ${nomeQz(p)}`,`<b class="pdv">${brl(p.ger)}</b> · ${plu(p.dias,'dia','dias')}${previstoHtml(previstoDe(p.mot,p.mes,p.q))}`,b('pago',i,'Marcar como pago','p',`Marcar como pago: ${n}, ${nomeQz(p)}`)+b('fech',i,'Ver fechamento','',`Ver o fechamento da ${nomeQz(p)}`))}),lotes)
+    +grupoPagar(P.pag)
     +g('Sem registro',P.aus.map(p=>{const n=nomeAl(p.mot);return it(esc(n),`Sem registro há ${plu(p.dias,'dia','dias')} · último em ${dbr(p.ultimo)}`,b('ficha',p.mot+'|'+p.ultimo,'Ver ficha','',`Ver a ficha de ${n}`))}));
   pintaPedSel();
 }
@@ -146,12 +171,13 @@ async function conferir(mot,data,v,ok){
   f(ultBoot);try{const c=lerCache();if(c&&c!==ultBoot){f(c);gravarCache(c)}}catch(e){}
   render();
 }
-$('#v-pend').addEventListener('click',async ev=>{
+const cliquePend=async ev=>{
   const bt=ev.target.closest('[data-pd]');if(!bt)return;const a=bt.dataset.pd,id=bt.dataset.id,x=id.split('|');
   if(a==='dia'){openForm(x[1],x[0]);return}
   if(a==='ficha'){abrirMot(x[0],x[1].slice(0,7));return}
-  if(a==='pago'){fqMes=x[1];fqQz='q'+x[2];abrirPagto(x[0]);return}
-  if(a==='fech'||a==='varios'){irFechamento(x[1],x[2]);if(a==='varios')ltAbre('pagar');return}
+  if(a==='pago'){const g=pagLista().find(p=>pagCh(p)===id);if(g)abrirPagto(g);else render();return}
+  if(a==='alterar'){const p=pagTodos().find(p=>[p.mot,p.emp==null?'*':p.emp,p.ini,p.fim].join('|')===id);if(p)abrirPagto(null,p);return}
+  if(a==='varios'){ltAbre('pagar',pagLista().filter(p=>!p.aberto&&!p.pago&&p.emp+'|'+p.ini===id));return}
   const linha=bt.closest('.pdi'),bs=linha.querySelectorAll('button');bs.forEach(b=>b.disabled=true);
   try{
     if(a==='certo'){
@@ -159,4 +185,6 @@ $('#v-pend').addEventListener('click',async ev=>{
       avisoAcao(`Dia ${dbr(data)} de ${nm} conferido.`,'Desfazer',()=>conferir(mot,data,v,false).catch(e=>avisoErro(semRede(e))));
     }else{await api('POST','/pedidos/'+id,{acao:a});await carregar(true);aviso(a==='liberar'?'Edição liberada por 7 dias.':'Pedido recusado.')}
   }catch(e){bs.forEach(b=>b.disabled=false);avisoErro(semRede(e));if(e.tipo==='http')await carregar(true)}
-});
+};
+$('#v-pend').addEventListener('click',cliquePend);$('#v-pag').addEventListener('click',cliquePend);
+$('#v-pag').addEventListener('click',ev=>{if(ev.target.closest('[data-ir-emp]')){setView('cfg');cfgS.ct='emp';showCfg()}});

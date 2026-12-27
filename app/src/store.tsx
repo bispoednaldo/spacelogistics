@@ -6,6 +6,7 @@ import * as auth from './auth';
 import { API_PADRAO, SEM_LOGIN } from './config';
 import { baseAceita, escolherBase } from './loginLogica';
 import { versaoDoDia } from './registroLogica';
+import CALC, { type Baixa } from './calc';
 import { montarPendencias, type Pendencias } from './pendencias';
 import ALERTAS, { type Alerta, type Resposta } from './alertas';
 import { chaveRota, lerRota, type RotaAtual } from './rotaAtual';
@@ -64,7 +65,7 @@ function useStore() {
   const [mesesErro, setMesesErro] = useState<Record<string, string>>({});
   const [meta, setMeta] = useState<MetaPessoal | null>(null); // meta pessoal (servidor, ou local se ainda não enviada)
   const [metaPend, setMetaPend] = useState(false); // meta guardada só neste aparelho, aguardando envio
-  const [pagamentos, setPagamentos] = useState<Pagamento[]>([]);
+  const [pagamentos, setPagamentos] = useState<Pagamento[]>([]), [pagEmp, setPagEmp] = useState<Baixa[]>([]); // baixas antigas (quinzena inteira) e por empresa
   const [pausa, setPausa] = useState<'' | 'sessao' | 'sem_acesso' | 'inativo'>(''); // por que os envios guardados não saem
   const [rota, setRota] = useState<RotaAtual | null>(null); // rota em andamento (só neste aparelho, uma por usuário)
   const uid = useRef('');
@@ -115,7 +116,7 @@ function useStore() {
       const pend = await lerJson('metapend_' + b.eu.id), antiga = !(await AsyncStorage.getItem('metamig_' + b.eu.id)) ? await lerJson('meta_' + b.eu.id) : null;
       m = { efetiva: pend ? normMeta(pend) : b.metaPessoal ? normMeta(b.metaPessoal) : antiga ? normMeta(antiga) : null, pend: !!pend };
     }
-    setMeta(m.efetiva); setMetaPend(m.pend); setPagamentos(b.pagamentos || []);
+    setMeta(m.efetiva); setMetaPend(m.pend); setPagamentos(b.pagamentos || []); setPagEmp(b.pagEmp || []);
     setBoot(b); carregados.current = new Set(); setFase('pronto');
   }, []);
 
@@ -276,9 +277,12 @@ function useStore() {
 
   // o que pede ação do gestor (Início, Pendências, Dias e edição do dia)
   const hojeK = hoje();
+  const baixas = useMemo(() => CALC.juntaPagamentos(pagamentos, pagEmp), [pagamentos, pagEmp]);
+  // um item por motorista, empresa e período. O motorista só tem os dias dele
+  const pagLista = useMemo(() => CALC.pagamentos(gestor ? registros : registros.filter((r) => r.mot === eu?.id), baixas, [...(boot?.config.empresas || []), ...(boot?.pgEmps || [])], hojeK), [registros, baixas, boot, gestor, eu, hojeK]);
   const pendencias = useMemo<Pendencias>(() => montarPendencias(boot && gestor
-    ? { registros, pedidos: boot.pedidos, fechados: boot.fechamento.fechados, conferidos: boot.conferidos || [], usuarios: boot.usuarios, pagamentos, empresas: boot.config.empresas, desde: boot.desde, hoje: hojeK }
-    : { registros: [], pedidos: [], fechados: [], conferidos: [], usuarios: [], pagamentos: [], desde: '', hoje: hojeK }), [boot, registros, pagamentos, gestor, hojeK]);
+    ? { registros, pedidos: boot.pedidos, fechados: boot.fechamento.fechados, conferidos: boot.conferidos || [], usuarios: boot.usuarios, pagar: pagLista.filter((p) => !p.aberto && !p.pago), desde: boot.desde, hoje: hojeK }
+    : { registros: [], pedidos: [], fechados: [], conferidos: [], usuarios: [], pagar: [], desde: '', hoje: hojeK }), [boot, registros, pagLista, gestor, hojeK]);
   // alertas: o gestor responde no servidor; o motorista, só neste aparelho (podem citar despesas, que não saem daqui)
   const [respLocal, setRespLocal] = useState<Resposta[]>([]);
   const idEu = boot?.eu.id;
@@ -471,30 +475,27 @@ function useStore() {
     try { if (r) await AsyncStorage.setItem(k, JSON.stringify(r)); else await AsyncStorage.removeItem(k); setRota(r); return true; }
     catch { avisar('Não foi possível guardar a rota', 'Sem espaço neste aparelho. Anote o horário e lance o dia pelo botão +.'); return false; }
   };
-  // pagamento da quinzena (gestor, exige conexão): devolve a lista do motorista no mês e atualiza a tela
-  const marcarPagamento = async (mot: string, mes: string, q: 1 | 2, pago: boolean, valor?: number): Promise<{ ok: boolean; msg?: string }> => {
+  // baixa por empresa e período (gestor, exige conexão), uma ou várias numa transação só. Sem valor: vale o ganho bruto
+  const baixar = async (itens: { mot: string; emp: string; ini: string; fim: string; bruto?: number; valor?: number; mais?: number; antes?: number }[], pago: boolean): Promise<{ ok: boolean; marcados: number; msg?: string }> => {
     try {
-      const r = await api('PUT', '/pagamentos', { mot, mes, q, pago, ...(pago && valor != null && valor > 0 ? { valor } : {}) });
-      const L: Pagamento[] = Array.isArray(r) ? r : Array.isArray(r?.pagamentos) ? r.pagamentos : [];
-      setPagamentos((p) => [...p.filter((x) => !(x.mot === mot && x.mes === mes)), ...L]);
-      await atualizarCache((b) => ({ ...b, pagamentos: [...(b.pagamentos || []).filter((x) => !(x.mot === mot && x.mes === mes)), ...L] }));
-      return { ok: true };
-    } catch (e) { return { ok: false, msg: msgErro(e) }; }
-  };
-  // vários pagamentos da mesma quinzena numa transação só (exige conexão). Sem valor: vale o ganho bruto de cada um
-  const pagarVarios = async (mes: string, q: 1 | 2, mots: string[]): Promise<{ ok: boolean; marcados: number; msg?: string }> => {
-    try {
-      const r = await api('PUT', '/pagamentos/lote', { mes, q, itens: mots.map((mot) => ({ mot })) });
-      const f = (p: Pagamento[]) => [...p.filter((x) => x.mes !== mes), ...(r.pagamentos as Pagamento[])];
-      setPagamentos(f);
-      await atualizarCache((b) => ({ ...b, pagamentos: f(b.pagamentos || []) }));
+      const r = await api('PUT', '/pagamentos/empresa', { pago, itens });
+      setPagEmp(r.pagEmp); await atualizarCache((b) => ({ ...b, pagEmp: r.pagEmp }));
       return { ok: true, marcados: +r.marcados || 0 };
     } catch (e) { return { ok: false, marcados: 0, msg: msgErro(e) }; }
+  };
+  const desfazerBaixa = async (p: Baixa): Promise<{ ok: boolean; msg?: string }> => {
+    if (p.emp != null) return baixar([{ mot: p.mot, emp: p.emp, ini: p.ini, fim: p.fim }], false);
+    try { // baixa antiga, da quinzena inteira
+      const r = await api('PUT', '/pagamentos', { mot: p.mot, mes: p.mes, q: p.q, pago: false });
+      const f = (L: Pagamento[]) => [...L.filter((x) => !(x.mot === p.mot && x.mes === p.mes)), ...(r.pagamentos as Pagamento[])];
+      setPagamentos(f); await atualizarCache((b) => ({ ...b, pagamentos: f(b.pagamentos || []) }));
+      return { ok: true };
+    } catch (e) { return { ok: false, msg: msgErro(e) }; }
   };
   const trocarModo = async (mot: boolean) => { await AsyncStorage.setItem('modo_' + eu!.id, mot ? 'motorista' : 'gestor'); setModoMot(mot); };
 
   return { fase, erro, boot, eu: eu!, gestor, modoMot, trocarModo, empresas, registros, desp, restaurarDesp, copiaDesp, pend, recus, pausa, enviarAgora, mesEstado, resolver, versao, offline, base, ultimo, login, sair, acessarDeNovo, trocarConta, cancelarEntrada, carregar,
-    hoje, agora, rota, salvarRota, alertas, resumoDia, responderAlerta, enviarRecado, apagarRecado, lerRecado, pendencias, motivosDe, conferir, garantirMes, nome, diaEVersao, meta, metaPend, salvarMeta, pagamentos, marcarPagamento, pagarVarios, salvarDia, excluirDia, travado, acao, ontem: () => somaDia(hoje(), -1) };
+    hoje, agora, rota, salvarRota, alertas, resumoDia, responderAlerta, enviarRecado, apagarRecado, lerRecado, pendencias, motivosDe, conferir, garantirMes, nome, diaEVersao, meta, metaPend, salvarMeta, pagLista, baixas, baixar, desfazerBaixa, salvarDia, excluirDia, travado, acao, ontem: () => somaDia(hoje(), -1) };
 }
 const Ctx = createContext<ReturnType<typeof useStore>>(null as any);
 export const StoreProvider = ({ children }: { children: React.ReactNode }) => <Ctx.Provider value={useStore()}>{children}</Ctx.Provider>;

@@ -18,12 +18,16 @@ function dkSemDiaHtml(rows,metaSuc){
 }
 
 // quinzenas do mês
-// pagamento da quinzena: o motorista vê "Quinzena paga em dd/mm" ou "A receber"; o gestor, "A pagar". Meses fora do alcance dos dados de pagamento ficam sem selo
+// pagamento da quinzena: "Pago em dd/mm", "Pago em parte", "A receber" (motorista) ou "A pagar" (gestor). Meses fora do alcance dos dados de pagamento ficam sem selo
 const pagMesCoberto=mes=>!isG()||mes>=dMes(hoje().slice(0,7),-6);
-const pagTxt=(p,gestor)=>p?'Quinzena paga em '+emBR(p.em):gestor?'A pagar':'A receber';
+// quanto dos dias da quinzena já foi pago, somando as empresas
+function pagQz(mot,mes,q,gestor){
+  const s=CALC.situacao(diasPag(mot),pagTodos(),mot,mes+(+q===1?'-01':'-16'),mes+(+q===1?'-15':'-31'));
+  return !s.estado?'':s.estado==='pago'?'Pago em '+emBR(s.em):s.estado==='parte'?'Pago em parte':gestor?'A pagar':'A receber';
+}
 function seloPag(mot,mes,q,gestor){
-  const p=pagDe(mot,mes,q);
-  return `<span class="sel${p?' ok':''}">${p?ic('check','sm')+' ':''}${pagTxt(p,gestor)}</span>`;
+  const t=pagQz(mot,mes,q,gestor);if(!t)return '';const ok=/^Pago em \d/.test(t);
+  return `<span class="sel${ok?' ok':''}">${ok?ic('check','sm')+' ':''}${t}</span>`;
 }
 function dkQuinzHtml(rows,m,metaSuc,pg){
   if(!isDesk()){ // celular (motorista e gestor): mesmo desenho do app (rótulo em cima e as duas quinzenas lado a lado)

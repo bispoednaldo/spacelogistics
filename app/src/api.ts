@@ -50,6 +50,7 @@ export const MSG: Record<string, string> = {
   horario_invalido: 'Horário inválido. Use de 00:00 a 23:59.', jornada_impossivel: 'As rotas somam mais de 24 horas. Confira início e término.', data_futura: 'Essa data ainda não chegou.',
   erro_interno: 'O servidor não conseguiu gravar este envio.', config_invalida: 'Configuração inválida. Atualize os dados.',
   aparelho_invalido: 'Não foi possível registrar este aparelho. Tente de novo.', pago_invalido: 'Selecione ao menos um motorista.',
+  pagamento_mudou: 'Este pagamento mudou em outro lugar. Atualize os dados.', periodo_aberto: 'Este período ainda não terminou.', empresa_inexistente: 'Empresa não encontrada. Atualize os dados.',
   mes_futuro: 'Esse mês ainda não começou.', motorista_inexistente: 'Motorista não encontrado. Atualize os dados.', meta_invalida: 'Meta inválida. Confira os valores.', periodo_invalido: 'Período da meta inválido.',
     data_ocupada: 'Já existe um registro na nova data. Abra-o para editar.', sem_rotas: 'Inclua ao menos uma rota.',
 };

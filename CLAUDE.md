@@ -8,7 +8,8 @@ Leia antes: `ARQUITETURA.md`, `DESIGN-SYSTEM.md`, `web/NOTIFICACOES.md`. O que f
 - Não há controle de custo operacional nem de pontualidade.
 - O mesmo motorista pode fazer mais de uma rota no dia. Rota sem nome vira "Rota A", "Rota B"…
 - Dias não trabalhados aparecem em % do mês. Horas aparecem como duração (1h45min).
-- Cada empresa tem o dia em que paga a 1ª quinzena (`pg1`) e a 2ª (`pg2`); 0 é sem data. Vale a primeira vez que o dia cai depois do fim da quinzena. Mês curto: último dia. A conta está em `CALC.previsaoPagamento`.
+- Cada empresa tem a sua regra de pagamento: por semana, quinzena, mês ou outro intervalo de dias. O formato (`pag`, `pg1`, `pg2`) e a conta estão em `calc.js`. Não presuma quinzena.
+- A baixa é por motorista, empresa e período, e cobre dias: mudar a regra não reabre o que já foi pago. As baixas antigas, da quinzena inteira, continuam valendo.
 - Só o gestor vê "Atrasado"; o motorista vê "Estava previsto para…".
 - Às 6h, sem lançamento na véspera, ninguém é avisado. Exceção: o gestor recebe o fechamento da semana ou da quinzena.
 - Notificação aparece na tela bloqueada: nunca leva valor em dinheiro.

@@ -10,7 +10,7 @@ export const TABELAS = [
   `CREATE TABLE IF NOT EXISTS empresas (
      id TEXT PRIMARY KEY, nome TEXT NOT NULL, un REAL NOT NULL DEFAULT 0, fx REAL NOT NULL DEFAULT 0,
      meta_ganho REAL NOT NULL DEFAULT 0, meta_suc REAL NOT NULL DEFAULT 0, ordem INTEGER NOT NULL DEFAULT 0,
-     pg1 INTEGER NOT NULL DEFAULT 0, pg2 INTEGER NOT NULL DEFAULT 0)`,
+     pg1 INTEGER NOT NULL DEFAULT 0, pg2 INTEGER NOT NULL DEFAULT 0, pag TEXT NOT NULL DEFAULT '')`,
   `CREATE TABLE IF NOT EXISTS empresa_regras (
      empresa_id TEXT NOT NULL REFERENCES empresas(id) ON DELETE CASCADE, ord INTEGER NOT NULL,
      nome TEXT NOT NULL DEFAULT '', dia INTEGER NOT NULL DEFAULT -1, min REAL NOT NULL DEFAULT 0,
@@ -62,6 +62,10 @@ export const TABELAS = [
   `CREATE TABLE IF NOT EXISTS pagamentos (usuario_id TEXT NOT NULL, mes TEXT NOT NULL, q INTEGER NOT NULL, valor REAL,
      pago_em TEXT NOT NULL DEFAULT (datetime('now')), por_id TEXT, PRIMARY KEY (usuario_id, mes, q))`,
   'CREATE INDEX IF NOT EXISTS ix_pag_mes ON pagamentos(mes)',
+  // baixa por empresa e período (cada empresa tem a sua regra). A tabela acima guarda as baixas antigas, por quinzena inteira
+  `CREATE TABLE IF NOT EXISTS pagamentos_empresa (usuario_id TEXT NOT NULL, empresa_id TEXT NOT NULL, ini TEXT NOT NULL, fim TEXT NOT NULL, valor REAL, bruto REAL,
+     pago_em TEXT NOT NULL DEFAULT (datetime('now')), por_id TEXT, PRIMARY KEY (usuario_id, empresa_id, ini, fim))`,
+  'CREATE INDEX IF NOT EXISTS ix_page_fim ON pagamentos_empresa(fim)',
   // dia fora do padrão que o gestor já conferiu; vale só para aquela versão do dia (se o dia mudar, volta a pedir conferência)
   `CREATE TABLE IF NOT EXISTS conferencias (usuario_id TEXT NOT NULL, data TEXT NOT NULL, versao TEXT NOT NULL, por_id TEXT,
      em TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY (usuario_id, data))`,
@@ -106,9 +110,10 @@ export const TABELAS = [
 // 7 = tabelas alerta_respostas e alerta_textos (só acrescenta)
 // 8 = tabela recados (só acrescenta)
 // 9 = colunas pg1 e pg2 em empresas: dia do pagamento da 1ª e da 2ª quinzena, 0 = não informado (só acrescenta)
-export const VERSAO_ESQUEMA = 9;
+// 10 = coluna pag em empresas (regra de pagamento em JSON; '' = quinzenal, com pg1 e pg2) e tabela pagamentos_empresa (só acrescenta)
+export const VERSAO_ESQUEMA = 10;
 // colunas novas em tabelas que já existem: CREATE TABLE IF NOT EXISTS não as acrescenta
-export const COLUNAS = [['empresas', 'pg1', 'INTEGER NOT NULL DEFAULT 0'], ['empresas', 'pg2', 'INTEGER NOT NULL DEFAULT 0']];
+export const COLUNAS = [['empresas', 'pg1', 'INTEGER NOT NULL DEFAULT 0'], ['empresas', 'pg2', 'INTEGER NOT NULL DEFAULT 0'], ['empresas', 'pag', "TEXT NOT NULL DEFAULT ''"]];
 
 const N = (c, p, d = 0) => `COALESCE(json_extract(${c},'${p}'),${d})`;
 const T = (c, p) => `COALESCE(json_extract(${c},'${p}'),'')`;

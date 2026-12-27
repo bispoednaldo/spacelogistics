@@ -70,8 +70,8 @@ function relData(tipo,mes,sc){
   if(sc.t==='e'&&isG())tabs.push(...desemp('Desempenho dos motoristas','Motorista',mots,'motIds'));
   if(sc.t==='e'&&!isG())tabs.push(...desemp('Desempenho por empresas','Empresa',emps,'empIds'));
   // status de pagamento da quinzena (só relatório de um motorista numa quinzena): Pago em dd/mm | A pagar (gestor) | A receber (motorista)
-  const qn=tipo==='q1'?1:tipo==='q2'?2:0,pg=(sc.t==='m'&&qn&&pagMesCoberto(mes))?pagDe(sc.id,mes,qn):null,status=(sc.t==='m'&&qn&&pagMesCoberto(mes)&&dias.length)?(pg?'Pago em '+emBR(pg.em):isG()?'A pagar':'A receber'):'';
-  return {tabs,dias,diasX,s,rows,comp,emps,empShow,mots,motShow,sc,status,pago:!!pg,bruto:sc.t==='e'||isG(),semDesp:isG(),sub,subL,escNome,tipo,cats:Object.entries(cats).sort((p,q)=>q[1]-p[1]),itens,
+  const qn=tipo==='q1'?1:tipo==='q2'?2:0,status=(sc.t==='m'&&qn&&pagMesCoberto(mes)&&dias.length)?pagQz(sc.id,mes,qn,isG()):'';
+  return {tabs,dias,diasX,s,rows,comp,emps,empShow,mots,motShow,sc,status,pago:/^Pago em \d/.test(status),bruto:sc.t==='e'||isG(),semDesp:isG(),sub,subL,escNome,tipo,cats:Object.entries(cats).sort((p,q)=>q[1]-p[1]),itens,
     titulo:tipo==='m'?'Relatório mensal':`Relatório quinzenal · ${tipo==='q1'?'1ª':'2ª'} quinzena`,
     periodo:`${pad2(a)}/${pad2(m)}/${y} a ${pad2(b)}/${pad2(m)}/${y}`,
     arquivo:`spacelogistics-${tipo==='m'?'mensal':'quinzenal-'+tipo.slice(1)}-${mes}${sc.t==='g'?'':'-'+(sc.t==='m'?'motorista':'empresa')+'-'+(slug(escNome)||'x')}`};

@@ -3,12 +3,12 @@ import React, { useState } from 'react';
 import { View } from 'react-native';
 import { confirmar, useApp } from '../store';
 import { useNav } from '../nav';
-import { Botao, Campo, Card, Discreto, Marca, T, TI } from '../ui';
-import { Previsto } from '../analises';
+import { Botao, Card, Discreto, Marca, T, TI } from '../ui';
+import { PagarAgora } from './Pagamentos';
 import { C, E } from '../theme';
-import { brl, dbr, num, parseBR, semana } from '../format';
+import { dbr, semana } from '../format';
 import { plural } from '../stats';
-import { nomeQuinzena, type Conferir } from '../pendencias';
+import { type Conferir } from '../pendencias';
 
 // cartão do topo do Início (some quando não há nada)
 export function CartaoPendencias() {
@@ -31,7 +31,6 @@ const dupla = { flexDirection: 'row', flexWrap: 'wrap', gap: E.s2 } as const, me
 export default function Pendencias() {
   const app = useApp(), nav = useNav(), P = app.pendencias;
   const [feitos, setFeitos] = useState<Conferir[]>([]); // conferidos nesta visita: podem ser desfeitos
-  const [aberto, setAberto] = useState(''), [valor, setValor] = useState(''), [erro, setErro] = useState('');
   // resposta de vários pedidos de uma vez (só com dois ou mais pedidos abertos)
   const varios = P.pedidos.length > 1, [sel, setSel] = useState<string[]>([]), [feito, setFeito] = useState('');
   const escolhidos = P.pedidos.filter((p) => sel.includes(p.id)).map((p) => p.id), ns = escolhidos.length;
@@ -41,13 +40,6 @@ export default function Pendencias() {
     if (!r) return;
     const n = +r.respondidos || 0;
     setSel([]); setFeito(acao === 'liberar' ? `${plural(n, 'pedido liberado', 'pedidos liberados')} por 7 dias.` : `${plural(n, 'pedido recusado', 'pedidos recusados')}.`);
-  };
-  // quinzenas com dois ou mais motoristas a pagar
-  const juntas = [...new Set(P.pagar.map((p) => `${p.mes}|${p.q}`))].map((k) => k.split('|')).filter(([m, q]) => P.pagar.filter((p) => p.mes === m && p.q === +q).length > 1);
-  const marcar = async (p: (typeof P.pagar)[number]) => {
-    const r = await app.marcarPagamento(p.mot, p.mes, p.q, true, parseBR(valor));
-    if (!r.ok) return setErro(r.msg || 'Não foi possível concluir.');
-    setAberto(''); setValor(''); setErro('');
   };
   return (
     <>
@@ -106,37 +98,7 @@ export default function Pendencias() {
           ))}
         </Grupo>
       ) : null}
-      {P.pagar.length ? (
-        <Grupo titulo="Quinzenas a pagar" n={P.pagar.length}>
-          {juntas.map(([m, q]) => (
-            <Botao key={m + q} titulo={P.pagar.some((p) => p.mes !== P.pagar[0].mes || p.q !== P.pagar[0].q) ? `Pagar vários · ${nomeQuinzena(m, +q)}` : 'Pagar vários'} rotulo={`Pagar vários motoristas, ${nomeQuinzena(m, +q)}`} onPress={() => nav.ir({ tela: 'quinzena', data: m, id: 'q' + q, pagar: true })} />
-          ))}
-          {P.pagar.map((p) => {
-            const k = p.mot + p.mes + p.q, nome = app.nome(p.mot);
-            return (
-              <Card key={k}>
-                <View style={{ flexDirection: 'row', gap: E.s2 }}>
-                  <View style={{ flex: 1 }}><T v="b">{nome} · {nomeQuinzena(p.mes, p.q)}</T><T v="mut">{plural(p.dias, 'dia', 'dias')}</T><Previsto mot={p.mot} mes={p.mes} q={p.q} /></View>
-                  <T v="h2">{brl(p.ger)}</T>
-                </View>
-                {aberto === k ? <>
-                  <Campo rotulo="Valor pago (R$, opcional)" value={valor} onChangeText={(t) => { setValor(t); setErro(''); }} keyboardType="decimal-pad" placeholder={num(p.ger, 2)} erro={erro} />
-                  <T v="mut">Em branco, vale o ganho bruto da quinzena ({brl(p.ger)}).</T>
-                  <View style={dupla}>
-                    <Botao tipo="sec" titulo="Cancelar" style={meia} onPress={() => { setAberto(''); setErro(''); }} />
-                    <Botao titulo="Confirmar pago" style={meia} onPress={() => marcar(p)} />
-                  </View>
-                </> : (
-                  <View style={dupla}>
-                    <Botao tipo="sec" titulo="Ver fechamento" style={meia} rotulo={`Ver fechamento da ${nomeQuinzena(p.mes, p.q)}`} onPress={() => nav.ir({ tela: 'quinzena', data: p.mes, id: 'q' + p.q })} />
-                    <Botao titulo="Marcar como pago" style={meia} rotulo={`Marcar como pago: ${nome}, ${nomeQuinzena(p.mes, p.q)}`} onPress={() => { setAberto(k); setValor(''); setErro(''); }} />
-                  </View>
-                )}
-              </Card>
-            );
-          })}
-        </Grupo>
-      ) : null}
+      <PagarAgora L={P.pagar} />
       {P.semRegistro.length ? (
         <Grupo titulo="Sem registro" n={P.semRegistro.length}>
           {P.semRegistro.map((a) => (

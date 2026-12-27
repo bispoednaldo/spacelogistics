@@ -4,7 +4,7 @@ import CALC from '../public/lib/calc.js';
 import ALERTAS from '../public/lib/alertas.js';
 import { avisar } from './avisos.js';
 import { escrever, resumoComoAlerta } from './ia.js';
-import { lerConfig, lerDias, lerPagamentos } from './repo.js';
+import { lerConfig, lerDias, lerPagamentos, lerPagEmp } from './repo.js';
 const hojeBR = (t) => new Date(t - 3 * 3600e3).toISOString().slice(0, 10);
 const menos = (k, n) => new Date(Date.parse(k + 'T12:00:00Z') - n * 864e5).toISOString().slice(0, 10);
 export const lerRespostas = async (env, uid) => (await env.DB.prepare("SELECT tipo,alvo,chave,resp,motivo,em FROM alerta_respostas WHERE usuario_id=? AND em>=datetime('now','-60 day') ORDER BY em").bind(uid).all()).results;
@@ -15,13 +15,13 @@ export function avisoFechamento(resumo) {
   if (!s && !q) return null;
   return { titulo: 'Fechamento ' + [s && 'da semana', q && 'da quinzena'].filter(Boolean).join(' e '), texto: [s && s.x, q && `Quinzena encerrada com ${q.x.split(' brutos em ')[1]} Veja o fechamento no app.`].filter(Boolean).join(' ') };
 }
-async function contarPendencias(env, dias, usuarios, hoje) {
-  const [ped, conf, fech, pag] = await Promise.all([
+async function contarPendencias(env, dias, usuarios, hoje, empresas) {
+  const [ped, conf, fech, pag, novos] = await Promise.all([
     env.DB.prepare("SELECT COUNT(*) c FROM pedidos_liberacao WHERE status='aberto'").first(),
-    env.DB.prepare('SELECT usuario_id m,data,versao v FROM conferencias').all(), env.DB.prepare('SELECT mes FROM fechamentos').all(), lerPagamentos(env, { desde: menos(hoje, 100).slice(0, 7) })]);
+    env.DB.prepare('SELECT usuario_id m,data,versao v FROM conferencias').all(), env.DB.prepare('SELECT mes FROM fechamentos').all(), lerPagamentos(env, { desde: menos(hoje, 100).slice(0, 7) }), lerPagEmp(env, { desde: menos(hoje, 100) }).catch(() => [])]); // este Worker não cria tabelas: logo depois de publicar, ela pode ainda não existir
   const ok = new Set(conf.results.map((c) => `${c.m}|${c.data}|${c.v}`)), F = new Set(fech.results.map((x) => x.mes)), ver = new Map(dias.map((d) => [d.mot + '|' + d.data, d.atualizado]));
   const nc = CALC.conferirDias(dias).filter((x) => !F.has(x.data.slice(0, 7)) && !ok.has(`${x.mot}|${x.data}|${ver.get(x.mot + '|' + x.data)}`)).length;
-  const np = CALC.aPagar(dias.map((r) => ({ mot: r.mot, data: r.data, ger: +r.dia.gan || 0, ent: +r.dia.ent || 0 })), pag, hoje).length;
+  const np = CALC.pagamentos(dias, CALC.juntaPagamentos(pag, novos), empresas, hoje).filter((g) => !g.aberto && !g.pago).length;
   const na = usuarios.filter((u) => u.motorista && u.ativo && (CALC.ausencia(dias.filter((r) => r.mot === u.id).map((r) => r.data), hoje) || {}).alerta).length;
   return ped.c + nc + np + na;
 }
@@ -36,7 +36,7 @@ export async function agenda(env, agora = Date.now()) {
   const ia = []; // os textos vêm depois de todos os avisos: uma IA lenta não atrasa nem corta o aviso de ninguém
   const lancou = dias.some((d) => d.data === menos(hoje, 1)); // ninguém lançou o dia anterior: nenhuma notificação, fora o fechamento da semana ou da quinzena para o gestor
   if (dias.length) {
-    const pend = await contarPendencias(env, dias, usuarios, hoje), resumo = ALERTAS.resumo({ dias, usuarios, hoje });
+    const pend = await contarPendencias(env, dias, usuarios, hoje, cfg.empresas), resumo = ALERTAS.resumo({ dias, usuarios, hoje });
     for (const g of usuarios.filter((u) => u.gestor)) {
       const A = ALERTAS.gestor({ dias, usuarios, empresas: cfg.empresas, resp: await lerRespostas(env, g.id), hoje });
       const av = lancou ? ALERTAS.aviso(resumo, A.length, pend) : avisoFechamento(resumo);

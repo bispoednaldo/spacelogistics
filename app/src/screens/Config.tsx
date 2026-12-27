@@ -9,6 +9,7 @@ import { useNav } from '../nav';
 import { Menu } from './Mais';
 import { Abas, Botao, Campo, Card, Linha, Lista, Seletor, T, s } from '../ui';
 import { brl, dataBR, dbr, deBR, mascaraData, nomeMes, somaMes } from '../format';
+import CALC from '../calc';
 import { api, errMsg } from '../api';
 import { compartilharTexto } from '../arquivos';
 import { C } from '../theme';
@@ -38,7 +39,7 @@ export default function Config({ id }: { id?: string }) {
         ]],
         ['Cadastros', [
           { icone: 'pessoas', titulo: 'Cadastro de usuários', sub: 'Acessos, veículos e empresas liberadas', rota: { tela: 'config', id: 'usu' } },
-          { icone: 'empresas', titulo: 'Cadastro de empresas', sub: 'Datas de pagamento, valores, metas e bônus', rota: { tela: 'config', id: 'emp' } },
+          { icone: 'empresas', titulo: 'Cadastro de empresas', sub: 'Regra de pagamento, valores, metas e bônus', rota: { tela: 'config', id: 'emp' } },
         ]],
         ['Segurança dos dados', [
           { icone: 'nuvem', titulo: 'Backup', sub: 'Exportar e importar os registros', rota: { tela: 'config', id: 'bkp' } },
@@ -61,7 +62,7 @@ function Empresas() {
               <T v="b" style={{ flex: 1 }}>{e.nome}</T>
               <Botao tipo="sec" titulo="Editar" onPress={() => nav.ir({ tela: 'empresa', id: e.id })} />
             </View>
-            <T v="mut">{[e.un ? `${brl(e.un)}/pacote` : '', e.fx ? `${brl(e.fx)} fixo/rota` : '', e.regras.some((r) => r.val) ? 'Bonificações: ' + e.regras.filter((r) => r.val).map((r, n) => r.nome || `Bonificação ${n + 1}`).join(', ') : '', e.metaGanho ? `meta ${brl(e.metaGanho)}` : '', e.pg1 || e.pg2 ? 'Pagamento: ' + [e.pg1 ? `1ª quinzena no dia ${e.pg1}` : '', e.pg2 ? `2ª no dia ${e.pg2}` : ''].filter(Boolean).join(', ') : ''].filter(Boolean).join(' · ') || 'Ainda sem valores, metas ou bônus.'}</T>
+            <T v="mut">{[e.un ? `${brl(e.un)}/pacote` : '', e.fx ? `${brl(e.fx)} fixo/rota` : '', e.regras.some((r) => r.val) ? 'Bonificações: ' + e.regras.filter((r) => r.val).map((r, n) => r.nome || `Bonificação ${n + 1}`).join(', ') : '', e.metaGanho ? `meta ${brl(e.metaGanho)}` : '', CALC.descrevePagamento(e) ? 'Pagamento ' + CALC.descrevePagamento(e) : ''].filter(Boolean).join(' · ') || 'Ainda sem valores, metas ou bônus.'}</T>
             <T v="mut">{mots.length ? 'Motoristas: ' + mots.join(', ') : 'Nenhum motorista associado. Associe em Configurações › Cadastro de usuários.'}</T>
           </Card>
         );

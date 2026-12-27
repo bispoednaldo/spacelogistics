@@ -18,5 +18,5 @@
 
 ## Feitas
 
-- [x] Datas de pagamento por empresa (27/12/2026)
+- [x] Regra de pagamento por empresa: semana, quinzena, mês ou outro intervalo (27/12/2026)
 - [x] Revisão geral de servidor, web e app (23/12/2026)

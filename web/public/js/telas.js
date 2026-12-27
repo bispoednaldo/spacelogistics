@@ -24,7 +24,7 @@ const URL0=location.hash;
 function urlRestaura(){
   try{const p=new URLSearchParams(URL0.slice(1)),v=p.get('v'),id=p.get('id'),m=p.get('m');if(!v)return false;
     if(!/^[a-z]+$/.test(v)||(v!=='des'&&!document.querySelector('[data-v="'+v+'"]')))return false;
-    if((v==='cfg'||v==='mot'||v==='emp'||v==='pend')&&!isG()||v==='des'&&isG())return false;
+    if((v==='cfg'||v==='mot'||v==='emp'||v==='pend'||v==='pag')&&!isG()||v==='des'&&isG())return false;
     setView(v);
     if(m&&/^\d{4}-\d{2}$/.test(m)){dkMes=resMes=m;PF.mot.mes=PF.emp.mes=m;month=m;garantirMes(m).then(c=>{if(c)render()})}
     if(id&&(v==='mot'||v==='emp')&&/^[\w-]{1,40}$/.test(id))PF[v].id=id;
@@ -32,28 +32,28 @@ function urlRestaura(){
 }
 function render(){
   if(!eu)return;
-  if((view==='cfg'||view==='mais'||view==='mot'||view==='emp'||view==='pend')&&!isG()||view==='des'&&isG())view='res';
+  if((view==='cfg'||view==='mais'||view==='mot'||view==='emp'||view==='pend'||view==='pag')&&!isG()||view==='des'&&isG())view='res';
   document.querySelectorAll('section[id^="v-"]').forEach(x=>x.hidden=x.id!=='v-'+view);
   if(view==='meta'&&(isG()||!eu.motorista))view='res';
   { const pf0=isG()?'g':(eu.motorista?'m':'x');document.documentElement.setAttribute('data-perfil',pf0);try{localStorage.setItem('entregas_perfil',pf0)}catch(e){} if(window.__layout)window.__layout() }
-  { const T={res:'Início',mot:'Motorista',emp:'Empresas',dias:'Dias',rel:'Relatórios',cfg:'Configurações',conta:'Conta',meta:'Meta',mais:'Mais',pend:'Pendências',des:'Meu desempenho',ale:'Alertas'},pt=$('#ptit');if(pt)pt.textContent=T[view]||'' }
+  { const T={res:'Início',mot:'Motorista',emp:'Empresas',dias:'Dias',rel:'Relatórios',cfg:'Configurações',conta:'Conta',meta:'Meta',mais:'Mais',pend:'Pendências',pag:'Pagamentos',des:'Meu desempenho',ale:'Alertas'},pt=$('#ptit');if(pt)pt.textContent=T[view]||'' }
   { const ab=$('#add');if(ab)ab.hidden=!isG()&&!(meta.empresas||[]).length }
   document.querySelectorAll('#nav [data-v]').forEach(b=>{const v=b.dataset.v;b.hidden=isG()?(v==='dias'||v==='rel'||v==='meta'):(v==='mot'||v==='emp'||v==='mais')});
   const dk=typeof isDesk==='function'&&isDesk()&&DKV.includes(view);
   $('#cbtn').hidden=isG()&&dk;$('#mpill').hidden=dk||!(isG()&&(view==='res'||view==='mot'||view==='emp'||view==='dias'));{const dm=$('#dmes');if(dm)dm.hidden=!dk}{const dp=$('#dpills');if(dp&&!dk){dp.hidden=true;dp.innerHTML=''}}
   const metb=document.querySelector('#nav [data-v="meta"]');if(metb&&!isG())metb.hidden=!eu.motorista;
   const rm=document.querySelector('[data-rs="m"]');if(rm)rm.hidden=!isG();
-  document.querySelectorAll('#nav [data-v],#cbtn,#side [data-v]').forEach(b=>{const on=b.dataset.v===view||(b.dataset.v==='mais'&&isG()&&['cfg','conta','dias','rel','pend','ale'].includes(view))||(b.dataset.v==='res'&&(view==='des'||view==='ale'&&!isG()));b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
+  document.querySelectorAll('#nav [data-v],#cbtn,#side [data-v]').forEach(b=>{const on=b.dataset.v===view||(b.dataset.v==='mais'&&isG()&&['cfg','conta','dias','rel','pend','pag','ale'].includes(view))||(b.dataset.v==='res'&&(view==='des'||view==='ale'&&!isG()));b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
   pintaPend();
   if(dk){dkRender();urlGrava();return}
-  if(view==='res'||view==='des')renderRes();else if(view==='pend')renderPend();else if(view==='ale')renderAle();else if(view==='dias')renderDias();else if(view==='rel')fillRelMonths();else if(view==='conta')drawConta();else if(view==='meta')drawMeta();else if(view==='mot'||view==='emp')renderPf(view);;urlGrava()
+  if(view==='res'||view==='des')renderRes();else if(view==='pend')renderPend();else if(view==='pag')renderPag();else if(view==='ale')renderAle();else if(view==='dias')renderDias();else if(view==='rel')fillRelMonths();else if(view==='conta')drawConta();else if(view==='meta')drawMeta();else if(view==='mot'||view==='emp')renderPf(view);;urlGrava()
 }
 function setView(v){
   view=v;if(v==='res'||v==='des')resMes=hoje().slice(0,7);if(v==='mot'||v==='emp')PF[v].mes=hoje().slice(0,7);if(v==='meta')metaD=null;
   if(v==='cfg'){cfgS.eid=null;cfgS.ct='fech';openCfg()}
   if(v==='rel')syncRel();
   window.scrollTo(0,0);render();
-  { const b=document.querySelector('#nav [data-v="'+v+'"]'),t=b?b.textContent.trim():{cfg:'Configurações',conta:'Conta',dias:'Dias',rel:'Relatórios',pend:'Pendências',des:'Meu desempenho',ale:'Alertas'}[v];if(t)anunciar('Tela: '+t) }
+  { const b=document.querySelector('#nav [data-v="'+v+'"]'),t=b?b.textContent.trim():{cfg:'Configurações',conta:'Conta',dias:'Dias',rel:'Relatórios',pend:'Pendências',pag:'Pagamentos',des:'Meu desempenho',ale:'Alertas'}[v];if(t)anunciar('Tela: '+t) }
 }
 document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>setView(b.dataset.v));
 $('#mp-sel').onchange=()=>{const n=$('#mp-sel').value;
@@ -589,50 +589,51 @@ function fqRender(){
   const est=estadoMes(fqMes);
   if(est){dkCsvDados.fechamento=null;box.innerHTML=`<section class="pn fq">${cab}${est}</section>`;const b=$('#fq-csv');if(b)b.disabled=true;return}
   const {L,T}=fqLinhas(),vazio=!T.dias.length,per=fqPer(fqMes,fqQz),f=n=>dkNumCsv(n),qn=qNum(fqQz),cob=pagMesCoberto(fqMes);
-  // pago = valor informado (sem valor, o ganho bruto da quinzena); a pagar = ganho bruto de quem ainda não foi pago
-  let nPago=0,vPago=0;const pgDe=x=>x.R.dias.length&&cob?pagDe(x.id,fqMes,qn):null;
-  L.forEach(x=>{if(!x.R.dias.length)return;const p=pgDe(x);if(p){nPago++;vPago+=pagValor(p,x.R.s.ger)}});
-  const nCom=L.filter(x=>x.R.dias.length).length;
-  const stTxt=x=>{const p=pgDe(x);return !x.R.dias.length||!cob?'':p?'Pago em '+emBR(p.em):'A pagar'};
-  const tr=L.map(x=>{const s=x.R.s,tem=x.R.dias.length>0,p=pgDe(x);
-    const stc=!tem?'':!cob?'<span class="mut sm">—</span>':`<span class="fqw"><button type="button" class="ghost sm fqp${p?' on':''}" data-fq-pago="${esc(x.id)}" aria-pressed="${!!p}" aria-label="${p?'Pago em '+emBR(p.em)+'. Alterar o pagamento de ':'Marcar como pago: '}${esc(x.nome)}">${p?'Pago':'Marcar pago'}</button><span class="mut sm fqs">${p?'Pago em '+emBR(p.em)+' · '+brl(pagValor(p,s.ger)):'A pagar'}${p?'':previstoHtml(previstoDe(x.id,fqMes,qn))}</span></span>`;
+  // a baixa é por empresa e período; aqui aparece quanto dos dias desta quinzena já foi pago
+  const it=diasPag(),PT=pagTodos(),ST={};L.forEach(x=>{if(x.R.dias.length&&cob)ST[x.id]=CALC.situacao(it,PT,x.id,fqMes+(qn===1?'-01':'-16'),fqFim(fqMes,fqQz))});
+  const nCom=L.filter(x=>x.R.dias.length).length,nPago=Object.values(ST).filter(x=>x.estado==='pago').length,vPago=Object.values(ST).reduce((a,x)=>a+x.pago,0);
+  const stTxt=x=>{const p=ST[x.id];return !p?'':p.estado==='pago'?'Pago em '+emBR(p.em):p.estado==='parte'?'Pago em parte':'A pagar'};
+  const tr=L.map(x=>{const s=x.R.s,tem=x.R.dias.length>0,p=ST[x.id];
+    const stc=!tem?'':!cob?'<span class="mut sm">—</span>':`<span class="fqw"><span class="sel${p.estado==='pago'?' ok':''}">${p.estado==='pago'?ic('check','sm')+' ':''}${stTxt(x)}</span>${p.estado==='nada'?'':`<span class="mut sm fqs">${brl(p.pago)}${p.estado==='parte'?` pagos, faltam ${brl(p.falta)}`:''}</span>`}</span>`;
     return `<tr><td><b>${esc(x.nome)}</b>${tem?'':'<span class="mut sm"> · sem registros</span>'}</td><td class="r" data-l="Dias">${tem?s.dias:'—'}</td><td class="r" data-l="Pacotes">${tem?num(s.ent,0):'—'}</td><td class="r" data-l="Taxa">${tem?pct(s.suc):'—'}</td><td class="r" data-l="Bônus">${tem&&s.bonus?brl(s.bonus):'—'}</td><td class="r" data-l="Ganho bruto"><b>${tem?brl(s.ger):'—'}</b></td><td class="r fqst" data-l="Status">${stc}</td><td class="r">${tem?`<button type="button" class="ghost sm" data-fq-pdf="${esc(x.id)}" aria-label="PDF de ${esc(x.nome)}">PDF</button>`:''}</td></tr>`}).join('');
   const t=T.s;
-  const tot=vazio?'':`<tr class="tot"><td><b>Total</b></td><td class="r" data-l="Dias">${t.dias}</td><td class="r" data-l="Pacotes">${num(t.ent,0)}</td><td class="r" data-l="Taxa">${pct(t.suc)}</td><td class="r" data-l="Bônus">${t.bonus?brl(t.bonus):'—'}</td><td class="r" data-l="Ganho bruto"><b>${brl(t.ger)}</b></td><td class="r fqst" data-l="Status">${cob&&nPago?`<span class="fqs">${brl(vPago)} pagos</span>`:''}</td><td></td></tr>`;
+  const tot=vazio?'':`<tr class="tot"><td><b>Total</b></td><td class="r" data-l="Dias">${t.dias}</td><td class="r" data-l="Pacotes">${num(t.ent,0)}</td><td class="r" data-l="Taxa">${pct(t.suc)}</td><td class="r" data-l="Bônus">${t.bonus?brl(t.bonus):'—'}</td><td class="r" data-l="Ganho bruto"><b>${brl(t.ger)}</b></td><td class="r fqst" data-l="Status">${cob&&vPago?`<span class="fqs">${brl(vPago)} pagos</span>`:''}</td><td></td></tr>`;
   dkCsvDados.fechamento=vazio?null:{nome:`fechamento-${fqMes}-${fqQz}.csv`,cab:['Motorista','Dias','Pacotes','Taxa de sucesso','Bônus','Ganho bruto','Status','Valor pago'],
-    linhas:[...L.filter(x=>x.R.dias.length).map(x=>{const p=pgDe(x);return [x.nome,x.R.s.dias,x.R.s.ent,isNaN(x.R.s.suc)?'':f(x.R.s.suc*100)+'%',f(x.R.s.bonus||0),f(x.R.s.ger),stTxt(x),p?f(pagValor(p,x.R.s.ger)):'']}),['Total',t.dias,t.ent,isNaN(t.suc)?'':f(t.suc*100)+'%',f(t.bonus||0),f(t.ger),cob?`${nPago} de ${nCom} pagos`:'',cob?f(vPago):'']]};
+    linhas:[...L.filter(x=>x.R.dias.length).map(x=>{const p=ST[x.id];return [x.nome,x.R.s.dias,x.R.s.ent,isNaN(x.R.s.suc)?'':f(x.R.s.suc*100)+'%',f(x.R.s.bonus||0),f(x.R.s.ger),stTxt(x),p&&p.pago?f(p.pago):'']}),['Total',t.dias,t.ent,isNaN(t.suc)?'':f(t.suc*100)+'%',f(t.bonus||0),f(t.ger),cob?`${nPago} de ${nCom} pagos`:'',cob?f(vPago):'']]};
   box.innerHTML=`<section class="pn fq">${cab}<div class="mut" style="margin:0 0 8px" id="fq-per">${per}</div>`+(vazio?'<div class="mut">Sem registros nesta quinzena. Escolha outro mês ou quinzena.</div>'
     :(cob?passosHtml(L.filter(x=>x.R.dias.length)):'<div class="mut sm" style="margin:0 0 8px">O status de pagamento está disponível para os últimos 7 meses.</div>')
     +`<div class="tw"><table class="dt rs"><thead><tr><th scope="col" class="l">Motorista</th><th scope="col" class="r">Dias</th><th scope="col" class="r">Pacotes</th><th scope="col" class="r">Taxa de sucesso</th><th scope="col" class="r">Bônus</th><th scope="col" class="r">Ganho bruto</th><th scope="col" class="r">Status</th><th scope="col" class="r"><span class="sr">PDF</span></th></tr></thead><tbody>${tr}${tot}</tbody></table></div>`)+`</section>`;
   const b=$('#fq-csv');if(b)b.disabled=vazio;
 }
-/* pagamento da quinzena (gestor): marcar/desmarcar como pago, com valor pago opcional */
+/* baixa de um pagamento (gestor): marcar, mudar o valor ou desmarcar. g = item de pagLista(); p = baixa já feita */
 const qNum=qz=>qz==='q2'?2:1;
-const pagValor=(p,ganho)=>p&&p.valor!=null?+p.valor:ganho;
 let pgCtx=null;
-function pgAtualiza(L,mot,mes){
-  PAGTOS=PAGTOS.filter(p=>!(p.mot===mot&&p.mes===mes)).concat(L);if(ultBoot)ultBoot.pagamentos=PAGTOS;
-  try{const c=lerCache();if(c){c.pagamentos=PAGTOS;gravarCache(c)}}catch(e){}
+// guarda a resposta do servidor na tela e na cópia deste aparelho
+function pagGuarda(o){
+  if(o.pagEmp)PAGEMP=o.pagEmp;if(o.pagamentos)PAGTOS=o.pagamentos;
+  const f=b=>{if(b){b.pagEmp=PAGEMP;b.pagamentos=PAGTOS}};f(ultBoot);
+  try{const c=lerCache();if(c&&c!==ultBoot){f(c);gravarCache(c)}}catch(e){}
 }
-function abrirPagto(id){
-  const q=qNum(fqQz),R=relData(fqQz,fqMes,{t:'m',id,noAnt:1});if(!R.dias.length)return;
-  const p=pagDe(id,fqMes,q),nome=motNome(id);pgCtx={id,mes:fqMes,q,ger:R.s.ger};
+function abrirPagto(g,p){
+  const v0=p?pagoDe({...p,valor:null},diasPag())||0:g.falta,x=p||g,bruto=p&&p.valor!=null?null:v0;
+  const emp=p?(p.emp==null?'todas as empresas':(empsPag().find(e=>e.id===p.emp)||{}).nome||'Outra empresa'):g.nome,per=CALC.nomePeriodo(p?p.ini:g.ini,x.fim);
+  pgCtx={mot:x.mot,emp:p?p.emp:g.emp,g:g||null,p:p||null,txt:`${motNome(x.mot)}, ${emp}, ${per}`};
   $('#pg-t').textContent=p?'Pagamento registrado':'Marcar como pago';
-  $('#pg-txt').textContent=`${nome} · ${q}ª quinzena de ${mname(fqMes)} · ganho bruto ${brl(R.s.ger)}`+(p?` · pago em ${emBR(p.em)}`:'');
-  const v=$('#pg-valor');v.value=p&&p.valor!=null?pf(p.valor):'';v.placeholder=pf(R.s.ger);v.removeAttribute('aria-invalid');$('#pg-msg').textContent='';
+  $('#pg-txt').textContent=`${motNome(x.mot)} · ${emp} · ${per}`+(bruto!=null?` · ganho bruto ${brl(bruto)}`:'')+(p?` · pago em ${emBR(p.em)}`:'');
+  const v=$('#pg-valor');v.value=p&&p.valor!=null?pf(p.valor):'';v.placeholder=bruto!=null?pf(bruto):'Ganho bruto';v.removeAttribute('aria-invalid');$('#pg-msg').textContent='';
   $('#pg-ok').textContent=p?'Salvar valor':'Confirmar pago';
   const un=$('#pg-un');un.hidden=!p;un.textContent='Desmarcar';delete un.dataset.ok;
   $('#dlg-pg').showModal();v.focus();
 }
 async function gravarPagto(pago,valor){
   const c=pgCtx;if(!c)return;const b=$('#pg-ok'),u=$('#pg-un');b.disabled=u.disabled=true;$('#pg-msg').textContent='';
-  const body={mot:c.id,mes:c.mes,q:c.q,pago};if(pago&&valor!==undefined)body.valor=valor;
   try{
-    const r=await api('PUT','/pagamentos',body);
-    pgAtualiza(Array.isArray(r)?r:(r&&r.pagamentos)||[],c.id,c.mes);
-    $('#dlg-pg').close();aviso(pago?'Pagamento registrado: '+motNome(c.id)+', '+c.q+'ª quinzena.':'Pagamento desmarcado: '+motNome(c.id)+', '+c.q+'ª quinzena.');
-    anunciar(pago?'Quinzena marcada como paga':'Pagamento desmarcado');
-    if(view==='rel')fqRender();else render();
+    if(c.p&&c.emp==null){ // baixa antiga, da quinzena inteira
+      const body={mot:c.mot,mes:c.p.mes,q:c.p.q,pago};if(pago)body.valor=valor;
+      const r=await api('PUT','/pagamentos',body);pagGuarda({pagamentos:PAGTOS.filter(p=>!(p.mot===c.mot&&p.mes===c.p.mes)).concat(r.pagamentos||[])});
+    }else{const itens=c.g?CALC.itensBaixa(c.g,valor):[{mot:c.mot,emp:c.emp,ini:c.p.ini,fim:c.p.fim,...(pago?{valor,alterar:true}:{})}];pagGuarda(await api('PUT','/pagamentos/empresa',{pago,itens}))}
+    $('#dlg-pg').close();aviso((pago?'Pagamento registrado: ':'Pagamento desmarcado: ')+c.txt+'.');
+    render();
   }catch(e){$('#pg-msg').textContent=e.tipo==='rede'?'Sem conexão. O pagamento não foi gravado: tente de novo quando a conexão voltar.':errMsg(e)}
   finally{b.disabled=u.disabled=false}
 }
@@ -642,11 +643,10 @@ $('#pg-ok').onclick=()=>{
   const t=$('#pg-valor').value.trim(),v=parseBR(t);
   if(t!==''&&(!(v>=0)||v>1e6||!/\d/.test(t))){$('#pg-msg').textContent='Valor pago inválido. Use um valor entre 0 e 1.000.000,00 ou deixe em branco.';$('#pg-valor').setAttribute('aria-invalid','true');return}
   $('#pg-valor').removeAttribute('aria-invalid');
-  const ja=pgCtx&&pagDe(pgCtx.id,pgCtx.mes,pgCtx.q);
+  const ja=pgCtx&&pgCtx.p;
   gravarPagto(true,t===''?(ja?null:undefined):v);
 };
 $('#pg-un').onclick=ev=>{const b=ev.currentTarget;if(!b.dataset.ok){b.dataset.ok='1';b.textContent='Confirmar desmarcação';return}gravarPagto(false)};
-document.addEventListener('click',ev=>{const b=ev.target.closest&&ev.target.closest('[data-fq-pago]');if(b)abrirPagto(b.dataset.fqPago)});
 document.addEventListener('change',ev=>{
   const t=ev.target;if(!t||(t.id!=='fq-mes'&&t.id!=='fq-qz'))return;
   if(t.id==='fq-mes')fqMes=t.value;else fqQz=t.value;

@@ -514,7 +514,7 @@ details.nr summary{min-height:44px;display:flex;align-items:center;cursor:pointe
 /* p74: pagamento da quinzena, selos e Últimos 6 meses */
 .sel{display:inline-block;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;background:var(--seg);color:var(--tx);white-space:normal}
 .sel.ok{background:var(--okbg);color:var(--okt)}
-.fqst{white-space:normal}.fqw{display:inline-flex;flex-direction:column;align-items:flex-end;gap:4px}.fqp.on{background:var(--okbg);color:var(--okt)}
+.fqst{white-space:normal}.fqw{display:inline-flex;flex-direction:column;align-items:flex-end;gap:4px}
 .pn.s6 .ph{flex-wrap:wrap}
 
 /* p75: cartão "Comece por aqui" (primeiro uso do gestor) */
@@ -786,8 +786,8 @@ html[data-layout=desk][data-side=min] #side .sb .pdn{position:absolute;top:3px;r
 .pcd .lnk{min-height:44px;padding:0 4px;border:0;background:none;color:var(--act);font-weight:600}
 .pcd ul{list-style:none;margin:0;padding:0}
 .pcd li{padding:10px 0;border-top:1px solid var(--bd);font-size:14px}
-#v-pend:not([hidden]){display:flex;flex-direction:column;gap:var(--gap)}
-#v-pend>*{margin:0}
+#v-pend:not([hidden]),#v-pag:not([hidden]){display:flex;flex-direction:column;gap:var(--gap)}
+#v-pend>*,#v-pag>*{margin:0}
 .pdg .bdg{background:var(--seg);color:var(--tx);border-radius:999px;padding:3px 9px;font-size:12px;font-weight:700}
 .pdi{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s4);padding:var(--s3) 0;border-top:1px solid var(--bd)}
 .pdt{flex:1 1 240px;min-width:0;overflow-wrap:anywhere}.pdt .mut{font-size:14px;margin-top:2px}
@@ -893,4 +893,6 @@ html:not([data-layout=desk]) .tabs.t1 .tg{grid-column:1/-1}
 .epg{padding:12px;margin-top:var(--s3);border:1px solid var(--bd);min-width:0}
 .epg legend{float:left;width:100%;padding:0;font-weight:700}.epg legend+*{clear:both}
 .epg .f2{grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;margin:var(--s2) 0}
+.epg .f2 .tudo{grid-column:1/-1}.epg>label{margin-top:var(--s2)}.epg select,.epg input{width:100%}
+.pgr{display:grid;grid-template-columns:1fr 1fr;gap:var(--s3)}.pgr b{font:700 22px/1.3 var(--fh)}
 .pgp{font-size:13px}.pgp.at{color:var(--bad);font-weight:600}

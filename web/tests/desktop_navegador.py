@@ -43,7 +43,7 @@ with sync_playwright() as p:
     pg.click('#side [data-v=res]');pg.wait_for_timeout(150)
     assert pg.is_visible('#dmes') and not pg.is_visible('#mpill'),'mês global na barra superior'
     # Início (layout Híbrido): menu em dois grupos, atalhos de empresa na barra, destaque + indicadores, alertas, gráfico combinado, faixa de dias, rankings
-    assert pg.locator('#side .sgrp').count()==2 and pg.locator('#side .snav .sb').count()==8,'menu: Início/Motorista/Empresas + grupos Acompanhamento e Ajustes'
+    assert pg.locator('#side .sgrp').count()==2 and pg.locator('#side .snav .sb').count()==9,'menu: Início/Motorista/Empresas + grupos Acompanhamento e Ajustes'
     assert pg.is_visible('#dpills') and pg.locator('#dpills [data-dx-comp]').count()==4,'atalhos de empresa na barra superior'
     assert pg.locator('#v-res .hero.dkh').count()==1 and pg.locator('#v-res .kbar .kb').count()==4,'destaque escuro + 4 indicadores'
     assert pg.locator('#v-res .alc .ala').count()==1 and pg.is_visible('#v-res .alc [data-ir=ale]'),'cartão de alertas'
@@ -148,12 +148,12 @@ with sync_playwright() as p:
         assert e5==[],e5
     for w in (768,1100,1280):
         pg5,e5=abrir(b,True,w,900);pg5.evaluate("setView('rel')");pg5.wait_for_timeout(350)
-        r=pg5.evaluate("""()=>{const iw=innerWidth,bs=[...document.querySelectorAll('#fq [data-fq-pago],#fq [data-fq-pdf]')].map(x=>x.getBoundingClientRect());const tw=document.querySelector('#fq .tw');
+        r=pg5.evaluate("""()=>{const iw=innerWidth,bs=[...document.querySelectorAll('#fq [data-fq-pdf]')].map(x=>x.getBoundingClientRect());const tw=document.querySelector('#fq .tw');
           return {n:bs.length,fora:bs.filter(r=>r.left<0||r.right>iw||r.width<1).length,corte:tw.scrollWidth>tw.clientWidth+1,pag:document.documentElement.scrollWidth>iw}}""")
-        assert r['n']>=6 and r['fora']==0 and not r['corte'] and not r['pag'],'fechamento da quinzena a %dpx: %s'%(w,r)
+        assert r['n']>=3 and r['fora']==0 and not r['corte'] and not r['pag'],'fechamento da quinzena a %dpx: %s'%(w,r)
         assert e5==[],e5
     pg5,e5=abrir(b,True,390,844)
-    for v in ('res','rel','dias','pend'):
+    for v in ('res','rel','dias','pend','pag'):
         pg5.evaluate("setView(%r)"%v);pg5.wait_for_timeout(250)
         peq=pg5.evaluate("[...document.querySelectorAll('#nav .tb:not([hidden]),.tabs button,#fq-csv,.seg button,.pcd button,.pdg button')].filter(x=>x.offsetParent&&x.getBoundingClientRect().height<43.5).map(x=>x.textContent.trim()+':'+Math.round(x.getBoundingClientRect().height))")
         assert not peq,'alvos de toque menores que 44 px em %s: %s'%(v,peq)

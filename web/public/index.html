@@ -77,6 +77,7 @@
     <div class="sgrp">Acompanhamento</div>
     <button type="button" class="sb" data-v="ale"><svg class="ic o" aria-hidden="true" focusable="false"><use href="#i-ideia"/></svg><svg class="ic f" aria-hidden="true" focusable="false"><use href="#i-ale-f"/></svg>Alertas<span class="pdn" data-aln hidden></span></button>
     <button type="button" class="sb" data-v="pend"><svg class="ic o" aria-hidden="true" focusable="false"><use href="#i-pend"/></svg><svg class="ic f" aria-hidden="true" focusable="false"><use href="#i-pend-f"/></svg>Pendências<span class="pdn" data-pdn hidden></span></button>
+    <button type="button" class="sb" data-v="pag"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-wallet"/></svg>Pagamentos</button>
     <button type="button" class="sb" data-v="dias"><svg class="ic o" aria-hidden="true" focusable="false"><use href="#i-cal"/></svg><svg class="ic f" aria-hidden="true" focusable="false"><use href="#i-cal-f"/></svg>Dias</button>
     <button type="button" class="sb" data-v="rel"><svg class="ic o" aria-hidden="true" focusable="false"><use href="#i-doc"/></svg><svg class="ic f" aria-hidden="true" focusable="false"><use href="#i-doc-f"/></svg>Relatórios</button>
     <div class="sgrp">Ajustes</div>
@@ -105,6 +106,7 @@
 
   <section id="v-des" hidden></section>
   <section id="v-pend" hidden></section>
+  <section id="v-pag" hidden></section>
   <section id="v-ale" hidden></section>
 
   <section id="v-dias" hidden>
@@ -150,7 +152,8 @@
     <div class="mgrp">Acompanhamento</div>
     <div class="card" style="padding:4px 14px">
       <button type="button" class="mrow" data-v="ale"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-ideia"/></svg><div><b>Alertas</b><div class="mut">Resumo do dia, o que mudou e mensagens aos motoristas</div></div><span class="pdn" data-aln hidden></span><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button>
-      <button type="button" class="mrow" data-v="pend"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-pend"/></svg><div><b>Pendências</b><div class="mut">Pedidos, dias para conferir e quinzenas a pagar</div></div><span class="pdn" data-pdn hidden></span><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button>
+      <button type="button" class="mrow" data-v="pend"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-pend"/></svg><div><b>Pendências</b><div class="mut">Pedidos, dias para conferir e pagamentos a fazer</div></div><span class="pdn" data-pdn hidden></span><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button>
+      <button type="button" class="mrow" data-v="pag"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-wallet"/></svg><div><b>Pagamentos</b><div class="mut">O que falta pagar, o que vem a seguir e o que já foi pago</div></div><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button>
       <button type="button" class="mrow" data-v="dias"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-cal"/></svg><div><b>Dias</b><div class="mut">Registros do mês: abrir, editar e excluir</div></div><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button>
       <button type="button" class="mrow" data-v="rel"><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-doc"/></svg><div><b>Relatórios</b><div class="mut">PDF, Excel e planilha do período</div></div><svg class="ic " aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button>
     </div>
@@ -185,12 +188,10 @@
           <div class="mut" id="e_mots" style="margin-top:6px"></div>
         </div>
         <fieldset class="card epg">
-          <legend>Datas de pagamento</legend>
-          <div class="mut">Em que dia do mês esta empresa paga cada quinzena.</div>
-          <div class="f2">
-            <div><label for="e_pg1">1ª quinzena (1 a 15)</label><input type="text" id="e_pg1" inputmode="numeric" maxlength="2" placeholder="Dia. Ex.: 5" autocomplete="off" aria-describedby="e_pgx"></div>
-            <div><label for="e_pg2">2ª quinzena (16 ao fim)</label><input type="text" id="e_pg2" inputmode="numeric" maxlength="2" placeholder="Dia. Ex.: 20" autocomplete="off" aria-describedby="e_pgx"></div>
-          </div>
+          <legend>Regra de pagamento</legend>
+          <label for="e_pgt">Como esta empresa paga</label>
+          <select id="e_pgt"><option value="sem">Por semana</option><option value="qui">Por quinzena</option><option value="mes">Por mês</option><option value="dias">Outro intervalo de dias</option></select>
+          <div id="e_pgf"></div>
           <div class="mut" id="e_pgx" aria-live="polite"></div>
         </fieldset>
         <div class="sub">

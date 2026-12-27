@@ -11,7 +11,8 @@ CREATE TABLE IF NOT EXISTS usuarios (
 CREATE TABLE IF NOT EXISTS empresas (
   id TEXT PRIMARY KEY, nome TEXT NOT NULL, un REAL NOT NULL DEFAULT 0, fx REAL NOT NULL DEFAULT 0,
   meta_ganho REAL NOT NULL DEFAULT 0, meta_suc REAL NOT NULL DEFAULT 0, ordem INTEGER NOT NULL DEFAULT 0,
-  pg1 INTEGER NOT NULL DEFAULT 0, pg2 INTEGER NOT NULL DEFAULT 0); -- dia do pagamento da 1ª e da 2ª quinzena (0 = não informado)
+  pg1 INTEGER NOT NULL DEFAULT 0, pg2 INTEGER NOT NULL DEFAULT 0, -- dia do pagamento da 1ª e da 2ª quinzena (0 = não informado)
+  pag TEXT NOT NULL DEFAULT ''); -- outra regra de pagamento, em JSON ('' = quinzenal)
 
 CREATE TABLE IF NOT EXISTS empresa_regras (
   empresa_id TEXT NOT NULL REFERENCES empresas(id) ON DELETE CASCADE, ord INTEGER NOT NULL,
@@ -82,6 +83,11 @@ CREATE TABLE IF NOT EXISTS pagamentos (usuario_id TEXT NOT NULL, mes TEXT NOT NU
   pago_em TEXT NOT NULL DEFAULT (datetime('now')), por_id TEXT, PRIMARY KEY (usuario_id, mes, q));
 
 CREATE INDEX IF NOT EXISTS ix_pag_mes ON pagamentos(mes);
+-- baixa por empresa e período (cada empresa tem a sua regra); `pagamentos` guarda as baixas por quinzena inteira
+CREATE TABLE IF NOT EXISTS pagamentos_empresa (
+  usuario_id TEXT NOT NULL, empresa_id TEXT NOT NULL, ini TEXT NOT NULL, fim TEXT NOT NULL, valor REAL, bruto REAL,
+  pago_em TEXT NOT NULL DEFAULT (datetime('now')), por_id TEXT, PRIMARY KEY (usuario_id, empresa_id, ini, fim));
+CREATE INDEX IF NOT EXISTS ix_page_fim ON pagamentos_empresa(fim);
 
 -- Gatilhos de limites (mesmos da migração 0003 e de server/esquema.js; só olham linhas novas ou alteradas).
 CREATE TRIGGER IF NOT EXISTS trg_dias_limites_i BEFORE INSERT ON dias

@@ -54,7 +54,8 @@ export function Mais() {
       <Menu grupos={[
         ['Acompanhamento', [
           { icone: 'ideia', titulo: 'Alertas', sub: 'Resumo do dia, o que mudou e mensagens aos motoristas', rota: { tela: 'alertas' }, aviso: app.alertas.length },
-          { icone: 'pendencias', titulo: 'Pendências', sub: 'Pedidos, dias para conferir e quinzenas a pagar', rota: { tela: 'pendencias' }, aviso: app.pendencias.total },
+          { icone: 'pendencias', titulo: 'Pendências', sub: 'Pedidos, dias para conferir e pagamentos a fazer', rota: { tela: 'pendencias' }, aviso: app.pendencias.total },
+          { icone: 'carteira', titulo: 'Pagamentos', sub: 'O que falta pagar, o que vem a seguir e o que já foi pago', rota: { tela: 'pagamentos' } },
           { icone: 'dias', titulo: 'Dias', sub: 'Registros do mês: abrir, editar e excluir', rota: { tela: 'dias' } },
           { icone: 'relatorios', titulo: 'Relatórios', sub: 'PDF, Excel e planilha do período', rota: { tela: 'relatorios' } },
           { icone: 'cadeado', titulo: 'Fechamento da quinzena', sub: 'Uma linha por motorista: dias, pacotes, taxa, bônus e ganho', rota: { tela: 'quinzena' } },

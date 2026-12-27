@@ -50,7 +50,7 @@ async function abrir(email, { modo = 'ok', storage, session, desk } = {}) {
   } });
   const w = dom.window, d = w.document;
   await sleep(150);
-  const ev = (el, t) => el.dispatchEvent(new w.Event(t));
+  const ev = (el, t) => el.dispatchEvent(new w.Event(t, { bubbles: true }));
   const type = (el, v) => { el.value = v; ev(el, 'input') };
   const btn = (root, t) => [...root.querySelectorAll('button')].find((b) => b.textContent === t);
   const q = (s) => d.querySelector(s);
@@ -450,7 +450,7 @@ await T('gestor: Dias e Relatórios em Mais; seções Motorista e Empresas', asy
   assert.deepEqual(vis, ['res', 'mot', 'emp', 'mais'], 'barra do gestor');
   assert.deepEqual([...G4.d.querySelectorAll('#nav .tb')].filter((b) => !b.hidden).map((b) => b.textContent.trim()), ['Início', 'Motorista', 'Empresas', 'Mais']);
   G4.view('mais'); await sleep(20);
-  assert.deepEqual([...G4.d.querySelectorAll('#v-mais .mrow b')].map((b) => b.textContent), ['Alertas','Pendências', 'Dias', 'Relatórios', 'Configurações']);
+  assert.deepEqual([...G4.d.querySelectorAll('#v-mais .mrow b')].map((b) => b.textContent), ['Alertas','Pendências', 'Pagamentos', 'Dias', 'Relatórios', 'Configurações']);
   G4.q('#v-mais [data-v=dias]').click(); await sleep(20); assert.equal(G4.q('#v-dias').hidden, false); assert.ok(G4.q('#nav [data-v=mais]').classList.contains('on'), 'Mais fica ativo em Dias');
   G4.view('mais'); G4.q('#v-mais [data-v=rel]').click(); await sleep(20); assert.equal(G4.q('#v-rel').hidden, false); assert.ok(G4.q('#nav [data-v=mais]').classList.contains('on'));
   // Motorista
@@ -599,14 +599,22 @@ await T('"hoje" segue o fuso de Brasília e o relógio do servidor', async () =>
   assert.equal(G.js('(()=>{const a=SKEW;SKEW=14*3600e3;const h=hoje();SKEW=a;return h})()'), '2026-12-02', 'relógio do aparelho atrasado é corrigido pelo servidor');
 });
 await T('cadastro de empresa: datas de pagamento são gravadas, validadas e aparecem no resumo', async () => {
-  const G = await abrir('chefe@x.com'), edita = async () => { G.view('cfg'); G.tab('ct', 'emp'); await sleep(20); if (!G.q('#e_pg1').offsetParent && G.q('#l-emp button')) G.q('#l-emp button').click(); await sleep(20); };
+  const G = await abrir('chefe@x.com'), edita = async () => { G.view('cfg'); G.tab('ct', 'emp'); await sleep(20); if (G.q('#l-emp button')) G.q('#l-emp button').click(); await sleep(20); };
   const salvar = async () => { G.js('aplicarCfg()'); await sleep(150); };
-  await edita(); assert.equal(G.q('#e_pg1').value, ''); G.type(G.q('#e_pg1'), '45'); assert.equal(G.q('#e_pg1').getAttribute('aria-invalid'), 'true');
-  const id = G.js('cfgS.eid'); await salvar(); assert.equal(G.js(`meta.empresas.find(e=>e.id==='${id}').pg1||0`), 0, 'dia 45 não grava');
-  G.type(G.q('#e_pg1'), '5'); G.type(G.q('#e_pg2'), '20'); assert.match(G.q('#e_pgx').textContent, /De 1 a 15\/12: pagamento em 05\/01\/2027\. De 16 a 31\/12: pagamento em 20\/01\/2027\./);
+  await edita(); assert.equal(G.q('#e_pg1').value, ''); G.type(G.q('#e_pg1'), '45');
+  const id = G.js('cfgS.eid'); assert.equal(G.q('#e_pg1').getAttribute('aria-invalid'), 'true', G.q('#e_pg1').value+G.q('#e_pgx').textContent); await salvar(); assert.equal(G.js(`meta.empresas.find(e=>e.id==='${id}').pg1||0`), 0, 'dia 45 não grava');
+  G.type(G.q('#e_pg1'), '5'); G.type(G.q('#e_pg2'), '20'); assert.match(G.q('#e_pgx').textContent, /De 01\/12 a 15\/12: pagamento em 05\/01\. De 16\/12 a 31\/12: pagamento em 20\/01\./);
   await salvar(); assert.equal(JSON.stringify(G.js(`(()=>{const e=meta.empresas.find(e=>e.id==='${id}');return [e.pg1,e.pg2]})()`)), '[5,20]');
   const B = await abrir('chefe@x.com'); assert.equal(B.js(`meta.empresas.find(e=>e.id==='${id}').pg2`), 20, 'gravado no servidor');
-  B.view('cfg'); B.tab('ct', 'emp'); await sleep(20); assert.match(B.q('#l-emp').textContent, /Pagamento: 1ª quinzena no dia 5, 2ª no dia 20/);
+  B.view('cfg'); B.tab('ct', 'emp'); await sleep(20); assert.match(B.q('#l-emp').textContent, /Pagamento quinzenal, 1ª no dia 5 e 2ª no dia 20/);
+  // outras regras: os campos mudam com o tipo, a prévia mostra as datas, faltando campo não salva
+  const tipo = async (E, t) => { const x = E.q('#e_pgt'); x.value = t; E.ev(x, 'change'); await sleep(10); }, regra = async () => G.js(`JSON.stringify(ultBoot.config.empresas.find(e=>e.id==='${id}').pag)`);
+  await edita(); assert.equal(G.q('#e_pgt').value, 'qui'); await tipo(G, 'sem'); assert.match(G.q('#e_pgx').textContent, /De 29\/11 a 05\/12: pagamento em 11\/12\. De 06\/12 a 12\/12: pagamento em 18\/12\./); G.q('#e_pgs').value = '3'; G.ev(G.q('#e_pgs'), 'input'); assert.match(G.q('#e_pgx').textContent, /pagamento em 09\/12/);
+  await salvar(); assert.equal(await regra(), '{"t":"sem","fecha":6,"dia":3,"mais":0}');
+  await edita(); await tipo(G, 'mes'); assert.match(G.q('#e_pgx').textContent, /Informe em que dia do mês/); assert.equal(G.q('#e_pgx').classList.contains('neg'), false, 'vazio ainda não é erro'); await salvar(); assert.match(await regra(), /"sem"/, 'faltando o dia não salva'); assert.equal(G.d.activeElement.id, 'e_pgd');
+  await tipo(G, 'sem'); assert.equal(G.q('#e_pgs').value, '3', 'voltar ao tipo anterior mantém o que foi escolhido'); await tipo(G, 'mes'); G.type(G.q('#e_pgd'), '10'); assert.match(G.q('#e_pgx').textContent, /De 01\/12 a 31\/12: pagamento em 10\/01/); await salvar(); assert.equal(await regra(), '{"t":"mes","fecha":31,"dia":10}');
+  await edita(); await tipo(G, 'dias'); G.type(G.q('#e_pgn'), '10'); G.type(G.q('#e_pga'), '0'); G.type(G.q('#e_pgi'), '2026-12-01'); assert.match(G.q('#e_pgx').textContent, /De 01\/12 a 10\/12: pagamento em 10\/12/); await salvar(); assert.equal(await regra(), '{"t":"dias","cada":10,"ini":"2026-12-01","apos":0}');
+  await edita(); await tipo(G, 'qui'); await salvar(); assert.equal(await regra(), 'null');
 });
 await T('Usuários: empresas liberadas em lista suspensa; metas empilhadas', async () => {
   const G6 = await abrir('chefe@x.com'); G6.view('cfg'); await sleep(20); G6.tab('ct', 'mot'); await sleep(20);
@@ -762,20 +770,25 @@ await T('A) meta pessoal: migra a do aparelho uma vez, salva no servidor, guarda
 });
 await T('B) pagamento: gestor marca/desmarca no Fechamento (valor opcional, totais, CSV com Status); motorista vê selos', async () => {
   const X = await abrir('chefe@x.com'); X.view('rel'); await sleep(40);
-  const btn = X.q('#fq [data-fq-pago]'); assert.ok(btn, 'botão Pago por motorista'); assert.match(btn.textContent, /Marcar pago/); assert.match(X.q('#fq').textContent, /A pagar/);
-  const mot = btn.dataset.fqPago; btn.click(); assert.equal(X.q('#dlg-pg').open, true); assert.match(X.q('#pg-ok').textContent, /Confirmar pago/);
+  assert.match(X.q('#fq').textContent, /A pagar/); const emp = X.js('empresas()[0].id'), mot = X.js('meta.motoristas[0].id');
+  X.js(`(()=>{docs={};docs['2026-11-10']={['${mot}']:{ent:20,fal:0,gan:40,dep:0,hr:4,desp:[],bonL:[],rotas:[{emp:'${emp}',mot:'${mot}',ent:20,fal:0,un:2}]}};rebuild();setView('pag');return 1})()`);
+  const linha = () => [...X.d.querySelectorAll('#v-pag .pdi')].find((l) => /1ª quinzena de novembro/.test(l.textContent)); assert.match(linha().textContent, /R\$.40,00 · 1 dia/);
+  X.btn(linha(), 'Marcar como pago').click(); assert.equal(X.q('#dlg-pg').open, true); assert.match(X.q('#pg-ok').textContent, /Confirmar pago/); assert.match(X.q('#pg-txt').textContent, /1ª quinzena de novembro · ganho bruto R\$.40,00/);
   X.type(X.q('#pg-valor'), 'abc'); X.q('#pg-ok').click(); assert.match(X.q('#pg-msg').textContent, /inválido/);
   X.type(X.q('#pg-valor'), '123,45'); X.q('#pg-ok').click(); await sleep(150);
-  assert.equal(X.q('#dlg-pg').open, false); const r = X.q(`#fq [data-fq-pago="${mot}"]`); assert.equal(r.getAttribute('aria-pressed'), 'true'); assert.match(X.q('#fq').textContent, /Pago em \d\d\/\d\d/); assert.match(X.q('#fq tr.tot').textContent, /R\$.* pagos/);
-  const csv = X.js('dkCsvDados.fechamento'); assert.ok(csv.cab.includes('Status')); assert.ok(csv.linhas.some((l) => /^Pago em/.test(l[csv.cab.indexOf('Status')]) && l[csv.cab.indexOf('Valor pago')] === '123,45'));
-  assert.equal((await bootDe('chefe@x.com')).pagamentos.length, 1);
-  r.click(); assert.equal(X.q('#pg-un').hidden, false); X.q('#pg-un').click(); assert.match(X.q('#pg-un').textContent, /Confirmar/); X.q('#pg-un').click(); await sleep(150);
-  assert.equal((await bootDe('chefe@x.com')).pagamentos.length, 0); assert.match(X.q(`#fq [data-fq-pago="${mot}"]`).textContent, /Marcar pago/);
+  assert.equal(X.q('#dlg-pg').open, false); const b1 = (await bootDe('chefe@x.com')).pagEmp; assert.deepEqual([b1.length, b1[0].emp, b1[0].ini, b1[0].fim, b1[0].valor], [1, emp, '2026-11-01', '2026-11-15', 123.45]);
+  assert.match(linha().textContent, /R\$.123,45 · pago em \d\d\/\d\d/); X.js("(setView('rel'),fqMes='2026-11',fqQz='q1',fqRender(),1)"); assert.match(X.q('#fq tr.tot').textContent, /R\$.123,45 pagos/);
+  const csv = X.js('dkCsvDados.fechamento'); assert.ok(csv.linhas.some((l) => /^Pago em/.test(l[csv.cab.indexOf('Status')]) && l[csv.cab.indexOf('Valor pago')] === '123,45'));
+  X.view('pag'); X.btn(linha(), 'Alterar').click(); assert.equal(X.q('#pg-valor').value, '123,45'); X.type(X.q('#pg-valor'), ''); X.q('#pg-ok').click(); await sleep(150); assert.equal((await bootDe('chefe@x.com')).pagEmp[0].valor, null, 'em branco volta ao ganho bruto');
+  X.btn(linha(), 'Alterar').click(); assert.equal(X.q('#pg-un').hidden, false); X.q('#pg-un').click(); assert.match(X.q('#pg-un').textContent, /Confirmar/); X.q('#pg-un').click(); await sleep(150);
+  assert.equal((await bootDe('chefe@x.com')).pagEmp.length, 0); assert.ok(X.btn(linha(), 'Marcar como pago'));
+  // baixa antiga, da quinzena inteira: aparece em Pagos e pode ser desfeita
+  await X.js(`api('PUT','/pagamentos',{mot:'${mot}',mes:'2026-11',q:1,pago:true}).then(r=>{PAGTOS=r.pagamentos;render()})`); assert.match(linha().textContent, /todas as empresas/); X.btn(linha(), 'Alterar').click(); X.q('#pg-un').click(); X.q('#pg-un').click(); await sleep(150); assert.equal((await bootDe('chefe@x.com')).pagamentos.length, 0);
   // selos do motorista
   const V = await abrir('joao@x.com'); await sleep(60); const id = V.js('eu.id');
-  V.js(`(PAGTOS=[{mot:'${id}',mes:hoje().slice(0,7),q:1,valor:null,em:'2026-12-01 15:00:00',por:'x'}],1)`);
-  assert.match(V.js(`seloPag('${id}',hoje().slice(0,7),1,false)`), /Quinzena paga em 01\/12/); assert.match(V.js(`seloPag('${id}',hoje().slice(0,7),2,false)`), />A receber</);
-  V.js("setView('des')"); assert.match(V.q('#v-des').textContent, /Quinzenas do mês/); assert.match(V.q('#v-des').textContent, /Quinzena paga em 01\/12/);
+  V.js(`(PAGTOS=[{mot:'${id}',mes:hoje().slice(0,7),q:1,valor:null,em:'2026-12-01 15:00:00',por:'x'}],docs['2026-12-16']={['${id}']:{ent:1,fal:0,gan:2,rotas:[],bonL:[],desp:[],dep:0,hr:1}},rebuild(),1)`);
+  assert.match(V.js(`seloPag('${id}',hoje().slice(0,7),1,false)`), /Pago em 01\/12/); assert.match(V.js(`seloPag('${id}',hoje().slice(0,7),2,false)`), />A receber</);
+  V.js("setView('des')"); assert.match(V.q('#v-des').textContent, /Quinzenas do mês/); assert.match(V.q('#v-des').textContent, /Pago em 01\/12/);
   assert.match(V.js(`relData('q1',hoje().slice(0,7),{t:'m',id:'${id}'}).status`), /Pago em 01\/12/);
 });
 await T('C) Últimos 6 meses: gestor (filtro de empresa) e motorista; carregamento, erro e acessibilidade', async () => {
@@ -1239,7 +1252,7 @@ await T('p87 A receber: atual em andamento, anteriores com selo e valor pago, to
   const X = await abrir('joao@x.com'); await sleep(60);
   X.js(`(()=>{const id=eu.id,d=(g,e)=>({ent:e,fal:0,gan:g,dep:0,hr:4,desp:[],bonL:[],rotas:[]});docs={'2026-12-01':{[id]:d(100,10)},'2026-11-20':{[id]:d(200,20)},'2026-11-05':{[id]:d(300,30)}};PAGTOS=[{mot:id,mes:'2026-11',q:1,valor:280,em:'2026-11-20 15:00:00',por:'x'}];rebuild();render();return 1})()`);
   const c = X.q('#v-res .rcb'), t = c.textContent.replace(/\u00a0/g, ' '); assert.match(c.querySelector('.rcv').textContent, /300,00/);
-  assert.match(t, /1ª quinzena de dezembro · em andamento1 dia · 10 pacotesR\$ 100,00/); assert.match(t, /2ª quinzena de novembroA receberR\$ 200,00/); assert.match(t, /1ª quinzena de novembro\s*Pago em 20\/11R\$ 280,00/); assert.match(t, /Ganho bruto: pacotes, valor fixo e bônus\.$/);
+  assert.match(t, /Outra empresa1ª quinzena de dezembro · em andamentoR\$ 100,00/); assert.match(t, /2ª quinzena de novembroA receberR\$ 200,00/); assert.match(t, /1ª quinzena de novembro\s*Pago em 20\/11R\$ 280,00/); assert.match(t, /Ganho bruto: pacotes, valor fixo e bônus\.$/);
 });
 await T('p87 Início curto: quatro cartões; Meu desempenho tem o resto, abre pela URL e volta', async () => {
   const X = await abrir('joao@x.com'); await sleep(60); const v = X.q('#v-res');
@@ -1252,17 +1265,16 @@ await T('p87 Início curto: quatro cartões; Meu desempenho tem o resto, abre pe
 });
 // dados de teste das pendências: um dia fora do padrão gravado no servidor, para conferir de verdade
 const montaPend = `(()=>{const m=meta.motoristas[0].id,d=(e,h)=>({ent:e,fal:0,gan:e*2,dep:0,hr:h,desp:[],bonL:[],rotas:[{emp:empresas()[0].id,mot:m,ent:e,fal:0,un:2,ini:'08:00',fim:'12:00'}]});
-  docs={};VER={};['02','03','04','05','06','07'].forEach(x=>docs['2026-11-'+x]={[m]:d(100,5)});docs['2026-11-10']={[m]:d(400,5)};Object.keys(docs).forEach(k=>VER[m+'|'+k]=7);PAGTOS=[];PEDIDOS=[{id:'p1',mot:m,data:'2026-11-12',motivo:'<b>teste</b>',status:'aberto'}];fech.fechados=[];ultBoot.conferidos=[];rebuild();render();return m})()`;
+  docs={};VER={};['02','03','04','05','06','07'].forEach(x=>docs['2026-11-'+x]={[m]:d(100,5)});docs['2026-11-10']={[m]:d(400,5)};Object.keys(docs).forEach(k=>VER[m+'|'+k]=7);PAGTOS=[];PEDIDOS=[{id:'p1',mot:m,data:'2026-11-12',motivo:'<b>teste</b>',status:'aberto'}];fech.fechados=[];ultBoot.conferidos=[];PAGEMP=[];rebuild();render();return m})()`;
 await T('p87 Pendências: quatro grupos, contador, cartão com três, sem repetir em Precisa de atenção, vazio', async () => {
   const X = await abrir('chefe@x.com'); await sleep(60); const m = X.js(montaPend), P = JSON.parse(X.js('JSON.stringify(pendencias())'));
   assert.deepEqual([P.ped.length, P.conf.length, P.pag.length, P.aus.length, P.n], [1, 1, 1, 1, 4]); assert.equal(P.conf[0].data, '2026-11-10');
   const c = X.q('#v-res .pcd'); assert.equal(X.q('#v-res').firstElementChild === c || !!c, true); assert.match(c.textContent, /Pendências · 4/); assert.equal(c.querySelectorAll('li').length, 3);
   assert.doesNotMatch(X.q('#v-res .warn')?.textContent || '', /sem registro|pedido de libera/i); assert.match(X.q('#side [data-pdn]').textContent, /^4/);
   X.btn(c, 'Ver todas').click(); assert.match(X.w.location.hash, /v=pend/); const t = X.q('#v-pend').textContent;
-  assert.deepEqual([...X.d.querySelectorAll('#v-pend h3')].map((h) => h.textContent), ['Pedidos de liberação', 'Dias para conferir', 'Quinzenas a pagar', 'Sem registro']); assert.match(t, /<b>teste<\/b>/, 'motivo escapado'); assert.match(t, /Sem registro há 21 dias · último em 10\/11/);
+  assert.deepEqual([...X.d.querySelectorAll('#v-pend h3')].map((h) => h.textContent), ['Pedidos de liberação', 'Dias para conferir', 'Pagamentos a fazer', 'Sem registro']); assert.match(t, /<b>teste<\/b>/, 'motivo escapado'); assert.match(t, /Sem registro há 21 dias · último em 10\/11/);
   X.btn(X.q('#v-pend'), 'Abrir dia').click(); assert.equal(X.q('#dlg').open, true); assert.equal(X.q('#f_date').value, '2026-11-10'); assert.equal(X.q('#f_conf').hidden, false); assert.match(X.q('#f_conf').textContent, /Conferir/); X.q('#dlg').close();
   X.btn(X.q('#v-pend'), 'Marcar como pago').click(); assert.equal(X.q('#dlg-pg').open, true); X.q('#dlg-pg').close();
-  X.btn(X.q('#v-pend'), 'Ver fechamento').click(); assert.equal(X.js('view'), 'rel'); assert.equal(X.js('fqMes+fqQz'), '2026-11q1');
   X.js("setView('pend')"); X.btn(X.q('#v-pend'), 'Ver ficha').click(); assert.equal(X.js('view'), 'mot');
   X.js("(setView('dias'),1)"); X.js("(fech.fechados=['2026-11'],1)"); assert.equal(X.js('pendencias().conf.length'), 0, 'mês fechado não pede conferência');
   X.js(`(docs={},PEDIDOS=[],rebuild(),setView('res'),1)`); assert.equal(X.q('#v-res .pcd'), null); assert.equal(X.q('#side [data-pdn]').hidden, true); X.js("setView('pend')"); assert.match(X.q('#v-pend').textContent, /Tudo em dia\. Nenhuma pendência\./);
@@ -1286,29 +1298,30 @@ await T('p87 selo Conferir na lista de Dias (celular e computador), com o motivo
 });
 // ---------- p88: passos do fechamento, lotes e notificações ----------
 const montaLote = `(()=>{const mk=n=>({id:'mx'+n,nome:'Motorista '+n,email:n+'@y.com',motorista:true,ativo:true,emps:[]}),M=[1,2,3].map(mk);USERS=M;meta.motoristas=M;
-  const d=(m,e)=>({ent:e,fal:0,gan:e*2,dep:0,hr:5,desp:[],bonL:[],rotas:[{emp:empresas()[0].id,mot:m,ent:e,fal:0,un:2,ini:'08:00',fim:'13:00'}]});docs={'2026-11-20':{mx1:d('mx1',100),mx2:d('mx2',50)},'2026-11-21':{mx1:d('mx1',100)}};VER={};PAGTOS=[];fech.fechados=[];ultBoot.conferidos=[];
+  const d=(m,e)=>({ent:e,fal:0,gan:e*2,dep:0,hr:5,desp:[],bonL:[],rotas:[{emp:empresas()[0].id,mot:m,ent:e,fal:0,un:2,ini:'08:00',fim:'13:00'}]});docs={'2026-11-20':{mx1:d('mx1',100),mx2:d('mx2',50)},'2026-11-21':{mx1:d('mx1',100)}};VER={};PAGTOS=[];PAGEMP=[];fech.fechados=[];ultBoot.conferidos=[];
   PEDIDOS=[20,21,22].map(x=>({id:'p'+x,mot:'mx1',data:'2026-11-'+x,motivo:'esqueci',status:'aberto'}));rebuild();render();return 1})()`;
 const espia = (X, R) => { const ped = [], f = X.w.fetch; X.w.fetch = async (u, o = {}) => { if (X.w.__modo === 'offline') throw new TypeError('Failed to fetch'); const k = Object.keys(R).find((r) => u.endsWith(r)); if (!k && u.endsWith('/boot')) return { type: 'basic', status: 200, ok: true, headers: new Headers({ 'content-type': 'application/json' }), json: async () => { throw 1 } }; if (!k) return f(u, o); ped.push({ u, m: o.method, b: o.body ? JSON.parse(o.body) : null }); return { type: 'basic', status: 200, ok: true, headers: new Headers({ 'content-type': 'application/json' }), json: async () => R[k] }; }; return ped; };
 await T('p88 Fechamento: passos, seleção, pagar vários, sem conexão nada muda', async () => {
-  const X = await abrir('chefe@x.com'); await sleep(60); X.js(montaLote); X.js("(irFechamento('2026-11','2'),1)"); const pg = (m) => ({ mot: m, mes: '2026-11', q: 2, valor: null, em: '2026-12-01 10:00:00' });
-  const ped = espia(X, { '/pagamentos/lote': { ok: true, marcados: 1, pagamentos: [pg('mx1'), pg('mx2')] } }), li = () => [...X.d.querySelectorAll('.pso li')].map((l) => l.textContent.replace(/\u00a0/g, ' '));
-  assert.equal(li().length, 4); assert.match(li()[0], /Conferir os dias3 pendências nesta quinzenaVer pendências/); assert.match(li()[1], /0 de 2 pagos · R\$ 500,00 a pagarPagar vários/); assert.match(li()[2], /0 de 2 enviados/); assert.match(li()[3], /Fechar o mês/);
-  X.btn(X.q('.pso'), 'Pagar vários').click(); assert.equal(X.q('#dlg-lt').open, true); assert.equal(X.d.querySelectorAll('#lt-l input:checked').length, 2, 'sem registros não entra'); assert.equal(X.q('#lt-ok').textContent, 'Marcar 2 como pagos'); assert.match(X.q('#lt-tot').textContent, /^2 selecionados · R\$.500,00/);
+  const X = await abrir('chefe@x.com'); await sleep(60); X.js(montaLote); X.js("(setView('rel'),fqMes='2026-11',fqQz='q2',fqRender(),1)"); const emp = X.js('empresas()[0].id'), pg = (m) => ({ mot: m, emp, ini: '2026-11-16', fim: '2026-11-30', valor: null, em: '2026-12-01 10:00:00' });
+  const ped = espia(X, { '/pagamentos/empresa': { ok: true, marcados: 1, pagEmp: [pg('mx1'), pg('mx2')] } }), li = () => [...X.d.querySelectorAll('.pso li')].map((l) => l.textContent.replace(/\u00a0/g, ' '));
+  assert.equal(li().length, 4); assert.match(li()[0], /Conferir os dias3 pendências nesta quinzenaVer pendências/); assert.match(li()[1], /0 de 2 pagos · faltam R\$ 500,00Ver pagamentos/); assert.match(li()[2], /0 de 2 enviados/); assert.match(li()[3], /Fechar o mês/);
+  X.btn(X.q('.pso'), 'Ver pagamentos').click(); assert.equal(X.js('view'), 'pag'); assert.match(X.q('.pgr').textContent, /A pagarR\$.500,00Em andamentoR\$.0,00/); X.btn(X.q('#v-pag'), 'Pagar vários').click(); assert.match(X.q('#lt-txt').textContent, /2ª quinzena de novembro/); assert.equal(X.q('#dlg-lt').open, true); assert.equal(X.d.querySelectorAll('#lt-l input:checked').length, 2, 'sem registros não entra'); assert.equal(X.q('#lt-ok').textContent, 'Marcar 2 como pagos'); assert.match(X.q('#lt-tot').textContent, /^2 selecionados · R\$.500,00/);
   X.q('#lt-all').click(); assert.equal(X.q('#lt-ok').disabled, true); assert.equal(X.q('#lt-all').textContent, 'Marcar todos'); const c = X.q('#lt-l [data-lt=mx2]'); c.checked = true; c.dispatchEvent(new X.w.Event('change', { bubbles: true })); assert.equal(X.q('#lt-ok').textContent, 'Marcar 1 como pago'); X.q('#lt-all').click();
-  X.w.__modo = 'offline'; X.q('#lt-ok').click(); await sleep(40); assert.match(X.q('#lt-msg').textContent, /^Sem conexão\. Nenhum pagamento/); assert.equal(X.js('PAGTOS.length+obMeus().length'), 0); assert.equal(X.q('#dlg-lt').open, true); X.w.__modo = 'ok';
-  X.q('#lt-ok').click(); await sleep(40); assert.deepEqual(ped[0].b, { mes: '2026-11', q: 2, itens: [{ mot: 'mx1' }, { mot: 'mx2' }] }); assert.equal(X.q('#dlg-lt').open, false); assert.match(X.q('#toast').textContent, /1 marcado\. Os outros já estavam pagos\./);
-  X.js('(fqRender(),1)'); assert.match(li()[1], /Feito: .*Todos pagos\.$/);
-  X.js("(fqMes='2026-12',fqQz='q1',docs['2026-12-01']=docs['2026-11-20'],rebuild(),fqRender(),1)"); assert.match(X.q('.pso').textContent, /Esta quinzena termina em 15\/12\. Os valores ainda podem mudar\./); assert.equal(li().length, 3); X.btn(X.q('.pso'), 'Pagar vários').click(); assert.match(X.q('#lt-txt').textContent, /termina em 15\/12/); X.q('#lt-x').click();
+  X.w.__modo = 'offline'; X.q('#lt-ok').click(); await sleep(40); assert.match(X.q('#lt-msg').textContent, /^Sem conexão\. Nenhum pagamento/); assert.equal(X.js('PAGEMP.length+obMeus().length'), 0); assert.equal(X.q('#dlg-lt').open, true); X.w.__modo = 'ok';
+  X.q('#lt-ok').click(); await sleep(40); assert.deepEqual(ped[0].b, { pago: true, itens: ['mx1', 'mx2'].map((mot) => ({ mot, emp, ini: '2026-11-16', fim: '2026-11-30', bruto: mot === 'mx1' ? 400 : 100 })) }); assert.equal(X.q('#dlg-lt').open, false); assert.match(X.q('#toast').textContent, /1 marcado\. Os outros já estavam pagos\./);
+  assert.deepEqual([...X.d.querySelectorAll('#v-pag h3')].map((h) => h.textContent), ['Pagos']); assert.match(X.q('#v-pag').textContent, /Nenhum pagamento a fazer\./);
+  X.js("(setView('rel'),fqMes='2026-11',fqQz='q2',fqRender(),1)"); assert.match(X.q('#fq table').textContent, /Pago em 01\/12/); assert.match(li()[1], /Feito: .*Todos pagos\.$/);
+  X.js("(fqMes='2026-12',fqQz='q1',docs['2026-12-01']=docs['2026-11-20'],rebuild(),fqRender(),1)"); assert.match(X.q('.pso').textContent, /Esta quinzena termina em 15\/12\. Os valores ainda podem mudar\./); assert.equal(li().length, 3);
   X.js("(fqMes='2026-10',fqRender(),1)"); assert.equal(X.q('.pso'), null, 'sem registros, sem passos');
 });
 await T('p88 Enviar PDFs: marca só o que saiu, por quinzena, neste aparelho', async () => {
-  const X = await abrir('chefe@x.com'); await sleep(60); X.js(montaLote); X.js("(irFechamento('2026-11','2'),window.__r=false,fqPdf=async()=>window.__r,1)");
+  const X = await abrir('chefe@x.com'); await sleep(60); X.js(montaLote); X.js("(setView('rel'),fqMes='2026-11',fqQz='q2',fqRender(),window.__r=false,fqPdf=async()=>window.__r,1)");
   X.btn(X.q('.pso'), 'Enviar PDFs').click(); assert.match(X.q('#lt-txt').textContent, /A marca de enviado fica só neste aparelho\./); assert.equal(X.q('#lt-foot').hidden, true); const b = () => X.q('#lt-l [data-lt-pdf=mx1]');
   b().click(); await sleep(20); assert.equal(b().textContent, 'Enviar PDF', 'desistiu: não marca'); X.w.__r = true; b().click(); await sleep(20); assert.equal(b().textContent, 'Enviar de novo'); assert.match(X.q('#lt-l').textContent, /Motorista 1 Enviado/);
   X.js("(fqRender(),1)"); assert.match(X.q('.pso').textContent, /1 de 2 enviados/); assert.equal(X.js("envLer('2026-11','q1').length"), 0);
 });
 await T('p88 Fechar o mês pelos passos avisa o que falta pagar', async () => {
-  const X = await abrir('chefe@x.com'); await sleep(60); X.js(montaLote); X.js("(irFechamento('2026-11','2'),1)"); let t = ''; X.w.confirm = (x) => { t = x; return false; }; X.btn(X.q('.pso'), 'Fechar o mês').click(); assert.match(t, /^Ainda há 2 a pagar\. Fechar novembro/);
+  const X = await abrir('chefe@x.com'); await sleep(60); X.js(montaLote); X.js("(setView('rel'),fqMes='2026-11',fqQz='q2',fqRender(),1)"); let t = ''; X.w.confirm = (x) => { t = x; return false; }; X.btn(X.q('.pso'), 'Fechar o mês').click(); assert.match(t, /^Ainda há 2 a pagar\. Fechar novembro/);
   X.js("(fech.fechados=['2026-11'],fqRender(),1)"); assert.match(X.q('.pso li:last-child').textContent, /Mês fechado\.$/);
 });
 await T('p88 Pendências: seleção de pedidos, liberar/recusar vários, pagar vários da mesma quinzena', async () => {
@@ -1318,7 +1331,7 @@ await T('p88 Pendências: seleção de pedidos, liberar/recusar vários, pagar v
   X.btn(X.q('#pd-ac'), 'Liberar 2').click(); await sleep(20); assert.deepEqual(ped[0].b, { ids: ['p20', 'p21'], acao: 'liberar' }); assert.match(X.q('#toast').textContent, /2 pedidos liberados por 7 dias\./);
   X.js('(renderPend(),1)'); mud(X.q('#pd-all'), true); assert.ok(X.btn(X.q('#pd-ac'), 'Liberar 3')); X.w.confirm = () => true; R['/pedidos/lote'].respondidos = 1; X.btn(X.q('#pd-ac'), 'Recusar 3').click(); await sleep(20); assert.match(X.q('#toast').textContent, /1 pedido recusado\./);
   X.js('(PEDIDOS=PEDIDOS.slice(0,1),renderPend(),1)'); assert.equal(X.q('#pd-all'), null, 'um só: sem seleção');
-  assert.match(X.q('.pdl').textContent, /2ª quinzena de novembro: 2 motoristas/); X.btn(X.q('#v-pend'), 'Pagar vários').click(); assert.equal(X.js('view+fqMes+fqQz'), 'rel2026-11q2'); assert.equal(X.q('#dlg-lt').open, true);
+  assert.match(X.q('.pdl').textContent, /2ª quinzena de novembro: 2 motoristas/); X.btn(X.q('#v-pend'), 'Pagar vários').click(); assert.equal(X.js('view'), 'pend'); assert.equal(X.q('#dlg-lt').open, true);
 });
 await T('p88 Notificações: sem suporte, ativar, testar, trocar de chave, renovar por semana, desativar ao sair, bloqueada', async () => {
   const X = await abrir('joao@x.com'); await sleep(60); X.view('conta'); assert.match(X.q('.avc').textContent, /Este navegador não recebe notificações\./); assert.match(X.q('.avc').textContent, /O lembrete para lançar o dia funciona no app para Android\./);
