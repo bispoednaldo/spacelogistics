@@ -18,7 +18,7 @@ export function montarPendencias(e: Entrada) {
   const conferir: Conferir[] = CALC.conferirDias(e.registros)
     .map((x) => ({ ...x, v: ver.get(`${x.mot}|${x.data}`) || '' }))
     .filter((x) => x.v && (!e.desde || x.data >= e.desde) && !e.fechados.includes(x.data.slice(0, 7)) && !ok.has(`${x.mot}|${x.data}|${x.v}`));
-  const pagar = e.pagar; // períodos fechados e ainda não pagos, já calculados em store.tsx
+  const pagar = e.pagar; // só o que já chegou no dia de pagar, pela regra da empresa; calculado em store.tsx
   const semRegistro = e.usuarios.filter((u) => u.motorista && u.ativo).flatMap((u) => {
     const a = CALC.ausencia(e.registros.filter((r) => r.mot === u.id).map((r) => r.data), e.hoje);
     return a?.alerta ? [{ mot: u.id, dias: a.dias, ultimo: a.ultimo }] : [];

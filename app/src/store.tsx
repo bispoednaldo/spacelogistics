@@ -281,7 +281,7 @@ function useStore() {
   // um item por motorista, empresa e período. O motorista só tem os dias dele
   const pagLista = useMemo(() => CALC.pagamentos(gestor ? registros : registros.filter((r) => r.mot === eu?.id), baixas, [...(boot?.config.empresas || []), ...(boot?.pgEmps || [])], hojeK), [registros, baixas, boot, gestor, eu, hojeK]);
   const pendencias = useMemo<Pendencias>(() => montarPendencias(boot && gestor
-    ? { registros, pedidos: boot.pedidos, fechados: boot.fechamento.fechados, conferidos: boot.conferidos || [], usuarios: boot.usuarios, pagar: pagLista.filter((p) => !p.aberto && !p.pago), desde: boot.desde, hoje: hojeK }
+    ? { registros, pedidos: boot.pedidos, fechados: boot.fechamento.fechados, conferidos: boot.conferidos || [], usuarios: boot.usuarios, pagar: pagLista.filter((p) => p.vence), desde: boot.desde, hoje: hojeK }
     : { registros: [], pedidos: [], fechados: [], conferidos: [], usuarios: [], pagar: [], desde: '', hoje: hojeK }), [boot, registros, pagLista, gestor, hojeK]);
   // alertas: o gestor responde no servidor; o motorista, só neste aparelho (podem citar despesas, que não saem daqui)
   const [respLocal, setRespLocal] = useState<Resposta[]>([]);

@@ -256,7 +256,9 @@
       var g = G[k];
       g.B.forEach(function (b) { g.valor += pagoEm(W.S.find(function (y) { return y.p === b.p; }), b.v, g.ini, g.fim); });
       g.falta += g.novo; if (g.novo) g.baixas.push({ ini: g.B.length ? g.de : g.ini, fim: g.fim, bruto: g.novo });
-      g.pago = !g.baixas.length; g.atraso = !g.pago && !g.aberto && !!g.prev && g.prev < hoje;
+      g.pago = !g.baixas.length;
+      g.vence = !g.pago && !g.aberto && (!g.prev || g.prev <= hoje); // chegou o dia de pagar (sem data cadastrada: assim que o período fecha). É o que vira pendência
+      g.atraso = !g.pago && !g.aberto && !!g.prev && g.prev < hoje;
       delete g.B; delete g.novo; delete g.de;
       return g;
     }).sort(function (a, b) { var x = a.prev || a.fim, y = b.prev || b.fim; return x < y ? -1 : x > y ? 1 : a.nome < b.nome ? -1 : a.nome > b.nome ? 1 : a.mot < b.mot ? -1 : a.mot > b.mot ? 1 : 0; });

@@ -10,6 +10,7 @@ Leia antes: `ARQUITETURA.md`, `DESIGN-SYSTEM.md`, `web/NOTIFICACOES.md`. O que f
 - Dias não trabalhados aparecem em % do mês. Horas aparecem como duração (1h45min).
 - Cada empresa tem a sua regra de pagamento: por semana, quinzena, mês ou outro intervalo de dias. O formato (`pag`, `pg1`, `pg2`) e a conta estão em `calc.js`. Não presuma quinzena.
 - A baixa é por motorista, empresa e período, e cobre dias: mudar a regra não reabre o que já foi pago. As baixas antigas, da quinzena inteira, continuam valendo.
+- Pagamento só vira pendência quando chega o dia de pagar pela regra da empresa. Sem data cadastrada, quando o período fecha. O resto fica em Pagamentos, em "A vencer".
 - Só o gestor vê "Atrasado"; o motorista vê "Estava previsto para…".
 - Às 6h, sem lançamento na véspera, ninguém é avisado. Exceção: o gestor recebe o fechamento da semana ou da quinzena.
 - Notificação aparece na tela bloqueada: nunca leva valor em dinheiro.

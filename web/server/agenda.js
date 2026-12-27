@@ -21,7 +21,7 @@ async function contarPendencias(env, dias, usuarios, hoje, empresas) {
     env.DB.prepare('SELECT usuario_id m,data,versao v FROM conferencias').all(), env.DB.prepare('SELECT mes FROM fechamentos').all(), lerPagamentos(env, { desde: menos(hoje, 100).slice(0, 7) }), lerPagEmp(env, { desde: menos(hoje, 100) }).catch(() => [])]); // este Worker não cria tabelas: logo depois de publicar, ela pode ainda não existir
   const ok = new Set(conf.results.map((c) => `${c.m}|${c.data}|${c.v}`)), F = new Set(fech.results.map((x) => x.mes)), ver = new Map(dias.map((d) => [d.mot + '|' + d.data, d.atualizado]));
   const nc = CALC.conferirDias(dias).filter((x) => !F.has(x.data.slice(0, 7)) && !ok.has(`${x.mot}|${x.data}|${ver.get(x.mot + '|' + x.data)}`)).length;
-  const np = CALC.pagamentos(dias, CALC.juntaPagamentos(pag, novos), empresas, hoje).filter((g) => !g.aberto && !g.pago).length;
+  const np = CALC.pagamentos(dias, CALC.juntaPagamentos(pag, novos), empresas, hoje).filter((g) => g.vence).length;
   const na = usuarios.filter((u) => u.motorista && u.ativo && (CALC.ausencia(dias.filter((r) => r.mot === u.id).map((r) => r.data), hoje) || {}).alerta).length;
   return ped.c + nc + np + na;
 }

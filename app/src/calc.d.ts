@@ -2,7 +2,7 @@ export type RegraPag = { t: 'sem'; fecha: number; dia: number; mais: number } | 
 export type EmpPag = { id: string; nome: string; pg1?: number; pg2?: number; pag?: RegraPag | null };
 // baixa feita. emp = null: a antiga, da quinzena inteira (traz mes e q)
 export type Baixa = { mot: string; emp: string | null; ini: string; fim: string; valor: number | null; bruto: number | null; em: string; por: string | null; mes?: string; q?: 1 | 2 };
-export type PagamentoItem = { mot: string; emp: string; nome: string; ini: string; fim: string; prev: string; ger: number; falta: number; valor: number; ent: number; dias: number; baixas: { ini: string; fim: string; bruto: number; mais?: number; antes?: number }[]; em: string; aberto: boolean; pago: boolean; atraso: boolean };
+export type PagamentoItem = { mot: string; emp: string; nome: string; ini: string; fim: string; prev: string; ger: number; falta: number; valor: number; ent: number; dias: number; baixas: { ini: string; fim: string; bruto: number; mais?: number; antes?: number }[]; em: string; aberto: boolean; pago: boolean; vence: boolean; atraso: boolean };
 type Dia = { mot: string; data: string; dia: any };
 declare const CALC: {
   periodo(e: Partial<EmpPag> | undefined, k: string): { ini: string; fim: string; prev: string };

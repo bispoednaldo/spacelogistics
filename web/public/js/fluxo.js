@@ -89,7 +89,7 @@ function pendencias(){
   const h=hoje();
   const ped=(PEDIDOS||[]).filter(p=>p.status==='aberto').slice().sort((a,b)=>a.data<b.data?-1:1);
   const M=conferirMapa(),conf=Object.keys(M).map(ch=>{const i=ch.lastIndexOf('|');return {mot:ch.slice(0,i),data:ch.slice(i+1),motivos:M[ch]}}).sort((a,b)=>a.data<b.data?1:a.data>b.data?-1:0);
-  const pag=pagLista().filter(g=>!g.aberto&&!g.pago);
+  const pag=pagLista().filter(g=>g.vence);
   const aus=USERS.filter(u=>u.motorista&&u.ativo).map(u=>{const a=CALC.ausencia(Object.keys(docs).filter(k=>docs[k][u.id]),h);return a&&a.alerta?{mot:u.id,dias:a.dias,ultimo:a.ultimo}:null}).filter(Boolean).sort((a,b)=>b.dias-a.dias);
   return {ped,conf,pag,aus,n:ped.length+conf.length+pag.length+aus.length};
 }
@@ -108,11 +108,11 @@ const pagCh=p=>[p.mot,p.emp,p.ini].join('|');
 const secPag=(t,L,ex='')=>L.length?`<section class="pn pdg"><header class="ph"><h3>${t}</h3><span class="bdg">${L.length}</span></header>${ex}${L.join('')}</section>`:'';
 const linhaPag=(tit,sub,bts)=>`<div class="pdi"><div class="pdt"><b>${tit}</b><div class="mut">${sub}</div></div>${bts?`<div class="pdb">${bts}</div>`:''}</div>`;
 const pagTit=p=>`${esc(nomeAl(p.mot))} · ${esc(p.nome)}`,pagPer=p=>esc(CALC.nomePeriodo(p.ini,p.fim));
-function grupoPagar(L){
+function grupoPagar(L,tit='Pagamentos a fazer'){
   // mesma empresa e mesmo período com dois ou mais motoristas: pagar de uma vez
   const Q={};L.forEach(p=>{const k=p.emp+'|'+p.ini;(Q[k]||(Q[k]=[])).push(p)});
   const lotes=Object.keys(Q).filter(k=>Q[k].length>1).map(k=>{const p=Q[k][0];return `<div class="pdi pdl"><div class="pdt">${esc(p.nome)}, ${pagPer(p)}: ${Q[k].length} motoristas</div><div class="pdb"><button type="button" class="p" data-pd="varios" data-id="${esc(k)}" aria-label="Pagar vários: ${esc(p.nome)}, ${pagPer(p)}">Pagar vários</button></div></div>`}).join('');
-  return secPag('Pagamentos a fazer',L.map(p=>linhaPag(pagTit(p),`${cap(pagPer(p))}<br><b class="pdv">${brl(p.falta)}</b> · ${plu(p.dias,'dia','dias')}${p.ger-p.falta>=.005?` · ${brl(p.ger-p.falta)} já pagos`:''}${previstoHtml(p)}`,
+  return secPag(tit,L.map(p=>linhaPag(pagTit(p),`${cap(pagPer(p))}<br><b class="pdv">${brl(p.falta)}</b> · ${plu(p.dias,'dia','dias')}${p.ger-p.falta>=.005?` · ${brl(p.ger-p.falta)} já pagos`:''}${previstoHtml(p)}`,
     `<button type="button" class="p" data-pd="pago" data-id="${esc(pagCh(p))}" aria-label="Marcar como pago: ${pagTit(p)}, ${pagPer(p)}">Marcar como pago</button>`)),lotes);
 }
 // valor de uma baixa: o informado; senão, o ganho bruto da hora do pagamento; nas antigas, o dos dias que ela cobre. null = nenhum dia carregado
@@ -120,11 +120,11 @@ function pagoDe(p,it){if(p.valor!=null)return +p.valor;if(p.bruto!=null)return p
 function renderPag(){
   const L=pagLista(),it=diasPag(),de=desde||'',ab=L.filter(g=>g.aberto&&!g.pago);
   const feitos=pagTodos().filter(p=>p.fim>=de).map(p=>({p,v:pagoDe(p,it)})).filter(x=>x.v!=null).sort((a,b)=>a.p.em<b.p.em?1:-1).slice(0,40);
-  const amais=CALC.pagoAMais(it,pagTodos(),de),soma=ab.reduce((a,g)=>a+g.falta,0),dev=L.filter(g=>!g.aberto&&!g.pago);
+  const amais=CALC.pagoAMais(it,pagTodos(),de),dev=L.filter(g=>g.vence),av=L.filter(g=>!g.aberto&&!g.pago&&!g.vence),tot=X=>brl(X.reduce((a,g)=>a+g.falta,0));
   $('#v-pag').innerHTML='<h2>Pagamentos</h2>'
-    +`<div class="card pgr"><div><div class="mut">A pagar</div><b>${brl(dev.reduce((a,g)=>a+g.falta,0))}</b></div><div><div class="mut">Em andamento</div><b>${brl(soma)}</b></div></div>`
-    +(dev.length?'':`<div class="card pdz" role="status">${ic('wallet')}<b>Nenhum pagamento a fazer.</b></div>`)
-    +grupoPagar(dev)
+    +`<div class="card pgr"><div><div class="mut">A pagar agora</div><b>${tot(dev)}</b></div><div><div class="mut">A vencer</div><b>${tot([...av,...ab])}</b></div></div>`
+    +(dev.length?'':`<div class="card pdz" role="status">${ic('wallet')}<b>Nenhum pagamento a fazer hoje.</b></div>`)
+    +grupoPagar(dev)+grupoPagar(av,'A vencer')
     +secPag('Em andamento',ab.map(p=>linhaPag(pagTit(p),`${cap(pagPer(p))}<br><b class="pdv">${brl(p.falta)}</b> · ${plu(p.dias,'dia','dias')}${previstoHtml(p)}`,'')))
     +secPag('Pagos',feitos.map(({p,v},i)=>{const n=esc(nomeAl(p.mot)),e=p.emp==null?'todas as empresas':esc((empsPag().find(x=>x.id===p.emp)||{}).nome||'Outra empresa');
       return linhaPag(`${n} · ${e}`,`${cap(pagPer(p))}<br><b class="pdv">${brl(v)}</b> · pago em ${emBR(p.em)}${(x=>x?`<div class="mut pgp at">Os dias somam ${brl(x.v)} a menos do que na hora do pagamento.</div>`:'')(amais.find(y=>y.p.mot===p.mot&&y.p.emp===p.emp&&y.p.ini===p.ini&&y.p.fim===p.fim))}`,`<button type="button" data-pd="alterar" data-id="${esc([p.mot,p.emp==null?'*':p.emp,p.ini,p.fim].join('|'))}" aria-label="Alterar o pagamento: ${n}, ${e}, ${pagPer(p)}">Alterar</button>`)}))

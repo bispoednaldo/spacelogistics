@@ -36,8 +36,8 @@ const Linha = ({ titulo, p, valor, children }: { titulo: string; p: PagamentoIte
   </Card>
 );
 
-// o que já venceu ou fechou e falta pagar. Usado aqui e em Pendências
-export function PagarAgora({ L }: { L: PagamentoItem[] }) {
+// períodos fechados que faltam pagar. Aqui e em Pendências (lá, só os que já venceram)
+export function PagarAgora({ L, titulo = 'Pagamentos a fazer' }: { L: PagamentoItem[]; titulo?: string }) {
   const app = useApp();
   const [aberto, setAberto] = useState(''), [valor, setValor] = useState(''), [erro, setErro] = useState(''), [msg, setMsg] = useState('');
   const [fora, setFora] = useState<string[]>([]); // desmarcados: a seleção começa com todos
@@ -58,7 +58,7 @@ export function PagarAgora({ L }: { L: PagamentoItem[] }) {
     <>
       {msg ? <View accessibilityLiveRegion="polite"><TI n="check" cor={C.okText}>{msg}</TI></View> : null}
       {L.length ? (
-        <Grupo titulo="Pagamentos a fazer" n={L.length}>
+        <Grupo titulo={titulo} n={L.length}>
           {grupos.map(({ k, G }) => {
             const per = `${G[0].nome}, ${CALC.nomePeriodo(G[0].ini, G[0].fim)}`, sel = G.filter((p) => !fora.includes(p.mot)), todos = sel.length === G.length;
             return aberto !== k ? (
@@ -107,7 +107,7 @@ export function PagarAgora({ L }: { L: PagamentoItem[] }) {
 }
 
 export default function Pagamentos() {
-  const app = useApp(), nav = useNav(), L = app.pagLista, dev = L.filter((p) => !p.aberto && !p.pago), ab = L.filter((p) => p.aberto && !p.pago);
+  const app = useApp(), nav = useNav(), L = app.pagLista, dev = L.filter((p) => p.vence), av = L.filter((p) => !p.aberto && !p.pago && !p.vence), ab = L.filter((p) => p.aberto && !p.pago);
   const [erro, setErro] = useState('');
   const soma = (X: PagamentoItem[]) => X.reduce((a, p) => a + p.falta, 0);
   const feitos = app.baixas.filter((p) => p.fim >= app.boot!.desde).map((p) => {
@@ -120,11 +120,12 @@ export default function Pagamentos() {
     <>
       <T v="h1">Pagamentos</T>
       <Card style={{ flexDirection: 'row', gap: E.s3 }}>
-        <View style={{ flex: 1 }}><T v="mut">A pagar</T><T v="h2">{brl(soma(dev))}</T></View>
-        <View style={{ flex: 1 }}><T v="mut">Em andamento</T><T v="h2">{brl(soma(ab))}</T></View>
+        <View style={{ flex: 1 }}><T v="mut">A pagar agora</T><T v="h2">{brl(soma(dev))}</T></View>
+        <View style={{ flex: 1 }}><T v="mut">A vencer</T><T v="h2">{brl(soma([...av, ...ab]))}</T></View>
       </Card>
-      {dev.length ? null : <Card><TI n="certo" size={18} cor={C.okText}>Nenhum pagamento a fazer.</TI></Card>}
+      {dev.length ? null : <Card><TI n="certo" size={18} cor={C.okText}>Nenhum pagamento a fazer hoje.</TI></Card>}
       <PagarAgora L={dev} />
+      <PagarAgora L={av} titulo="A vencer" />
       {ab.length ? <Grupo titulo="Em andamento" n={ab.length}>{ab.map((p) => <Linha key={chave(p)} titulo={`${app.nome(p.mot)} · ${p.nome}`} p={p} valor={p.falta} />)}</Grupo> : null}
       {erro ? <View accessibilityLiveRegion="polite"><T cor={C.errText}>{erro}</T></View> : null}
       {feitos.length ? (

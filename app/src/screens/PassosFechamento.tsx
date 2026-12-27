@@ -38,7 +38,7 @@ export default function PassosFechamento({ mes, q, ini, fim, linhas, pdf }: P) {
   const aPagar = linhas.filter((l) => !l.pago);
   const nEnv = linhas.filter((l) => enviados.includes(l.id)).length;
   const correndo = fim >= hoje, aviso = `Esta quinzena termina em ${dbr(fim)}. Os valores ainda podem mudar.`;
-  const comMes = q === 2 && fim < hoje, nMes = G.pagar.filter((p) => p.fim.slice(0, 7) === mes).length, fechado = app.boot!.fechamento.fechados.includes(mes);
+  const comMes = q === 2 && fim < hoje, nMes = app.pagLista.filter((p) => !p.aberto && !p.pago && p.fim.slice(0, 7) === mes).length, fechado = app.boot!.fechamento.fechados.includes(mes);
 
   const enviar = async (l: Linha) => {
     if (!(await pdf(l.id, l.ger))) return;
