@@ -5,6 +5,7 @@ import CALC, { type QuinzenaR } from '../calc';
 import { confirmar, useApp } from '../store';
 import { useNav } from '../nav';
 import { Botao, Card, Discreto, Icone, Selo, T, TI, s } from '../ui';
+import { Previsto } from '../analises';
 import { C, E } from '../theme';
 import { brl, diaDoInstante, somaMes } from '../format';
 import { fmtH, plural, somar } from '../stats';
@@ -85,6 +86,7 @@ function AReceber() {
           <T v="b">{nomeQuinzena(q.mes, q.q)}{atual ? ' · em andamento' : ''}</T>
           {atual ? <T v="mut">{plural(q.dias, 'dia', 'dias')} · {plural(q.ent, 'pacote', 'pacotes')}</T> : null}
           {!atual || q.pago ? <Selo n={q.pago ? 'check' : null} ok={q.pago}>{q.pago ? (dia ? `Pago em ${dia}` : 'Pago') : 'A receber'}</Selo> : null}
+          {q.pago ? null : <Previsto mot={id} mes={q.mes} q={q.q} />}
         </View>
         <T v="b" style={{ fontSize: 16 }}>{brl(q.pago ? q.valor ?? q.ger : q.ger)}</T>
       </View>

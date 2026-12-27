@@ -9,7 +9,8 @@ export const TABELAS = [
      criado TEXT NOT NULL DEFAULT (datetime('now')))`,
   `CREATE TABLE IF NOT EXISTS empresas (
      id TEXT PRIMARY KEY, nome TEXT NOT NULL, un REAL NOT NULL DEFAULT 0, fx REAL NOT NULL DEFAULT 0,
-     meta_ganho REAL NOT NULL DEFAULT 0, meta_suc REAL NOT NULL DEFAULT 0, ordem INTEGER NOT NULL DEFAULT 0)`,
+     meta_ganho REAL NOT NULL DEFAULT 0, meta_suc REAL NOT NULL DEFAULT 0, ordem INTEGER NOT NULL DEFAULT 0,
+     pg1 INTEGER NOT NULL DEFAULT 0, pg2 INTEGER NOT NULL DEFAULT 0)`,
   `CREATE TABLE IF NOT EXISTS empresa_regras (
      empresa_id TEXT NOT NULL REFERENCES empresas(id) ON DELETE CASCADE, ord INTEGER NOT NULL,
      nome TEXT NOT NULL DEFAULT '', dia INTEGER NOT NULL DEFAULT -1, min REAL NOT NULL DEFAULT 0,
@@ -104,7 +105,10 @@ export const TABELAS = [
 // 6 = tabela aparelhos (só acrescenta)
 // 7 = tabelas alerta_respostas e alerta_textos (só acrescenta)
 // 8 = tabela recados (só acrescenta)
-export const VERSAO_ESQUEMA = 8;
+// 9 = colunas pg1 e pg2 em empresas: dia do pagamento da 1ª e da 2ª quinzena, 0 = não informado (só acrescenta)
+export const VERSAO_ESQUEMA = 9;
+// colunas novas em tabelas que já existem: CREATE TABLE IF NOT EXISTS não as acrescenta
+export const COLUNAS = [['empresas', 'pg1', 'INTEGER NOT NULL DEFAULT 0'], ['empresas', 'pg2', 'INTEGER NOT NULL DEFAULT 0']];
 
 const N = (c, p, d = 0) => `COALESCE(json_extract(${c},'${p}'),${d})`;
 const T = (c, p) => `COALESCE(json_extract(${c},'${p}'),'')`;

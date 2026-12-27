@@ -1,7 +1,7 @@
 // API do Space Logistics (Cloudflare Pages Functions + D1).
 // Autenticação: Cloudflare Access (JWT). Autorização: tabela `usuarios`, gerida pelo gestor no app.
 import CALC from '../public/lib/calc.js'; // o mesmo cálculo do app: o servidor refaz a conta ao salvar
-import { TABELAS, MIGRAR, VERSAO_ESQUEMA } from './esquema.js';
+import { TABELAS, MIGRAR, COLUNAS, VERSAO_ESQUEMA } from './esquema.js';
 import { avisar, chavePublica, chaveOk, contaFcm, destinoWebOk, idAparelho, idsGestores, MAX_APARELHOS } from './avisos.js';
 import ALERTAS from '../public/lib/alertas.js';
 import { escrever, lerTextos, resumoComoAlerta } from './ia.js';
@@ -121,6 +121,11 @@ export async function garantirEsquema(env) {
     catch (e) { if (await legado_(env)) throw e; } // outra requisição migrou primeiro
   }
   await env.DB.batch(TABELAS.map((q) => env.DB.prepare(q)));
+  for (const [t, c, tipo] of COLUNAS) {
+    if ((await env.DB.prepare(`PRAGMA table_info(${t})`).all()).results.some((x) => x.name === c)) continue;
+    try { await env.DB.prepare(`ALTER TABLE ${t} ADD COLUMN ${c} ${tipo}`).run(); }
+    catch (e) { if (!/duplicate column/i.test(String(e && e.message))) throw e; } // outra requisição acrescentou primeiro
+  }
   // banco já migrado que ainda tem a coluna `km` em `dias` (o km vive só nas rotas)
   if ((await env.DB.prepare('PRAGMA table_info(dias)').all()).results.some((c) => c.name === 'km')) {
     try { await env.DB.prepare('ALTER TABLE dias DROP COLUMN km').run(); } catch (e) { /* outra requisição removeu primeiro */ }
@@ -187,8 +192,17 @@ export function cleanRegra(r, rotulo = 'Regra') {
     ...(DATA.test(r.ini || '') && DATA.test(r.fim || '') && r.fim >= r.ini ? { ini: r.ini, fim: r.fim } : {}),
   };
 }
-export function cleanConfig(c) {
+// dia do mês em que a empresa paga a quinzena: 1 a 31, ou 0 = não informado
+const diaPg = (v, rotulo, campo) => { const x = lim(v, 31, rotulo, campo); if (x !== Math.floor(x)) throw new ValorInvalido(campo, `${rotulo}: ${x} não é um dia do mês`); return x; };
+// `antes`: config gravada. App antigo não envia os dias de pagamento: ausente mantém o que está no banco, 0 apaga
+// empresa que saiu do cadastro do motorista mas ainda tem dias dele: só nome e datas de pagamento, para a previsão. Não entra na escolha da rota
+const pgForaDoCadastro = (todas, dele, dias) => {
+  const usadas = new Set(dias.flatMap((d) => [...(d.dia.rotas || []).map((r) => r.emp), ...(d.dia.bonL || []).map((b) => b.e)]));
+  return todas.filter((e) => usadas.has(e.id) && !dele.some((x) => x.id === e.id)).map((e) => ({ id: e.id, nome: e.nome, pg1: e.pg1 || 0, pg2: e.pg2 || 0 }));
+};
+export function cleanConfig(c, antes) {
   c = c || {};
+  const era = Object.fromEntries(((antes && antes.empresas) || []).map((e) => [e.id, e]));
   const vistos = new Set();
   const emps = (Array.isArray(c.empresas) ? c.empresas : []).slice(0, 40).map((e, i) => {
     const nome = String((e && e.nome) || 'Empresa ' + (i + 1)).slice(0, 40), R = nome + ': ';
@@ -200,6 +214,7 @@ export function cleanConfig(c) {
       id, nome,
       un: lim(e && e.un, TETOS.un, R + 'valor por pacote', 'un'), fx: lim(e && e.fx, TETOS.fx, R + 'valor fixo', 'fx'),
       metaGanho: lim(e && e.metaGanho, TETOS.metaGanho, R + 'meta de ganhos', 'metaGanho'), metaSuc: lim(e && e.metaSuc, 100, R + 'meta de sucesso (%)', 'metaSuc'),
+      pg1: diaPg(e && e.pg1 != null ? e.pg1 : (era[id] || {}).pg1, R + 'dia de pagamento da 1ª quinzena', 'pg1'), pg2: diaPg(e && e.pg2 != null ? e.pg2 : (era[id] || {}).pg2, R + 'dia de pagamento da 2ª quinzena', 'pg2'),
       regras: (Array.isArray(e && e.regras) ? e.regras : []).slice(0, 40).map((r, j) => cleanRegra(r, R + 'regra ' + (j + 1))),
     };
   });
@@ -289,13 +304,13 @@ function resumoDia(a, b) {
 const audCmd = (env, eu, o) => env.DB.prepare('INSERT INTO auditoria (por_id,por_nome,alvo_id,data,acao,resumo,antes,depois) VALUES (?,?,?,?,?,?,?,?)')
   .bind(eu.id, String(eu.nome || eu.email || '').slice(0, 60), o.alvo || null, o.data || null, o.acao, String(o.resumo || '').slice(0, 400),
     o.antes ? JSON.stringify(o.antes) : null, o.depois ? JSON.stringify(o.depois) : null);
-const ROTULO = { un: 'valor por pacote', fx: 'valor fixo', metaGanho: 'meta de ganhos', metaSuc: 'meta de sucesso', nome: 'nome' };
+const ROTULO = { un: 'valor por pacote', fx: 'valor fixo', metaGanho: 'meta de ganhos', metaSuc: 'meta de sucesso', nome: 'nome', pg1: 'dia de pagamento da 1ª quinzena', pg2: 'dia de pagamento da 2ª quinzena' };
 function resumoConfig(a, b) {
   const out = [], am = Object.fromEntries(a.empresas.map((e) => [e.id, e]));
   b.empresas.forEach((e) => {
     const o = am[e.id];
     if (!o) { out.push('nova empresa ' + e.nome); return; }
-    const ch = ['nome', 'un', 'fx', 'metaGanho', 'metaSuc'].filter((f) => o[f] !== e[f]).map((f) => `${ROTULO[f]} de ${o[f]} para ${e[f]}`);
+    const ch = ['nome', 'un', 'fx', 'metaGanho', 'metaSuc', 'pg1', 'pg2'].filter((f) => o[f] !== e[f]).map((f) => { const d = (v) => (/^pg/.test(f) && !v ? 'sem data' : v); return `${ROTULO[f]} de ${d(o[f])} para ${d(e[f])}`; });
     if (JSON.stringify(o.regras) !== JSON.stringify(e.regras)) ch.push('regras de bônus');
     if (ch.length) out.push(e.nome + ': ' + ch.join(', '));
   });
@@ -577,6 +592,7 @@ export async function handle(request, env, ctx) {
         alertaTextos, recados, ...(souG ? { alertaRespostas, recadosEnviados } : {}),
         hoje: hojeBR(), agora: Date.now(), metaPessoal, pagamentos, ...(conferidos ? { conferidos } : {}),
         pedidos: ped.map((x) => ({ id: x.id, mot: x.mot_id, data: x.data, motivo: x.motivo, criado: x.criado, status: x.status || 'aberto' })),
+        ...(souG ? {} : { pgEmps: pgForaDoCadastro(cfg.empresas, config.empresas, dias) }),
         eu: uOut(eu, mapa[eu.id]), config, cv, usuarios, desde: cut, meses: meses.map((x) => x.m),
         fechamento: { fechados, liberacoes: libs.map((l) => ({ id: l.id, mot: l.mot_id, escopo: l.escopo, ini: l.ini, fim: l.fim, expira: l.expira })) },
         dias: dias.map((d) => ({ mot: d.mot, data: d.data, dia: d.dia, v: d.atualizado })),
@@ -597,7 +613,7 @@ export async function handle(request, env, ctx) {
       const pedido = await corpo(request);
       // corpo vazio ou incompleto não pode apagar todas as empresas
       if (!Array.isArray(pedido.empresas)) return erro(400, 'config_invalida');
-      const c = cleanConfig(pedido), [antes, atual] = await Promise.all([cfgGeral(env), cfgVersao(env)]);
+      const [antes, atual] = await Promise.all([cfgGeral(env), cfgVersao(env)]), c = cleanConfig(pedido, antes);
       // lista vazia só é aceita enquanto o banco ainda não tem empresas (apagaria empresas, regras e vínculos de todos os motoristas)
       if (!c.empresas.length && antes.empresas.length) return erro(400, 'empresas_vazias');
       // If-Match (opcional): versão da config que o cliente tinha (campo `cv` do boot ou `v` da última gravação). Sem o cabeçalho, grava como sempre.
@@ -1150,7 +1166,7 @@ export async function handle(request, env, ctx) {
           const atualCfg = await cfgGeral(env);
           let cfgFinal = atualCfg;
           if (b.config && Array.isArray(b.config.empresas) && b.config.empresas.length) {
-            const novo = cleanConfig(b.config), ids = new Set(novo.empresas.map((e) => e.id));
+            const novo = cleanConfig(b.config, atualCfg), ids = new Set(novo.empresas.map((e) => e.id));
             cfgFinal = { empresas: [...atualCfg.empresas.map((e) => (ids.has(e.id) ? novo.empresas.find((x) => x.id === e.id) : e)),
               ...novo.empresas.filter((e) => !atualCfg.empresas.some((a) => a.id === e.id))] };
           }

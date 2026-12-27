@@ -25,7 +25,7 @@ export async function lerConfig(env) {
       nome: r.nome, dia: r.dia, min: r.min, tipo: r.tipo, val: r.val, modo: r.modo, ...(r.ini && r.fim ? { ini: r.ini, fim: r.fim } : {}),
     });
   });
-  return { empresas: E.results.map((e) => ({ id: e.id, nome: e.nome, un: e.un, fx: e.fx, metaGanho: e.meta_ganho, metaSuc: e.meta_suc, regras: regras[e.id] || [] })) };
+  return { empresas: E.results.map((e) => ({ id: e.id, nome: e.nome, un: e.un, fx: e.fx, metaGanho: e.meta_ganho, metaSuc: e.meta_suc, pg1: e.pg1 || 0, pg2: e.pg2 || 0, regras: regras[e.id] || [] })) };
 }
 // comandos que deixam as tabelas iguais à config recebida
 export function cmdsConfig(env, cfg) {
@@ -37,9 +37,9 @@ export function cmdsConfig(env, cfg) {
   } else {
     cmds.push(env.DB.prepare('DELETE FROM usuario_empresas'), env.DB.prepare('DELETE FROM empresa_regras'), env.DB.prepare('DELETE FROM empresas'));
   }
-  cmds.push(...multi(env, 'empresas', ['id', 'nome', 'un', 'fx', 'meta_ganho', 'meta_suc', 'ordem'],
-    cfg.empresas.map((e, i) => [e.id, e.nome, e.un, e.fx, e.metaGanho, e.metaSuc, i]),
-    'ON CONFLICT(id) DO UPDATE SET nome=excluded.nome,un=excluded.un,fx=excluded.fx,meta_ganho=excluded.meta_ganho,meta_suc=excluded.meta_suc,ordem=excluded.ordem'));
+  cmds.push(...multi(env, 'empresas', ['id', 'nome', 'un', 'fx', 'meta_ganho', 'meta_suc', 'ordem', 'pg1', 'pg2'],
+    cfg.empresas.map((e, i) => [e.id, e.nome, e.un, e.fx, e.metaGanho, e.metaSuc, i, e.pg1 || 0, e.pg2 || 0]),
+    'ON CONFLICT(id) DO UPDATE SET nome=excluded.nome,un=excluded.un,fx=excluded.fx,meta_ganho=excluded.meta_ganho,meta_suc=excluded.meta_suc,ordem=excluded.ordem,pg1=excluded.pg1,pg2=excluded.pg2'));
   ids.forEach((id) => cmds.push(env.DB.prepare('DELETE FROM empresa_regras WHERE empresa_id=?').bind(id)));
   cmds.push(...multi(env, 'empresa_regras', ['empresa_id', 'ord', 'nome', 'dia', 'min', 'tipo', 'val', 'modo', 'ini', 'fim'],
     cfg.empresas.flatMap((e) => e.regras.map((r, i) => [e.id, i, r.nome, r.dia, r.min, r.tipo, r.val, r.modo, r.ini || '', r.fim || '']))));

@@ -1,13 +1,13 @@
 // Pendências do gestor: o que pede uma ação. Lógica pura (sem React), testável em Node.
 import CALC from './calc';
 import { dbr, nomeMes } from './format';
-import type { Pagamento, Pedido, Registro, Usuario } from './types';
+import type { Empresa, Pagamento, Pedido, Registro, Usuario } from './types';
 
 export const nomeQuinzena = (mes: string, q: number) => `${q}ª quinzena de ${nomeMes(mes).split(' ')[0]}`;
 export type Conferir = { mot: string; data: string; v: string; motivos: string[] };
 export type Entrada = {
   registros: Registro[]; pedidos: Pedido[]; fechados: string[]; conferidos: { mot: string; data: string; v: string }[];
-  usuarios: Usuario[]; pagamentos: Pagamento[]; desde: string; hoje: string;
+  usuarios: Usuario[]; pagamentos: Pagamento[]; empresas?: Empresa[]; desde: string; hoje: string;
 };
 export function montarPendencias(e: Entrada) {
   const pedidos = e.pedidos.filter((p) => p.status === 'aberto');
@@ -27,7 +27,7 @@ export function montarPendencias(e: Entrada) {
   const titulos = [
     ...pedidos.map((p) => `${nome(p.mot)} · pedido de liberação de ${dbr(p.data)}`),
     ...conferir.map((c) => `${nome(c.mot)} · conferir ${dbr(c.data)}`),
-    ...pagar.map((p) => `${nome(p.mot)} · ${nomeQuinzena(p.mes, p.q)} a pagar`),
+    ...pagar.map((p) => `${nome(p.mot)} · ${nomeQuinzena(p.mes, p.q)} ${CALC.previsaoPagamento(e.registros.filter((r) => r.mot === p.mot), p, e.empresas || [], e.hoje).atraso ? 'em atraso' : 'a pagar'}`),
     ...semRegistro.map((a) => `${nome(a.mot)} · sem registro há ${a.dias} dias`),
   ];
   return { pedidos, conferir, pagar, semRegistro, titulos, total: titulos.length };

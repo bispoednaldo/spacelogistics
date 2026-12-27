@@ -175,6 +175,50 @@
     });
     return out;
   }
+  /* ---------- data de pagamento: cada empresa tem um dia para a 1ª quinzena (pg1) e um para a 2ª (pg2); 0 = não informado ---------- */
+  // é a primeira vez que o dia aparece depois do fim da quinzena. Mês sem esse dia (31, 30, 29): vale o último dia do mês
+  function dataPagamento(mes, q, dia) {
+    dia = Math.floor(+dia || 0); if (dia < 1 || dia > 31) return '';
+    var m = q === 1 && dia > 15 ? mes : iso(Date.UTC(+mes.slice(0, 4), +mes.slice(5, 7), 1, 12)).slice(0, 7), d = Math.min(dia, ultDia(m));
+    return m + '-' + (d < 10 ? '0' : '') + d;
+  }
+  // dias = [{ data, dia }] de um motorista; Q = { mes, q }. O ganho é separado por empresa, porque cada uma paga no seu dia.
+  // Devolve { datas: [{ data, valor, emps }], txt, atraso }. Há atraso quando a última data marcada passou: o pagamento é marcado pela quinzena inteira.
+  // empresas = as do cadastro e, para o motorista, também as que já saíram do cadastro dele mas aparecem nos dias
+  function previsaoPagamento(dias, Q, empresas, hoje, motorista) {
+    var F = quinzena(Q.mes, +Q.q), por = {}, nomes = {};
+    var soma = function (id, v) { por[id] = (por[id] || 0) + v; };
+    dias.forEach(function (x) {
+      if (x.data < F.ini || x.data > F.fim) return;
+      var R = x.dia.rotas || [], antes = R.reduce(function (a, r) { return a + (+r.ent || 0) * (+r.un || 0) + (+r.fx || 0) + (+r.bex || 0); }, 0);
+      R.forEach(function (r) { if (r.en) nomes[r.emp || ''] = r.en; soma(r.emp || '', (+r.ent || 0) * (+r.un || 0) + (+r.fx || 0) + (+r.bex || 0)); });
+      (x.dia.bonL || []).forEach(function (b) { antes += +b.v || 0; soma(b.e || '', +b.v || 0); });
+      // registro antigo cujo total não bate com as rotas: a diferença fica com a primeira empresa, para a soma ser sempre a da quinzena
+      var dif = (+x.dia.gan || 0) - antes; if (Math.abs(dif) >= 0.005) soma((R[0] && R[0].emp) || '', dif);
+    });
+    var G = {}, tem = false;
+    Object.keys(por).forEach(function (id) {
+      if (Math.abs(por[id]) < 0.005) return;
+      var e = (empresas || []).find(function (y) { return y.id === id; }), k = e ? dataPagamento(Q.mes, +Q.q, +Q.q === 1 ? e.pg1 : e.pg2) : '';
+      if (k) tem = true;
+      var g = G[k] || (G[k] = { data: k, valor: 0, emps: [] }); g.valor += por[id]; var n = (e && e.nome) || nomes[id] || 'Outra empresa'; if (g.emps.indexOf(n) < 0) g.emps.push(n);
+    });
+    var L = Object.keys(G).sort(function (a, b) { return !a ? 1 : !b ? -1 : a < b ? -1 : 1; }).map(function (k) { return G[k]; });
+    if (!tem) return { datas: L, txt: '', atraso: false };
+    var ult = L.filter(function (g) { return g.data; }).pop().data, atraso = ult < hoje;
+    var dm = function (k) { return k.slice(8) + '/' + k.slice(5, 7); };
+    var brl = function (v) { return 'R$ ' + v.toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d),)/g, '.'); };
+    var txt = L.length === 1
+      ? (ult === hoje ? 'Previsto para hoje' : !atraso ? 'Previsto para ' + dm(ult) : motorista ? 'Estava previsto para ' + dm(ult) : 'Atrasado: era para ' + dm(ult))
+      : (atraso && !motorista ? 'Atrasado. ' : '') + L.map(function (g) { return g.emps.join(' e ') + ': ' + brl(g.valor) + (!g.data ? ', sem data' : g.data === hoje ? ' hoje' : ' em ' + dm(g.data)); }).join(' · ');
+    return { datas: L, txt: txt, atraso: atraso };
+  }
+  // frase do cadastro: mostra em que datas os dias escolhidos caem, usando a quinzena de hoje como exemplo
+  function exemploPagamento(pg1, pg2, hoje) {
+    var mes = hoje.slice(0, 7), dma = function (k) { return k.slice(8) + '/' + k.slice(5, 7) + '/' + k.slice(0, 4); };
+    var L = [[1, pg1], [2, pg2]].map(function (x) { var Q = quinzena(mes, x[0]), k = dataPagamento(mes, x[0], x[1]); return k ? 'De ' + (x[0] === 1 ? '1 a 15' : '16 a ' + Q.fim.slice(8)) + '/' + mes.slice(5, 7) + ': pagamento em ' + dma(k) + '.' : ''; }).filter(Boolean);
+    return L.join(' ');
+  }
   /* ---------- conferência automática: lançamentos fora do padrão ---------- */
   var mediana = function (L) { var s = L.slice().sort(function (a, b) { return a - b; }), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
   // itens = [{ mot, data, dia: { ent, fal, hr, gan, rotas } }]. Devolve [{ mot, data, motivos: [texto] }], do mais recente para o mais antigo
@@ -221,5 +265,5 @@
   function nomeAuto(i) { var n = i, t = ''; do { t = String.fromCharCode(65 + (n % 26)) + t; n = Math.floor(n / 26) - 1; } while (n >= 0); return 'Rota ' + t; }
   // etapa da meta pessoal do motorista: 1 vermelho (até 1/3), 2 amarelo (até 2/3), 3 azul (até bater), 4 verde (meta batida)
   function faixaMeta(p) { p = +p || 0; return p >= 1 ? 4 : p >= 2 / 3 ? 3 : p >= 1 / 3 ? 2 : 1; }
-  return { faixaMeta: faixaMeta, diasHabituais: diasHabituais, aReceber: aReceber, aPagar: aPagar, conferirDias: conferirDias, quinzenaDe: quinzenaDe, fmtH: fmtH, somaHoras: somaHoras, fimDoDia: fimDoDia, nomeAuto: nomeAuto, projetarMes: projetarMes, ausencia: ausencia, resumoTexto: resumoTexto, horas: horas, rotaHoras: rotaHoras, valRegra: valRegra, regrasAplicadas: regrasAplicadas, bonusAuto: bonusAuto, montarDia: montarDia };
+  return { dataPagamento: dataPagamento, previsaoPagamento: previsaoPagamento, exemploPagamento: exemploPagamento, faixaMeta: faixaMeta, diasHabituais: diasHabituais, aReceber: aReceber, aPagar: aPagar, conferirDias: conferirDias, quinzenaDe: quinzenaDe, fmtH: fmtH, somaHoras: somaHoras, fimDoDia: fimDoDia, nomeAuto: nomeAuto, projetarMes: projetarMes, ausencia: ausencia, resumoTexto: resumoTexto, horas: horas, rotaHoras: rotaHoras, valRegra: valRegra, regrasAplicadas: regrasAplicadas, bonusAuto: bonusAuto, montarDia: montarDia };
 });

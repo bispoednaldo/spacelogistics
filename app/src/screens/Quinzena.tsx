@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { avisar, confirmar, useApp } from '../store';
 import { Botao, Campo, Card, MesEstado, Seletor, T, TI, Abas } from '../ui';
+import { Previsto } from '../analises';
 import { C, E } from '../theme';
 import { brl, diaDoInstante, nomeMes, num, parseBR, pct, somaMes, ultimoDia } from '../format';
 import { plural, somar } from '../stats';
@@ -83,10 +84,11 @@ export default function FechamentoQuinzena({ data, id, pagar }: { data?: string;
               const p = pago(id), por = p?.por ? app.nome(p.por) : '';
               return (
                 <View style={{ gap: E.s2, borderTopWidth: 1, borderTopColor: C.line, paddingTop: E.s2 }}>
-                  <View accessible accessibilityLabel={p ? `${statusTxt(id, x.dias)}, ${brl(valorPago(id, x.ger))}` : 'A pagar'} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: E.s2 }}>
+                  <View accessible accessibilityLabel={p ? `${statusTxt(id, x.dias)}, ${brl(valorPago(id, x.ger))}` : undefined} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: E.s2 }}>
                     <View style={{ flex: 1 }}>
                       <TI n={p ? 'check' : null} cor={p ? C.okText : C.warnText}>{statusTxt(id, x.dias)}</TI>
                       <T v="mut">{p ? `${brl(valorPago(id, x.ger))}${por ? ' · por ' + por : ''}` : `${brl(x.ger)} a pagar`}</T>
+                      {p ? null : <Previsto mot={id} mes={mes} q={qn} />}
                     </View>
                     {p ? <Botao tipo="sec" titulo="Desmarcar" rotulo={`Desmarcar pagamento de ${nome}`} onPress={() => confirmar('Desmarcar o pagamento?', `${nome} voltará para "A pagar" nesta quinzena.`, () => { gravar(id, nome, false); })} />
                       : aberto === id ? null : <Botao tipo="acao" titulo="Marcar pago" rotulo={`Marcar como pago: ${nome}`} onPress={() => { setAberto(id); setValor(''); setErroValor(''); }} />}

@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import { confirmar, useApp } from '../store';
 import { useNav } from '../nav';
 import { Botao, Campo, Card, Discreto, Marca, T, TI } from '../ui';
+import { Previsto } from '../analises';
 import { C, E } from '../theme';
 import { brl, dbr, num, parseBR, semana } from '../format';
 import { plural } from '../stats';
@@ -115,7 +116,7 @@ export default function Pendencias() {
             return (
               <Card key={k}>
                 <View style={{ flexDirection: 'row', gap: E.s2 }}>
-                  <View style={{ flex: 1 }}><T v="b">{nome} · {nomeQuinzena(p.mes, p.q)}</T><T v="mut">{plural(p.dias, 'dia', 'dias')}</T></View>
+                  <View style={{ flex: 1 }}><T v="b">{nome} · {nomeQuinzena(p.mes, p.q)}</T><T v="mut">{plural(p.dias, 'dia', 'dias')}</T><Previsto mot={p.mot} mes={p.mes} q={p.q} /></View>
                   <T v="h2">{brl(p.ger)}</T>
                 </View>
                 {aberto === k ? <>

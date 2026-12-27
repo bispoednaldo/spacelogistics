@@ -393,7 +393,7 @@ await T('índice por empresa existe (migrations e esquema em runtime)', async ()
   const ix = (await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name='idx_rotas_emp'").all()).results;
   assert.equal(ix.length, 1);
   const fs = await import('node:fs'); const mig = fs.readdirSync(new URL('../migrations/', import.meta.url)).sort();
-  assert.deepEqual(mig, ['0001_esquema_base.sql', '0002_indice_rotas_empresa.sql', '0003_meta_e_limites.sql', '0004_meta_pessoal_e_pagamentos.sql', '0005_gatilhos_limites_idempotente.sql', '0006_conferencias.sql', '0007_aparelhos.sql', '0008_alertas.sql', '0009_recados.sql']);
+  assert.deepEqual(mig, ['0001_esquema_base.sql', '0002_indice_rotas_empresa.sql', '0003_meta_e_limites.sql', '0004_meta_pessoal_e_pagamentos.sql', '0005_gatilhos_limites_idempotente.sql', '0006_conferencias.sql', '0007_aparelhos.sql', '0008_alertas.sql', '0009_recados.sql', '0010_dias_pagamento.sql']);
 });
 await T('limite de escritas: 121ª em 1 min → 429 com retry-after; leitura não conta', async () => {
   let ultimo;
@@ -605,14 +605,14 @@ await T('retenção da auditoria: uma só regra, 730 dias, na manutenção (grav
   assert.equal((await env.DB.prepare("SELECT COUNT(*) c FROM auditoria WHERE resumo IN ('meio','nova')").first()).c, 2, '600 dias fica (730)');
 });
 await T('esquema: versão já aplicada não roda DDL por requisição; versão antiga reaplica', async () => {
-  assert.equal((await env.DB.prepare("SELECT valor FROM meta WHERE chave='esquema'").first()).valor, '8');
+  assert.equal((await env.DB.prepare("SELECT valor FROM meta WHERE chave='esquema'").first()).valor, '9');
   const sqls = []; const novoWrap = () => ({ _db: env.DB._db, batch: (l) => env.DB.batch(l), prepare: (q) => (sqls.push(q), env.DB.prepare(q)) });
   const r = await handle(new Request('https://app.exemplo.com/api/boot', { headers: { 'cf-access-jwt-assertion': em.emitir(G2) } }), { ...env, DB: novoWrap() });
   assert.equal(r.status, 200); assert.equal(sqls.filter((q) => /^\s*(CREATE|DROP|ALTER|PRAGMA)/i.test(q)).length, 0, 'nenhum DDL/PRAGMA');
   await env.DB.prepare("UPDATE meta SET valor='1' WHERE chave='esquema'").run(); sqls.length = 0;
   await handle(new Request('https://app.exemplo.com/api/boot', { headers: { 'cf-access-jwt-assertion': em.emitir(G2) } }), { ...env, DB: novoWrap() });
   assert.ok(sqls.some((q) => /CREATE TABLE IF NOT EXISTS/i.test(q)), 'refez o esquema');
-  assert.equal((await env.DB.prepare("SELECT valor FROM meta WHERE chave='esquema'").first()).valor, '8');
+  assert.equal((await env.DB.prepare("SELECT valor FROM meta WHERE chave='esquema'").first()).valor, '9');
 });
 await T('migração 0003: CHECKs seguros (gatilhos) recusam negativos e deixam dados antigos em paz', async () => {
   const fs = await import('node:fs'), d = novoD1(new URL('../schema.sql', import.meta.url).pathname);
@@ -874,7 +874,7 @@ await T('8) gatilhos de limites existem em banco criado pela API e o esquema v3 
   const antes = e.DB._db.prepare('SELECT * FROM dias ORDER BY data').all();
   const r = await callE(e, 'chefe@x.com', 'GET', '/api/boot'); assert.equal(r.s, 200);
   assert.deepEqual(nomesGatilhos(e.DB), doEsquema, 'gatilhos criados na 1ª requisição');
-  assert.equal(e.DB._db.prepare("SELECT valor FROM meta WHERE chave='esquema'").get().valor, '8');
+  assert.equal(e.DB._db.prepare("SELECT valor FROM meta WHERE chave='esquema'").get().valor, '9');
   assert.deepEqual(e.DB._db.prepare('SELECT * FROM dias ORDER BY data').all(), antes, 'dados intactos (inclusive o antigo ruim)');
   assert.equal(e.DB._db.prepare('SELECT COUNT(*) c FROM dia_rotas').get().c, 1);
   // 2ª requisição não refaz DDL; reaplicar é idempotente
@@ -887,6 +887,27 @@ await T('8) gatilhos de limites existem em banco criado pela API e o esquema v3 
   assert.equal((await callE(e, 'chefe@x.com', 'PUT', '/api/config', { empresas: [{ id: 'ea', nome: 'A', un: 0, fx: 0, metaGanho: 0, metaSuc: 100 }] })).s, 200, 'limites legítimos (0 e 100) passam');
   // reverter: DROP TRIGGER dos 6 gatilhos e (opcional) meta esquema=3; o código v3 funciona igual com os gatilhos presentes ou não
   for (const n of doEsquema) e.DB._db.exec('DROP TRIGGER ' + n); assert.deepEqual(nomesGatilhos(e.DB), []);
+});
+await T('datas de pagamento por empresa: grava, valida, histórico, app antigo não apaga, banco existente ganha as colunas', async () => {
+  const env = novoEnv(), call = (quem, m, u, b) => callE(env, quem, m, u, b); await call('chefe@x.com', 'PUT', '/api/config', { empresas: [{ id: 'ea', nome: 'A', un: 4 }, { id: 'eb', nome: 'B', un: 3 }] });
+  const pg = async () => (await env.DB.prepare('SELECT id,pg1,pg2 FROM empresas ORDER BY ordem,nome').all()).results;
+  const era = (await call('chefe@x.com', 'GET', '/api/boot')).j.config, E0 = era.empresas[0]; assert.deepEqual([E0.pg1, E0.pg2], [0, 0]);
+  const com = (x) => ({ empresas: era.empresas.map((e, i) => (i ? e : { ...e, ...x })) }), put = (b) => call('chefe@x.com', 'PUT', '/api/config', b);
+  let r = await put(com({ pg1: 5, pg2: 20 })); assert.equal(r.s, 200, JSON.stringify(r.j)); assert.deepEqual([r.j.config.empresas[0].pg1, r.j.config.empresas[0].pg2], [5, 20]);
+  assert.match((await env.DB.prepare("SELECT resumo FROM auditoria WHERE acao='config' ORDER BY id DESC LIMIT 1").first()).resumo, /dia de pagamento da 1ª quinzena de sem data para 5, dia de pagamento da 2ª quinzena de sem data para 20/);
+  // app antigo salva a empresa sem os campos: as datas ficam
+  const { pg1, pg2, ...velha } = E0; r = await put({ empresas: [{ ...velha, metaSuc: 91 }, ...era.empresas.slice(1)] }); assert.equal(r.s, 200); let l = (await pg())[0]; assert.deepEqual([l.pg1, l.pg2], [5, 20]);
+  for (const ruim of [32, -1, 2.5]) { r = await put(com({ pg1: ruim })); assert.equal(r.s, 400, 'dia ' + ruim); }
+  r = await put(com({ pg1: 0, pg2: 31 })); l = (await pg())[0]; assert.deepEqual([l.pg1, l.pg2], [0, 31], '0 apaga');
+  // motorista desligado da empresa continua vendo a data dos dias que fez nela
+  await put(com({ pg1: 5, pg2: 20 })); env.DB._db.exec("INSERT INTO usuarios (id,email,motorista) VALUES ('ux','mx@x.com',1); INSERT INTO usuario_empresas VALUES ('ux','eb'); INSERT INTO dias (usuario_id,data,ent,gan) VALUES ('ux','2026-12-02',7,28); INSERT INTO dia_rotas (usuario_id,data,ord,emp_id,ent) VALUES ('ux','2026-12-02',0,'ea',7)");
+  r = await call('mx@x.com', 'GET', '/api/boot'); assert.deepEqual(r.j.config.empresas.map((e) => e.id), ['eb'], 'não volta para a escolha da rota'); assert.deepEqual(r.j.pgEmps, [{ id: 'ea', nome: 'A', pg1: 5, pg2: 20 }]);
+  await put(era);
+  // banco que já existia: as colunas entram sem mexer nos dados, e repetir não falha
+  const { garantirEsquema } = await import('../server/api.js'); const antes = (await env.DB.prepare('SELECT id,nome,un FROM empresas ORDER BY id').all()).results;
+  env.DB._db.exec("ALTER TABLE empresas DROP COLUMN pg1; ALTER TABLE empresas DROP COLUMN pg2; UPDATE meta SET valor='8' WHERE chave='esquema'");
+  const novo = { ...env, DB: Object.create(env.DB) }; await garantirEsquema(novo); assert.deepEqual((await env.DB.prepare('SELECT id,nome,un FROM empresas ORDER BY id').all()).results, antes); assert.equal((await pg())[0].pg1, 0);
+  env.DB._db.exec("UPDATE meta SET valor='8' WHERE chave='esquema'"); await garantirEsquema({ ...env, DB: Object.create(env.DB) }); assert.equal((await env.DB.prepare("SELECT valor FROM meta WHERE chave='esquema'").first()).valor, '9');
 });
 await T('8) migração 0005 é idempotente, aditiva e não toca em dados antigos nem na tabela meta', async () => {
   const fs = await import('node:fs'), d = novoD1(new URL('../schema.sql', import.meta.url).pathname); semGatilhos(d);

@@ -277,7 +277,7 @@ function useStore() {
   // o que pede ação do gestor (Início, Pendências, Dias e edição do dia)
   const hojeK = hoje();
   const pendencias = useMemo<Pendencias>(() => montarPendencias(boot && gestor
-    ? { registros, pedidos: boot.pedidos, fechados: boot.fechamento.fechados, conferidos: boot.conferidos || [], usuarios: boot.usuarios, pagamentos, desde: boot.desde, hoje: hojeK }
+    ? { registros, pedidos: boot.pedidos, fechados: boot.fechamento.fechados, conferidos: boot.conferidos || [], usuarios: boot.usuarios, pagamentos, empresas: boot.config.empresas, desde: boot.desde, hoje: hojeK }
     : { registros: [], pedidos: [], fechados: [], conferidos: [], usuarios: [], pagamentos: [], desde: '', hoje: hojeK }), [boot, registros, pagamentos, gestor, hojeK]);
   // alertas: o gestor responde no servidor; o motorista, só neste aparelho (podem citar despesas, que não saem daqui)
   const [respLocal, setRespLocal] = useState<Resposta[]>([]);

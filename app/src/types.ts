@@ -1,6 +1,6 @@
 import type { Resposta, TextoIA } from './alertas';
 export type Regra = { nome: string; dia: number; min: number; tipo: 'fixo' | 'todos' | 'pkg'; val: number; modo: 'acum' | 'cond'; ini?: string; fim?: string };
-export type Empresa = { id: string; nome: string; un: number; fx: number; metaGanho: number; metaSuc: number; regras: Regra[] };
+export type Empresa = { id: string; nome: string; un: number; fx: number; metaGanho: number; metaSuc: number; pg1?: number; pg2?: number; regras: Regra[] }; // pg1, pg2: dia do pagamento de cada quinzena (0 = não informado)
 export type Usuario = { id: string; email?: string; nome: string; gestor: boolean; motorista: boolean; veic: string; placa: string; emps: string[]; ativo: boolean };
 export type Rota = { nome: string; emp: string; en?: string; mot?: string; mn?: string; un: number; fx: number; ent: number; fal: number; par: number; km: number; bex: number; ini: string; fim: string; hr?: number };
 export type Desp = { cat: string; val: number };
@@ -15,6 +15,7 @@ export type Boot = {
   fechamento: { fechados: string[]; liberacoes: Liberacao[] }; pedidos: Pedido[]; dias: Registro[];
   // ausentes em boot antigo ou guardado no aparelho: tratar como indefinido
   metaPessoal?: MetaPessoal | null; pagamentos?: Pagamento[]; conferidos?: { mot: string; data: string; v: string }[];
+  pgEmps?: Pick<Empresa, 'id' | 'nome' | 'pg1' | 'pg2'>[]; // motorista: empresas que saíram do cadastro dele e ainda têm dias
   alertaTextos?: TextoIA[]; alertaRespostas?: Resposta[];
   recados?: Recado[]; recadosEnviados?: RecadoEnviado[];
 };

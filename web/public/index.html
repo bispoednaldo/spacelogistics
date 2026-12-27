@@ -184,6 +184,15 @@
           <label>Nome da empresa</label><input type="text" id="e_nome" maxlength="40" placeholder="Ex.: Empresa A">
           <div class="mut" id="e_mots" style="margin-top:6px"></div>
         </div>
+        <fieldset class="card epg">
+          <legend>Datas de pagamento</legend>
+          <div class="mut">Em que dia do mês esta empresa paga cada quinzena.</div>
+          <div class="f2">
+            <div><label for="e_pg1">1ª quinzena (1 a 15)</label><input type="text" id="e_pg1" inputmode="numeric" maxlength="2" placeholder="Dia. Ex.: 5" autocomplete="off" aria-describedby="e_pgx"></div>
+            <div><label for="e_pg2">2ª quinzena (16 ao fim)</label><input type="text" id="e_pg2" inputmode="numeric" maxlength="2" placeholder="Dia. Ex.: 20" autocomplete="off" aria-describedby="e_pgx"></div>
+          </div>
+          <div class="mut" id="e_pgx" aria-live="polite"></div>
+        </fieldset>
         <div class="sub">
           <div class="tabs s2"><button data-st="met">Metas</button><button data-st="bon">Bonificação</button><button data-st="val">Valores</button></div>
 

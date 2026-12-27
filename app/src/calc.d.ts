@@ -2,6 +2,9 @@ export type QuinzenaR = { mes: string; q: 1 | 2; ini: string; fim: string; ger: 
 declare const CALC: {
   aReceber(itens: { data: string; ger: number; ent: number }[], pagamentos: any[], hoje: string): { atual: QuinzenaR; anteriores: QuinzenaR[]; total: number };
   aPagar(itens: { mot: string; data: string; ger: number; ent: number }[], pagamentos: any[], hoje: string): (QuinzenaR & { mot: string })[];
+  dataPagamento(mes: string, q: number, dia: number): string;
+  previsaoPagamento(dias: { data: string; dia: any }[], Q: { mes: string; q: number }, empresas: { id: string; nome: string; pg1?: number; pg2?: number }[], hoje: string, motorista?: boolean): { datas: { data: string; valor: number; emps: string[] }[]; txt: string; atraso: boolean };
+  exemploPagamento(pg1: number, pg2: number, hoje: string): string;
   conferirDias(itens: { mot: string; data: string; dia: any }[]): { mot: string; data: string; motivos: string[] }[];
   diasHabituais(datas: string[], hoje: string): number[];
   quinzenaDe(k: string): { mes: string; q: 1 | 2; ini: string; fim: string };

@@ -598,6 +598,16 @@ await T('"hoje" segue o fuso de Brasília e o relógio do servidor', async () =>
   assert.equal(G.js('hoje()'), '2026-12-01');
   assert.equal(G.js('(()=>{const a=SKEW;SKEW=14*3600e3;const h=hoje();SKEW=a;return h})()'), '2026-12-02', 'relógio do aparelho atrasado é corrigido pelo servidor');
 });
+await T('cadastro de empresa: datas de pagamento são gravadas, validadas e aparecem no resumo', async () => {
+  const G = await abrir('chefe@x.com'), edita = async () => { G.view('cfg'); G.tab('ct', 'emp'); await sleep(20); if (!G.q('#e_pg1').offsetParent && G.q('#l-emp button')) G.q('#l-emp button').click(); await sleep(20); };
+  const salvar = async () => { G.js('aplicarCfg()'); await sleep(150); };
+  await edita(); assert.equal(G.q('#e_pg1').value, ''); G.type(G.q('#e_pg1'), '45'); assert.equal(G.q('#e_pg1').getAttribute('aria-invalid'), 'true');
+  const id = G.js('cfgS.eid'); await salvar(); assert.equal(G.js(`meta.empresas.find(e=>e.id==='${id}').pg1||0`), 0, 'dia 45 não grava');
+  G.type(G.q('#e_pg1'), '5'); G.type(G.q('#e_pg2'), '20'); assert.match(G.q('#e_pgx').textContent, /De 1 a 15\/12: pagamento em 05\/01\/2027\. De 16 a 31\/12: pagamento em 20\/01\/2027\./);
+  await salvar(); assert.equal(JSON.stringify(G.js(`(()=>{const e=meta.empresas.find(e=>e.id==='${id}');return [e.pg1,e.pg2]})()`)), '[5,20]');
+  const B = await abrir('chefe@x.com'); assert.equal(B.js(`meta.empresas.find(e=>e.id==='${id}').pg2`), 20, 'gravado no servidor');
+  B.view('cfg'); B.tab('ct', 'emp'); await sleep(20); assert.match(B.q('#l-emp').textContent, /Pagamento: 1ª quinzena no dia 5, 2ª no dia 20/);
+});
 await T('Usuários: empresas liberadas em lista suspensa; metas empilhadas', async () => {
   const G6 = await abrir('chefe@x.com'); G6.view('cfg'); await sleep(20); G6.tab('ct', 'mot'); await sleep(20);
   for (const b of [...G6.d.querySelectorAll('#v-cfg button')].filter((b) => b.textContent === 'Editar')) { b.click(); await sleep(10); if (G6.q('#v-cfg details.dd')) break; G6.view('cfg'); G6.tab('ct', 'mot'); await sleep(10); }

@@ -44,6 +44,7 @@ function resumoEmp(em){
   if(+em.fx)p.push(brl(+em.fx)+' fixo/rota');
   const rg=(em.regras||[]).filter(r=>+r.val);if(rg.length)p.push('Bonificações: '+rg.map((r,n)=>r.nome||('Bonificação '+(n+1))).join(', '));
   if(+em.metaGanho)p.push('meta '+brl(+em.metaGanho));
+  const pg=[+em.pg1?`1ª quinzena no dia ${+em.pg1}`:'',+em.pg2?`2ª no dia ${+em.pg2}`:''].filter(Boolean);if(pg.length)p.push('Pagamento: '+pg.join(', '));
   return p.length?p.join(' · '):'Ainda sem valores, metas ou bônus.';
 }
 const motsDaEmp=id=>motoristas().filter(m=>(m.emps||[]).includes(id)).map((m,i)=>motTitulo(m,i));
@@ -60,6 +61,15 @@ function drawLista(){
     c.append(head,l1,l2);box.append(c);
   });
 }
+// dia do pagamento de cada quinzena: vazio = não informado
+const pgRuim=v=>v!==''&&v!=null&&!(Number.isInteger(+v)&&+v>=1&&+v<=31);
+function pintaPg(em){
+  const r=pgRuim(em.pg1||''),s=pgRuim(em.pg2||''),x=$('#e_pgx');
+  $('#e_pg1')[r?'setAttribute':'removeAttribute']('aria-invalid','true');$('#e_pg2')[s?'setAttribute':'removeAttribute']('aria-invalid','true');
+  x.classList.toggle('neg',r||s);
+  x.textContent=r||s?'Informe um dia de 1 a 31.':CALC.exemploPagamento(+em.pg1||0,+em.pg2||0,hoje())||'Sem data, a quinzena aparece só como "a pagar".';
+}
+['pg1','pg2'].forEach(k=>$('#e_'+k).addEventListener('input',ev=>{const em=empAtual();if(!em)return;ev.target.value=ev.target.value.replace(/\D/g,'');em[k]=ev.target.value===''?0:ev.target.value==='0'||ev.target.value==='00'?'0':+ev.target.value;pintaPg(em)}));
 function drawEdit(){
   const em=empAtual();if(!em){cfgS.eid=null;return}
   const i=edraft.indexOf(em);
@@ -68,6 +78,7 @@ function drawEdit(){
   const ms=motsDaEmp(em.id);
   $('#e_mots').textContent=ms.length?'Motoristas: '+ms.join(', '):'Nenhum motorista associado. Associe em Configurações › Cadastro de usuários.';
   $('#e_mots').classList.toggle('neg',!ms.length);
+  $('#e_pg1').value=em.pg1||'';$('#e_pg2').value=em.pg2||'';pintaPg(em);
   const {st,vt}=cfgS;
   if(st==='met'){const box=$('#l-met');box.innerHTML='';const g=mk$('div',null,'f2');g.style.marginBottom='0';g.style.gridTemplateColumns='1fr';
     g.append(numFld('Meta de ganhos / mês (R$, bruto)',em,'metaGanho','0,00'),numFld('Meta de taxa de sucesso (%)',em,'metaSuc','98,00'));box.append(g)}
@@ -278,7 +289,7 @@ function showCfg(){
 }
 ['ct','st','vt','bt'].forEach(a=>document.querySelectorAll('[data-'+a+']').forEach(b=>b.onclick=()=>{cfgS[a]=b.dataset[a];showCfg()}));
 $('#e_nome').oninput=()=>{const em=empAtual();if(em)em.nome=$('#e_nome').value};
-$('#eadd').onclick=()=>{const id=newId('e');edraft.push({id,nome:'',un:0,fx:0,metaGanho:0,metaSuc:0,regras:[]});cfgS.eid=id;cfgS.st='met';showCfg();$('#e_nome').focus()};
+$('#eadd').onclick=()=>{const id=newId('e');edraft.push({id,nome:'',un:0,fx:0,metaGanho:0,metaSuc:0,pg1:0,pg2:0,regras:[]});cfgS.eid=id;cfgS.st='met';showCfg();$('#e_nome').focus()};
 $('#eback').onclick=()=>{cfgS.eid=null;showCfg()};
 $('#edel').onclick=()=>{const em=empAtual();if(!em||!confirm('Remover a empresa '+(em.nome||'sem nome')+'? Vale depois de salvar.'))return;edraft=edraft.filter(e=>e!==em);cfgS.eid=null;showCfg()};
 function openCfg(){
@@ -286,7 +297,8 @@ function openCfg(){
   showCfg();
 }
 async function aplicarCfg(){
-  const empresas=edraft.map((e,i)=>({id:e.id,nome:empTitulo(e,i),un:+e.un||0,fx:+e.fx||0,metaGanho:+e.metaGanho||0,metaSuc:+e.metaSuc||0,regras:(e.regras||[]).filter(r=>+r.val).map((r,n)=>({nome:String(r.nome||'').trim().slice(0,40)||('Bonificação '+(n+1)),dia:+r.dia,min:+r.min||0,tipo:r.tipo,val:+r.val,modo:r.modo==='cond'?'cond':'acum',...(r.temVal?{ini:r.ini||'',fim:r.fim||''}:{})}))}));
+  const er=edraft.find(e=>pgRuim(e.pg1||'')||pgRuim(e.pg2||''));if(er){cfgS.ct='emp';cfgS.eid=er.id;showCfg();cmsg('O dia de pagamento vai de 1 a 31.');$(pgRuim(er.pg1||'')?'#e_pg1':'#e_pg2').focus();return false}
+  const empresas=edraft.map((e,i)=>({id:e.id,nome:empTitulo(e,i),un:+e.un||0,fx:+e.fx||0,metaGanho:+e.metaGanho||0,metaSuc:+e.metaSuc||0,pg1:+e.pg1||0,pg2:+e.pg2||0,regras:(e.regras||[]).filter(r=>+r.val).map((r,n)=>({nome:String(r.nome||'').trim().slice(0,40)||('Bonificação '+(n+1)),dia:+r.dia,min:+r.min||0,tipo:r.tipo,val:+r.val,modo:r.modo==='cond'?'cond':'acum',...(r.temVal?{ini:r.ini||'',fim:r.fim||''}:{})}))}));
   for(const e of empresas)for(const r of e.regras){if('ini' in r&&(!r.ini||!r.fim||r.fim<r.ini)){cfgS.ct='emp';cfgS.eid=e.id;cfgS.st='bon';showCfg();cmsg('Informe início e fim da validade (o fim não pode ser antes do início) na bonificação de '+e.nome+'.');return false}}
   try{const r=await api('PUT','/config',{empresas},cfgV!=null?{'if-match':'"'+cfgV+'"'}:undefined);if(r&&r.v!=null)cfgV=String(r.v);await carregar(true);return true}
   catch(e){if(e.codigo==='conflito_config'){await carregar(true);openCfg()}cmsg(errMsg(e));return false}

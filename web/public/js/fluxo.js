@@ -50,13 +50,16 @@ window.addEventListener('storage',e=>{if(eu&&!isG()&&e.key===ROTAK()&&view==='re
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&eu&&!isG()&&view==='res'&&!$('#dlg').open)render()});
 
 /* ---------- motorista: quanto vou receber ---------- */
+// quando a quinzena de um motorista deve ser paga, pelas datas de cada empresa
+const previstoDe=(mot,mes,q)=>CALC.previsaoPagamento(Object.keys(docs).filter(k=>k.slice(0,7)===mes&&docs[k][mot]).map(k=>({data:k,dia:docs[k][mot]})),{mes,q},[...(meta.empresas||[]),...((ultBoot&&ultBoot.config.empresas)||[]),...((ultBoot&&ultBoot.pgEmps)||[])],hoje(),!isG());
+const previstoHtml=p=>p.txt?`<div class="mut pgp${p.atraso&&isG()?' at':''}">${esc(p.txt)}</div>`:'';
 const nomeQz=x=>`${x.q}ª quinzena de ${mname(x.mes).split(' ')[0]}`;
 function cartaoReceber(){
   const it=Object.keys(docs).filter(k=>docs[k][eu.id]).map(k=>({data:k,ger:+docs[k][eu.id].gan||0,ent:+docs[k][eu.id].ent||0}));
   const R=CALC.aReceber(it,PAGTOS.filter(p=>p.mot===eu.id),hoje());
   const selo=x=>x.pago?`<span class="sel ok">${ic('check','sm')} Pago${x.em?' em '+emBR(x.em):''}</span>`:'<span class="sel">A receber</span>';
   const qtd=x=>`${plu(x.dias,'dia','dias')} · ${plu(x.ent,'pacote','pacotes')}`;
-  const ln=(x,at)=>`<div class="r"><div><div class="rq">${nomeQz(x)}${at&&!x.pago?' · em andamento':''}</div>${at?`<div class="mut">${qtd(x)}</div>`:''}${at&&!x.pago?'':selo(x)}</div><b>${brl(x.pago?x.valor:x.ger)}</b></div>`;
+  const ln=(x,at)=>`<div class="r"><div><div class="rq">${nomeQz(x)}${at&&!x.pago?' · em andamento':''}</div>${at?`<div class="mut">${qtd(x)}</div>`:''}${at&&!x.pago?'':selo(x)}${x.pago?'':previstoHtml(previstoDe(eu.id,x.mes,x.q))}</div><b>${brl(x.pago?x.valor:x.ger)}</b></div>`;
   return `<div class="card rcb"><div class="rch">${ic('wallet')}<b>A receber</b></div><div class="rcv">${brl(R.total)}</div>${ln(R.atual,true)}${R.anteriores.map(x=>ln(x)).join('')}<div class="mut">Ganho bruto: pacotes, valor fixo e bônus.</div></div>`;
 }
 function renderInicioMot(){
@@ -96,7 +99,7 @@ const nomeAl=m=>motNome(m,(((docs[Object.keys(docs).find(k=>docs[k][m])]||{})[m]
 function cartaoPend(){
   const P=pendencias();if(!P.n)return '';
   const T=[...P.ped.map(p=>`${nomeAl(p.mot)}: pedido de liberação de ${dbr(p.data)}`),...P.conf.map(p=>`${nomeAl(p.mot)}: conferir o dia ${dbr(p.data)}`),
-    ...P.pag.map(p=>`${nomeAl(p.mot)}: ${nomeQz(p)} a pagar`),...P.aus.map(p=>`${nomeAl(p.mot)}: sem registro há ${plu(p.dias,'dia','dias')}`)].slice(0,3);
+    ...P.pag.map(p=>`${nomeAl(p.mot)}: ${nomeQz(p)} ${previstoDe(p.mot,p.mes,p.q).atraso?'em atraso':'a pagar'}`),...P.aus.map(p=>`${nomeAl(p.mot)}: sem registro há ${plu(p.dias,'dia','dias')}`)].slice(0,3);
   return `<div class="card pcd"><div class="row sp"><b>${ic('pend')} Pendências · ${P.n}</b><button type="button" class="lnk" data-ir="pend" aria-label="Ver todas as pendências">Ver todas</button></div><ul>${T.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></div>`;
 }
 let pedSel=new Set(); // pedidos de liberação selecionados
@@ -114,7 +117,7 @@ function renderPend(){
   box.innerHTML='<h2>Pendências</h2>'+(P.n?'':`<div class="card pdz" role="status">${ic('pend')}<b>Tudo em dia. Nenhuma pendência.</b></div>`)
     +g('Pedidos de liberação',P.ped.map(p=>{const n=nomeAl(p.mot),d=dbr(p.data);return it(`${esc(n)} · ${d}`,esc(p.motivo||'Sem motivo informado'),b('liberar',p.id,'Liberar','p',`Liberar ${d} para ${n}`)+b('recusar',p.id,'Recusar','g neg',`Recusar o pedido de ${d} de ${n}`),cx(p))}),selPed)
     +g('Dias para conferir',P.conf.map(p=>{const n=nomeAl(p.mot),d=dbr(p.data),i=p.mot+'|'+p.data;return it(`${esc(n)} · ${d}`,p.motivos.map(esc).join('<br>'),b('dia',i,'Abrir dia','',`Abrir o dia ${d} de ${n}`)+b('certo',i,'Está certo','',`Está certo: dia ${d} de ${n}`))}))
-    +g('Quinzenas a pagar',P.pag.map(p=>{const n=nomeAl(p.mot),i=[p.mot,p.mes,p.q].join('|');return it(`${esc(n)} · ${nomeQz(p)}`,`<b class="pdv">${brl(p.ger)}</b> · ${plu(p.dias,'dia','dias')}`,b('pago',i,'Marcar como pago','p',`Marcar como pago: ${n}, ${nomeQz(p)}`)+b('fech',i,'Ver fechamento','',`Ver o fechamento da ${nomeQz(p)}`))}),lotes)
+    +g('Quinzenas a pagar',P.pag.map(p=>{const n=nomeAl(p.mot),i=[p.mot,p.mes,p.q].join('|');return it(`${esc(n)} · ${nomeQz(p)}`,`<b class="pdv">${brl(p.ger)}</b> · ${plu(p.dias,'dia','dias')}${previstoHtml(previstoDe(p.mot,p.mes,p.q))}`,b('pago',i,'Marcar como pago','p',`Marcar como pago: ${n}, ${nomeQz(p)}`)+b('fech',i,'Ver fechamento','',`Ver o fechamento da ${nomeQz(p)}`))}),lotes)
     +g('Sem registro',P.aus.map(p=>{const n=nomeAl(p.mot);return it(esc(n),`Sem registro há ${plu(p.dias,'dia','dias')} · último em ${dbr(p.ultimo)}`,b('ficha',p.mot+'|'+p.ultimo,'Ver ficha','',`Ver a ficha de ${n}`))}));
   pintaPedSel();
 }

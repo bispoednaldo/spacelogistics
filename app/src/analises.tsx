@@ -7,6 +7,7 @@ import { useLembrado } from './lembrar';
 import { Abas, Barra, Botao, Card, Icone, Selo, T, TI } from './ui';
 import { csv } from './csv';
 import { compartilharTexto } from './arquivos';
+import CALC from './calc';
 import { C, E, F, escuro } from './theme';
 import { brl, dataBR, dbr, diaDoInstante, nomeMes, num, pct, semana, somaMes, ultimoDia } from './format';
 import { fmtH, plural, porEmpresa, porMotorista, recorte, somar, type Soma } from './stats';
@@ -131,6 +132,11 @@ export function PorDiaSemana({ L, meta }: { L: Registro[]; meta: number }) {
 }
 
 /* ---------- Quinzenas do mês ---------- */
+// quando a quinzena deve ser paga, pelas datas de cada empresa. Em atraso, o gestor vê em destaque
+export function Previsto({ mot, mes, q }: { mot: string; mes: string; q: 1 | 2 }) {
+  const app = useApp(), p = CALC.previsaoPagamento(app.registros.filter((r) => r.mot === mot), { mes, q }, [...app.empresas, ...(app.boot?.pgEmps || [])], app.hoje(), !app.gestor);
+  return p.txt ? <T v={p.atraso && app.gestor ? 'b' : 'mut'} cor={p.atraso && app.gestor ? C.errText : undefined} style={{ fontSize: 13 }}>{p.txt}</T> : null;
+}
 // situação do pagamento de uma quinzena de um motorista: null quando não há o que mostrar
 export function statusQuinzena(app: ReturnType<typeof useApp>, mot: string, mes: string, q: 1 | 2, temDias: boolean): { txt: string; ok: boolean } | null {
   const p = app.pagamentos.find((x) => x.mot === mot && x.mes === mes && x.q === q);

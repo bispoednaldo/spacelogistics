@@ -3,6 +3,7 @@ import { Switch, View } from 'react-native';
 import { avisar, confirmar, useApp } from '../store';
 import { useNav } from '../nav';
 import { C } from '../theme';
+import CALC from '../calc';
 import { api, errMsg } from '../api';
 import { Abas, Botao, Campo, Card, Chips, Par, T, s } from '../ui';
 import { brl, dataBR, deBR, mascaraData, num, parseBR } from '../format';
@@ -19,6 +20,8 @@ export function EditarEmpresa({ id }: { id?: string }) {
   const [fx, setFx] = useState(txt(e?.fx));
   const [mg, setMg] = useState(txt(e?.metaGanho));
   const [ms, setMs] = useState(txt(e?.metaSuc));
+  const [pg1, setPg1] = useState(e?.pg1 ? String(e.pg1) : ''), [pg2, setPg2] = useState(e?.pg2 ? String(e.pg2) : ''); // dia do pagamento de cada quinzena
+  const pgRuim = (v: string) => v !== '' && !(+v >= 1 && +v <= 31);
   const [regras, setRegras] = useState<Rg[]>(() => (e?.regras || []).map((r) => ({
     nome: r.nome, dia: String(r.dia), min: String(r.min), tipo: r.tipo, val: txt(r.val), modo: r.modo, ini: r.ini ? dataBR(r.ini) : '', fim: r.fim ? dataBR(r.fim) : '', tem: !!(r.ini || r.fim),
   })));
@@ -33,9 +36,10 @@ export function EditarEmpresa({ id }: { id?: string }) {
   const gravar = async (lista: Empresa[]) => { if (await app.acao('PUT', '/config', { empresas: lista }, cv != null ? { 'if-match': `"${cv}"` } : undefined)) nav.voltar(); };
   const salvar = () => {
     if (!nome.trim()) return avisar('Informe o nome da empresa');
+    if (pgRuim(pg1) || pgRuim(pg2)) return avisar('Dia de pagamento inválido', 'Informe um dia de 1 a 31, ou deixe em branco.');
     if (regras.some((r) => r.tem && !(deBR(r.ini) && deBR(r.fim) && deBR(r.fim)! >= deBR(r.ini)!))) return avisar('Período inválido', 'Preencha início e fim do bônus, ou deixe os dois em branco.');
     const nova: Empresa = {
-      id: e?.id || 'e' + Date.now().toString(36), nome: nome.trim(), un: parseBR(un), fx: parseBR(fx), metaGanho: parseBR(mg), metaSuc: parseBR(ms),
+      id: e?.id || 'e' + Date.now().toString(36), nome: nome.trim(), un: parseBR(un), fx: parseBR(fx), metaGanho: parseBR(mg), metaSuc: parseBR(ms), pg1: +pg1 || 0, pg2: +pg2 || 0,
       regras: regras.map((r, n) => ({ nome: r.nome.trim().slice(0, 40) || `Bonificação ${n + 1}`, dia: +r.dia, min: parseBR(r.min), tipo: r.tipo, val: parseBR(r.val), modo: r.modo,
         ...(r.tem && r.ini ? { ini: deBR(r.ini)!, fim: deBR(r.fim)! } : {}) })),
     };
@@ -47,6 +51,15 @@ export function EditarEmpresa({ id }: { id?: string }) {
       <Card>
         <Campo rotulo="Nome da empresa" value={nome} onChangeText={setNome} maxLength={40} placeholder="Ex.: Empresa A" />
         {mots.length ? <T v="mut">Motoristas: {mots.join(', ')}</T> : <T v="mut" cor={C.errText}>Nenhum motorista associado. Associe em Configurações › Cadastro de usuários.</T>}
+      </Card>
+      <Card>
+        <T v="b">Datas de pagamento</T>
+        <T v="mut">Em que dia do mês esta empresa paga cada quinzena.</T>
+        <Par style={{ alignItems: 'flex-start' }}>
+          <Campo rotulo="1ª quinzena (1 a 15)" value={pg1} onChangeText={(t) => setPg1(t.replace(/\D/g, ''))} keyboardType="number-pad" maxLength={2} placeholder="Dia. Ex.: 5" erro={pgRuim(pg1) && 'De 1 a 31'} />
+          <Campo rotulo="2ª quinzena (16 ao fim)" value={pg2} onChangeText={(t) => setPg2(t.replace(/\D/g, ''))} keyboardType="number-pad" maxLength={2} placeholder="Dia. Ex.: 20" erro={pgRuim(pg2) && 'De 1 a 31'} />
+        </Par>
+        <T v="mut">{pgRuim(pg1) || pgRuim(pg2) ? 'Informe um dia de 1 a 31.' : CALC.exemploPagamento(+pg1, +pg2, app.hoje()) || 'Sem data, a quinzena aparece só como "a pagar".'}</T>
       </Card>
       <Abas opcoes={[['met', 'Metas'], ['bon', 'Bonificação'], ['val', 'Valores']]} valor={aba} onChange={setAba} />
       {aba === 'met' ? (

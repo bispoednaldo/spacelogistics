@@ -32,6 +32,10 @@ let p = P.montarPendencias(base);
 assert.equal(p.pedidos.length, 1); assert.deepEqual(p.conferir.map((c) => [c.mot, c.data, c.v]), [['a', '2026-12-12', 'v1']], 'mês fechado fica fora');
 assert.deepEqual(p.pagar.map((x) => [x.mot, x.mes, x.q]), [['b', '2026-11', 2], ['a', '2026-12', 1]]);
 assert.deepEqual(p.semRegistro.map((x) => x.mot), ['b']); assert.equal(p.total, 5); assert.equal(p.titulos[0], 'Beto · pedido de liberação de 01/12'); assert.equal(p.titulos[2], 'Beto · 2ª quinzena de novembro a pagar');
+{ // a data de pagamento da empresa já passou: o título avisa
+  const e = (pg2) => P.montarPendencias({ ...base, registros: regs.map((x) => ({ ...x, dia: { ...x.dia, rotas: [{ emp: 'e', ent: x.dia.ent, un: 2.5 }] } })), empresas: [{ id: 'e', nome: 'E', pg1: 5, pg2 }] }).titulos.filter((t) => /quinzena/.test(t));
+  assert.deepEqual(e(20), ['Beto · 2ª quinzena de novembro em atraso', 'Ana · 1ª quinzena de dezembro a pagar']); assert.equal(e(21)[0], 'Beto · 2ª quinzena de novembro a pagar', 'vence hoje ainda não é atraso');
+}
 assert.equal(P.montarPendencias({ ...base, conferidos: [{ mot: 'a', data: '2026-12-12', v: 'v1' }] }).conferir.length, 0);
 assert.equal(P.montarPendencias({ ...base, conferidos: [{ mot: 'a', data: '2026-12-12', v: 'v0' }] }).conferir.length, 1, 'versão antiga não vale');
 assert.equal(P.montarPendencias({ ...base, registros: regs.map((x) => ({ ...x, v: undefined })) }).conferir.length, 0, 'dia na fila espera o envio');
