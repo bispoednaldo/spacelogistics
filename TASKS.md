@@ -18,5 +18,6 @@
 
 ## Feitas
 
+- [x] Análise da IA por motorista: dias, pacotes, insucessos e taxa (29/12/2026)
 - [x] Regra de pagamento por empresa: semana, quinzena, mês ou outro intervalo (27/12/2026)
 - [x] Revisão geral de servidor, web e app (23/12/2026)

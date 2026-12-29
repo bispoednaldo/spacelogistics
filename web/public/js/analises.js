@@ -212,6 +212,8 @@ function volumeQueda(){
     const j=med(S[t][id].j),b=med(S[t][id].b);
     if(j.n<3||b.n<3||!(b.m>0))return;
     const q=(b.m-j.m)/b.m;if(q<0.25)return;
+    // só é queda se a semana inteira também rendeu menos (mesma regra de lib/alertas.js)
+    const K=Object.keys(S[t][id].b),w=new Set(K.map(k=>Math.floor((Date.parse(dd(7))-Date.parse(k))/6048e5))).size;if(w<2||1-j.m*j.n/(b.m*b.n/w)<0.25)return;
     out.push({t,id,nome:t==='mot'?motNome(id):(em.nome||'Empresa'),q,j,b});
   }));
   return out.sort((x,y)=>y.q-x.q);

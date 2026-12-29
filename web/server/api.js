@@ -4,7 +4,7 @@ import CALC from '../public/lib/calc.js'; // o mesmo cálculo do app: o servidor
 import { TABELAS, MIGRAR, COLUNAS, VERSAO_ESQUEMA } from './esquema.js';
 import { avisar, chavePublica, chaveOk, contaFcm, destinoWebOk, idAparelho, idsGestores, MAX_APARELHOS } from './avisos.js';
 import ALERTAS from '../public/lib/alertas.js';
-import { escrever, lerTextos, resumoComoAlerta } from './ia.js';
+import { escrever, lerTextos, itensGestor } from './ia.js';
 import { lerRespostas } from './agenda.js';
 import { lerConfig, cmdsConfig, empsDe, mapaEmps, cmdsEmps, cmdsDias, cmdApagarDia, lerDias, lerDiaV, estavel, novaVersao, lerMetaPessoal, cmdMetaPessoal, lerPagamentos, cmdsPagamentos, lerPagEmp, cmdsPagEmp } from './repo.js';
 
@@ -611,7 +611,7 @@ export async function handle(request, env, ctx) {
         if (!souG) return escrever(env, eu.id, 'motorista', ALERTAS.motorista({ dias, resp: [], hoje }), { max: 2, dia: hoje });
         const A = ALERTAS.gestor({ dias, usuarios, empresas: config.empresas, resp: alertaRespostas, hoje }), nomes = usuarios.map((u) => u.nome).filter(Boolean).sort((a, b) => b.length - a.length);
         const rs = ALERTAS.resumo({ dias, usuarios, hoje }), lancou = dias.some((d) => d.data === rs.data); // dia sem lançamento não vai para a IA: não há o que ela explicar
-        return escrever(env, eu.id, 'gestor', [...(lancou ? [resumoComoAlerta(rs, A)] : []), ...A], { nomes, max: 3, dia: hoje });
+        return escrever(env, eu.id, 'gestor', itensGestor(rs, lancou, ALERTAS.desempenho({ dias, usuarios, empresas: config.empresas, hoje }), A), { nomes, max: 4, dia: hoje });
       })().catch((e) => console.error('ia', e && e.message)));
       return J({
         alertaTextos, recados, ...(souG ? { alertaRespostas, recadosEnviados } : {}),

@@ -24,6 +24,21 @@ function alertaHtml(a,cls='card'){
     :`<div class="pdb">${view==='res'&&i.tela==='inicio'?'':ir+ALERTAS.ROTULO[i.tela]+'</button>'}${b('ok',isG()?'Já resolvi':'Entendi')}${view==='ale'?b('nao','Não é útil','g'):''}</div>`;
   return `<article class="${cls} ala ${a.tom}" data-ala="${esc(a.chave)}"><h3>${ic(aleIcone(a))} ${esc(a.titulo)}</h3><p>${nbs(a.fato)}</p>${t.contexto?`<p class="cx">${nbs(t.contexto)}</p>`:''}<p class="sg">${ic('ideia')}<span><span class="sr">Sugestão: </span>${nbs(t.sugestao)}</span></p>${pe}</article>`;
 }
+// semana de cada motorista pelos quatro pontos: dias, pacotes, insucessos e taxa
+const desempenhos=()=>isG()?ALERTAS.desempenho({dias:aleDias(),usuarios:USERS,empresas:meta.empresas||[],hoje:hoje()}):[];
+let aleTodosD=false;
+function desempenhoHtml(d){
+  const t=ALERTAS.texto(d,aleTextos()),id='dsp-'+esc(d.alvo);
+  return `<article class="card dsp" aria-labelledby="${id}"><div class="dst"><h3 id="${id}">${ic('user')} ${esc(d.nome)}</h3><span class="${['igual','menos','novo'].includes(d.nivel)?'mut':'sel'+(d.nivel==='bom'?' ok':'')}">${esc(d.rotulo)}</span></div><p class="cx">${esc(d.periodo)}${d.itens[0].antes?' · média: semanas anteriores em que rodou':''}</p>
+    <dl class="dsq">${d.itens.map(i=>`<div><dt>${i.rot}</dt><dd><b class="${i.tom==='bom'?'pos':i.tom==='ruim'?'neg':''}">${esc(i.v)}${i.tom?`<span class="sr">, ${i.tom==='bom'?'melhor':'pior'} que a média</span>`:''}</b>${i.antes?`<span class="mut">média ${esc(i.antes)}</span>`:''}</dd></div>`).join('')}</dl>
+    <p>${nbs(t.contexto)}</p><p class="sg">${ic('ideia')}<span><span class="sr">Sugestão: </span>${nbs(t.sugestao)}</span></p>
+    <div class="pdb"><button type="button" data-dx-mot="${esc(d.alvo)}" aria-label="Ver ficha de ${esc(d.nome)}">Ver ficha</button></div></article>`;
+}
+function desempenhosHtml(){
+  const L=desempenhos(),V=aleTodosD?L:L.slice(0,4);if(!L.length)return '';
+  return `<h3 class="dspt">Desempenho dos motoristas</h3>${V.map(desempenhoHtml).join('')}${L.length>V.length?`<button type="button" data-ale-todos>Ver mais ${plu(L.length-V.length,'motorista','motoristas')}</button>`:''}`;
+}
+document.addEventListener('click',ev=>{if(ev.target.closest&&ev.target.closest('[data-ale-todos]')){aleTodosD=true;aleFoco='.dsp:nth-of-type(5) button';aleRepinta()}});
 function resumoHtml(r){
   const t=ALERTAS.texto({...r,ctx:[],sug:''},aleTextos()),n=pendencias().n;
   return `<section class="card ale-r"><h3>${ic('manha')} ${esc(r.titulo)}</h3><p class="rd">${esc(r.dia)}</p>${t.contexto?`<p>${nbs(t.contexto)} ${nbs(t.sugestao)}</p>`:''}${r.linhas.length?`<ul>${r.linhas.map(l=>`<li><b>${esc(l.t)}:</b> ${nbs(l.x)}</li>`).join('')}</ul>`:''}${n?`<div class="pdb" style="margin-top:var(--s3)"><button type="button" data-ir="pend">Ver ${plu(n,'pendência','pendências')}</button></div>`:''}</section>`;
@@ -37,8 +52,8 @@ function cartaoAlertas(){
 function renderAle(){
   const L=alertas(),r=resumoDia();
   $('#v-ale').innerHTML=(isG()?'<h2>Alertas</h2>':`<div class="destp"><button type="button" class="dvolta" data-ir="res" aria-label="Voltar ao Início">${ic('left')}</button><h2>Alertas</h2></div>`)
-    +`<div class="ale-l">${r?resumoHtml(r):''}${isG()?msgForm():msgNovos().map(x=>recadoHtml(x)).join('')}${L.map(a=>alertaHtml(a)).join('')||(msgNovos().length?'':`<div class="card pdz" role="status">${ic('feito')}<b>Nenhum alerta novo. Quando algo mudar, aparece aqui.</b></div>`)}${isG()?'':msgLidos()}</div>`
-    +`<p class="mut ale-n">Os números são calculados pelo sistema. O contexto e as sugestões podem ser escritos por IA.</p>`;
+    +`<div class="ale-l">${r?resumoHtml(r):''}${desempenhosHtml()}${isG()?msgForm():msgNovos().map(x=>recadoHtml(x)).join('')}${L.map(a=>alertaHtml(a)).join('')||(msgNovos().length?'':`<div class="card pdz" role="status">${ic('feito')}<b>Nenhum alerta novo. Quando algo mudar, aparece aqui.</b></div>`)}${isG()?'':msgLidos()}</div>`
+    +`<p class="mut ale-n">Os números são calculados pelo sistema. As análises e as sugestões podem ser escritas por IA.</p>`;
 }
 const aleRepinta=()=>{render();if(aleFoco){const x=document.querySelector(aleFoco);if(x)x.focus({preventScroll:true});aleFoco=''}};
 // resp: 'resolvido' | 'inutil' | '' (desfaz)

@@ -817,7 +817,7 @@ await T('D) Volume em queda: -25% ou mais, ≥3 dias em cada janela, por motoris
     rebuild();render();return 1})()`);
   const L = X.js('volumeQueda()'); assert.equal(JSON.stringify(L.filter((v) => v.t === 'mot').map((v) => v.id)), '["m1"]'); assert.ok(L.some((v) => v.t === 'emp' && v.id === 'a'), 'empresa também');
   const it = X.js('avisosItens([]).filter(x=>/Volume em queda/.test(x.t))'); assert.ok(it.some((x) => x.t === 'Volume em queda: Mot 1 −40% nos últimos 7 dias' && /data-dx-mot="m1"/.test(x.ak) && /25%/.test(x.tip)));
-  assert.match(X.q('#v-res .alc').textContent, /Volume em queda.*Mot 1: 60 pacotes por dia trabalhado nos últimos 7 dias\. Nos 28 anteriores, 100\./s); assert.equal(X.q('#v-res .warn'), null, 'mês atual: só o cartão de alertas');
+  assert.match(X.q('#v-res .alc').textContent, /Volume em queda.*Mot 1: 180 pacotes em 3 dias nos últimos 7 dias\. A média anterior é de 250 por semana\..*de 100 para 60 pacotes/s); assert.equal(X.q('#v-res .warn'), null, 'mês atual: só o cartão de alertas');
 });
 
 // ---------- p75 ----------
@@ -1360,7 +1360,7 @@ const montaAle = `(()=>{hoje=()=>'2026-12-17';const D=(k,ent,fal,nome,hr)=>{docs
   meta.empresas=[{id:'a',nome:'A',regras:[]}];return 1})()`;
 await T('p89 Alertas do gestor: resumo, texto da IA só para os mesmos números, motivo, desfazer, sem conexão', async () => {
   const X = await abrir('chefe@x.com'); await sleep(60); X.js(montaAle); X.js("(USERS=[{id:'m1',nome:'Mot 1',motorista:true,ativo:true}],ultBoot={eu,alertaRespostas:[],alertaTextos:[]},setView('ale'),1)");
-  assert.match(X.q('.ale-r').textContent, /Resumo de 16\/12.*1 motorista · 130 pacotes · 97,0% de sucesso.*Destaque: Mot 1 teve o melhor dia: 130 pacotes/s); assert.match(X.q('#side [data-aln]').textContent, /^\d/);
+  assert.match(X.q('.ale-r').textContent, /Resumo de 16\/12.*1 motorista · 130 pacotes · 4 insucessos · 97,01% de sucesso.*Destaque: Mot 1 teve o melhor dia: 130 pacotes/s); assert.match(X.q('#side [data-aln]').textContent, /^\d/);
   const ch = X.q('.ala').dataset.ala; assert.match(ch, /^taxa_queda\|m1\|/); assert.match(X.q('.ala').textContent, /Começou a rota Centro em 10\/12/);
   X.js(`(()=>{const a=alertas()[0];ultBoot.alertaTextos=[{chave:a.chave,marca:a.marca,contexto:'<b>Pode</b> ter relação.',sugestao:'Sugestão da IA.'}];render();return 1})()`); assert.match(X.q('.ala').textContent, /<b>Pode<\/b> ter relação\..*Sugestão da IA\./s, 'texto escapado');
   X.js("(ultBoot.alertaTextos[0].marca='outra',render(),1)"); assert.match(X.q('.ala').textContent, /Começou a rota Centro/, 'números mudaram: texto padrão');

@@ -294,6 +294,8 @@ function useStore() {
     if (!boot.eu.motorista) return [];
     return ALERTAS.motorista({ dias: registros.filter((r) => r.mot === boot.eu.id), meta: meta?.mes || 0, desp: Object.entries(desp).flatMap(([data, L]) => L.map((d) => ({ data, cat: d.cat, val: d.val }))), resp: respLocal, hoje: hojeK });
   }, [boot, registros, gestor, hojeK, meta, desp, respLocal]);
+  // a semana de cada motorista pelos quatro pontos: dias, pacotes, insucessos e taxa
+  const desempenhos = useMemo(() => (boot && gestor ? ALERTAS.desempenho({ dias: registros, usuarios: boot.usuarios, empresas: boot.config.empresas, hoje: hojeK }) : []), [boot, registros, gestor, hojeK]);
   const resumoDia = useMemo(() => (boot && gestor && registros.length ? ALERTAS.resumo({ dias: registros, usuarios: boot.usuarios, hoje: hojeK }) : null), [boot, registros, gestor, hojeK]);
   const motivosDe = (mot: string, k: string) => pendencias.conferir.find((c) => c.mot === mot && c.data === k)?.motivos;
 
@@ -495,7 +497,7 @@ function useStore() {
   const trocarModo = async (mot: boolean) => { await AsyncStorage.setItem('modo_' + eu!.id, mot ? 'motorista' : 'gestor'); setModoMot(mot); };
 
   return { fase, erro, boot, eu: eu!, gestor, modoMot, trocarModo, empresas, registros, desp, restaurarDesp, copiaDesp, pend, recus, pausa, enviarAgora, mesEstado, resolver, versao, offline, base, ultimo, login, sair, acessarDeNovo, trocarConta, cancelarEntrada, carregar,
-    hoje, agora, rota, salvarRota, alertas, resumoDia, responderAlerta, enviarRecado, apagarRecado, lerRecado, pendencias, motivosDe, conferir, garantirMes, nome, diaEVersao, meta, metaPend, salvarMeta, pagLista, baixas, baixar, desfazerBaixa, salvarDia, excluirDia, travado, acao, ontem: () => somaDia(hoje(), -1) };
+    hoje, agora, rota, salvarRota, alertas, resumoDia, desempenhos, responderAlerta, enviarRecado, apagarRecado, lerRecado, pendencias, motivosDe, conferir, garantirMes, nome, diaEVersao, meta, metaPend, salvarMeta, pagLista, baixas, baixar, desfazerBaixa, salvarDia, excluirDia, travado, acao, ontem: () => somaDia(hoje(), -1) };
 }
 const Ctx = createContext<ReturnType<typeof useStore>>(null as any);
 export const StoreProvider = ({ children }: { children: React.ReactNode }) => <Ctx.Provider value={useStore()}>{children}</Ctx.Provider>;

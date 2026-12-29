@@ -38,6 +38,8 @@ Sai do Worker `spacelogistics-agenda` (pasta `agenda/`), porque o Pages não tem
 
 `web/public/lib/alertas.js` (igual a `app/src/alertas.js`) calcula e decide o que avisar. A IA (Workers AI, cota gratuita) só reescreve o contexto e a sugestão, depois da resposta do servidor, sem receber o nome do motorista. Texto com número que não está nos dados é descartado e vale o texto padrão. Limite: 60 textos por dia. As despesas do motorista nunca saem do aparelho: os alertas sobre elas são calculados lá.
 
+A análise da semana de cada motorista (`ALERTAS.desempenho`) junta dias trabalhados, pacotes entregues, insucessos e taxa de sucesso. O sistema diz o que subiu e o que caiu; a IA só interpreta, e o código recusa o texto que inverter isso.
+
 Em `web/server/ia.js`, dois agentes que escrevem e um que revisa, em português falado do Brasil: a **Harpia** escreve para o gestor, o **Muriqui** escreve para o motorista e o **Maestro** revisa os dois. Sem provérbio, metáfora, frase de efeito ou palavra de relatório.
 
 1. O autor escreve. Se o código achar problema (número fora dos dados, repetição do que já está na tela, frase feita, causa dada como certa, pressa), o próprio autor tenta de novo.

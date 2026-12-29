@@ -19,6 +19,7 @@ Leia antes: `ARQUITETURA.md`, `DESIGN-SYSTEM.md`, `web/NOTIFICACOES.md`. O que f
 
 - Não é chat. Lê, analisa e entrega alertas: **Harpia** (gestor), **Muriqui** (motorista) e **Maestro** (revisor).
 - Português falado do Brasil, sem provérbio nem frase feita. Todo número vem do sistema, e o código confere.
+- O desempenho do motorista junta sempre quatro pontos: dias trabalhados, pacotes entregues, insucessos e taxa de sucesso, dos últimos 7 dias contra a média das semanas anteriores em que ele rodou. Rodar menos dias não é desempenho ruim. A conta está em `ALERTAS.desempenho`.
 - Nome de motorista nunca vai para a IA. Dia sem lançamento também não.
 
 ## Interface

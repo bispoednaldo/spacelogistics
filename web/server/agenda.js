@@ -3,7 +3,7 @@
 import CALC from '../public/lib/calc.js';
 import ALERTAS from '../public/lib/alertas.js';
 import { avisar } from './avisos.js';
-import { escrever, resumoComoAlerta } from './ia.js';
+import { escrever, itensGestor } from './ia.js';
 import { lerConfig, lerDias, lerPagamentos, lerPagEmp } from './repo.js';
 const hojeBR = (t) => new Date(t - 3 * 3600e3).toISOString().slice(0, 10);
 const menos = (k, n) => new Date(Date.parse(k + 'T12:00:00Z') - n * 864e5).toISOString().slice(0, 10);
@@ -36,12 +36,12 @@ export async function agenda(env, agora = Date.now()) {
   const ia = []; // os textos vêm depois de todos os avisos: uma IA lenta não atrasa nem corta o aviso de ninguém
   const lancou = dias.some((d) => d.data === menos(hoje, 1)); // ninguém lançou o dia anterior: nenhuma notificação, fora o fechamento da semana ou da quinzena para o gestor
   if (dias.length) {
-    const pend = await contarPendencias(env, dias, usuarios, hoje, cfg.empresas), resumo = ALERTAS.resumo({ dias, usuarios, hoje });
+    const pend = await contarPendencias(env, dias, usuarios, hoje, cfg.empresas), resumo = ALERTAS.resumo({ dias, usuarios, hoje }), desemp = ALERTAS.desempenho({ dias, usuarios, empresas: cfg.empresas, hoje });
     for (const g of usuarios.filter((u) => u.gestor)) {
       const A = ALERTAS.gestor({ dias, usuarios, empresas: cfg.empresas, resp: await lerRespostas(env, g.id), hoje });
       const av = lancou ? ALERTAS.aviso(resumo, A.length, pend) : avisoFechamento(resumo);
       if (av) { out.avisos += (await avisar(env, [g.id], { ...av, ir: 'alertas', tag: 'resumo' })).ok; out.gestores++; }
-      ia.push(() => escrever(env, g.id, 'gestor', [...(lancou ? [resumoComoAlerta(resumo, A)] : []), ...A], { nomes, max: 5, dia: hoje }));
+      ia.push(() => escrever(env, g.id, 'gestor', itensGestor(resumo, lancou, desemp, A), { nomes, max: 5 + desemp.length, dia: hoje }));
     }
     for (const m of usuarios.filter((u) => u.motorista && !u.gestor)) {
       const B = ALERTAS.motorista({ dias: dias.filter((d) => d.mot === m.id), resp: [], hoje }).filter((a) => a.tom === 'bom');

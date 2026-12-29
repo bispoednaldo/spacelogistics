@@ -1,10 +1,10 @@
 // Alertas: o que mudou, com contexto e sugestão. Sem conversa: a pessoa lê e age. As regras estão em alertas.js
 import React, { useState } from 'react';
 import { View } from 'react-native';
-import ALERTAS, { type Alerta } from '../alertas';
+import ALERTAS, { type Alerta, type Desempenho } from '../alertas';
 import { useApp } from '../store';
 import { useNav, type Rota } from '../nav';
-import { Botao, Card, Discreto, Icone, T, TI } from '../ui';
+import { Botao, Card, Discreto, Icone, Selo, T, TI } from '../ui';
 import { C, E } from '../theme';
 import { plural } from '../stats';
 import { CartaoRecado, EnviarRecado, RecadosLidos, recadosNovos } from '../recados';
@@ -63,6 +63,42 @@ export function CartaoAlertas() {
   );
 }
 
+// a semana de um motorista pelos quatro pontos, com a leitura da IA (ou o texto do sistema)
+function CartaoDesempenho({ d }: { d: Desempenho }) {
+  const app = useApp(), nav = useNav(), t = ALERTAS.texto(d, app.boot!.alertaTextos), comp = !!d.itens[0].antes;
+  return (
+    <Card>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: E.s2 }}>
+        <View accessibilityRole="header" style={{ flexShrink: 1 }}><TI n="usuario" size={18} style={{ fontSize: 16 }}>{d.nome}</TI></View>
+        {['igual', 'menos', 'novo'].includes(d.nivel) ? <T v="mut">{d.rotulo}</T> : <Selo ok={d.nivel === 'bom'}>{d.rotulo}</Selo>}
+      </View>
+      <T v="mut">{d.periodo}{comp ? ' · média: semanas anteriores em que rodou' : ''}</T>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: E.s3, borderTopWidth: 1, borderBottomWidth: 1, borderColor: C.line, paddingVertical: E.s3 }}>
+        {d.itens.map((i) => (
+          <View key={i.k} accessible accessibilityLabel={`${i.rot}: ${i.v}${i.antes ? `, média ${i.antes}` : ''}${i.tom ? (i.tom === 'bom' ? ', melhor que a média' : ', pior que a média') : ''}`} style={{ width: '50%' }}>
+            <T v="mut">{i.rot}</T>
+            <T v="h2" cor={i.tom === 'bom' ? C.okText : i.tom === 'ruim' ? C.errText : undefined}>{i.v}</T>
+            {i.antes ? <T v="mut">média {i.antes}</T> : null}
+          </View>
+        ))}
+      </View>
+      <T>{nb(t.contexto)}</T>
+      <View accessible accessibilityLabel={`Sugestão: ${t.sugestao}`} style={{ flexDirection: 'row', gap: E.s2 }}><View style={{ marginTop: 3 }}><Icone n="ideia" size={16} cor={C.act} /></View><T style={{ flex: 1 }}>{nb(t.sugestao)}</T></View>
+      <Botao tipo="sec" titulo="Ver ficha" rotulo={`Ver ficha de ${d.nome}`} onPress={() => nav.ir({ tela: 'motorista', mot: d.alvo, data: app.hoje().slice(0, 7) })} />
+    </Card>
+  );
+}
+function Desempenhos() {
+  const app = useApp(), [todos, setTodos] = useState(false), L = app.desempenhos, V = todos ? L : L.slice(0, 4);
+  return L.length ? (
+    <>
+      <T v="h2">Desempenho dos motoristas</T>
+      {V.map((d) => <CartaoDesempenho key={d.chave} d={d} />)}
+      {L.length > V.length ? <Botao tipo="sec" titulo={`Ver mais ${plural(L.length - V.length, 'motorista', 'motoristas')}`} onPress={() => setTodos(true)} /> : null}
+    </>
+  ) : null;
+}
+
 export default function Alertas() {
   const app = useApp(), nav = useNav(), L = app.alertas, r = app.resumoDia, n = app.pendencias.total;
   const [feito, setFeito] = useState<Feito | null>(null);
@@ -85,11 +121,12 @@ export default function Alertas() {
           {n ? <Botao tipo="sec" titulo={`Ver ${plural(n, 'pendência', 'pendências')}`} onPress={() => nav.ir({ tela: 'pendencias' })} /> : null}
         </Card>
       ) : null}
+      <Desempenhos />
       {app.gestor ? <EnviarRecado /> : recadosNovos(app).map((x) => <Card key={x.id}><CartaoRecado r={x} /></Card>)}
       {L.map((a) => <Card key={a.chave}><Corpo a={a} feito={setFeito} /></Card>)}
       {!L.length && !recadosNovos(app).length ? <Card><TI n="feito" size={20} cor={C.okText}>Nenhum alerta novo. Quando algo mudar, aparece aqui.</TI></Card> : null}
       {app.gestor ? null : <RecadosLidos />}
-      <T v="mut">Os números são calculados pelo sistema. O contexto e as sugestões podem ser escritos por IA.</T>
+      <T v="mut">Os números são calculados pelo sistema. As análises e as sugestões podem ser escritas por IA.</T>
     </>
   );
 }
