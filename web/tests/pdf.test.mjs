@@ -32,6 +32,14 @@ for (const email of ['g@x.com', 'j@x.com']) {
   d.querySelector('#nav [data-v=rel]').click();
   d.querySelector('[data-r=pdf]').click(); await new Promise((r) => setTimeout(r, 300));
   d.querySelector('[data-r=xls]').click(); await new Promise((r) => setTimeout(r, 300));
+  { // coluna Bônus logo depois de Ganho no PDF e no Excel; fórmulas apontam para a coluna certa; linhas somam o total
+    const gestor = email[0] === 'g', get = (x) => { add(`window.__o=${x}`); return w.__o; };
+    add(`window.__R=(()=>{const b0=docs["2026-12-20"],mt=Object.keys(b0)[0];for(let d=1;d<20;d++){const x=JSON.parse(JSON.stringify(b0[mt])),n=60+d;x.rotas[0].emp=d%2?'ea':'eb';x.rotas[0].ent=x.ent=n;x.gan=n*x.rotas[0].un;docs['2026-12-'+String(d).padStart(2,'0')]={[mt]:x}}const e=docs['2026-12-05'][mt];e.rotas[0].bex=7;e.bex=7;e.bonL=[{e:e.rotas[0].emp,m:e.rotas[0].mot,v:12}];e.bonE={[e.rotas[0].emp]:12};e.bon=12;e.gan+=19;rebuild();return relData('m','2026-12',{t:'${gestor ? 'm' : 'g'}',id:mt})})()`);
+    const t = JSON.parse(get('JSON.stringify(__R.tabs[0])')), i = t.cab.indexOf('Bônus'); assert.equal(t.cab[i - 1], 'Ganho'); assert.equal(t.linhas[4][i], '19,00'); assert.equal(t.linhas[4][i - 1], '325,00', 'ganho sem o bônus'); assert.equal(t.total[i], '19,00'); assert.ok(t.linhas.every((l) => l.length === t.cab.length) && t.total.length === t.cab.length);
+    const ws = JSON.parse(get("JSON.stringify((()=>{const b=XLSX.read(xlsRel(__R),{type:'array',cellFormula:true}).Sheets.Dias;return {A:XLSX.utils.sheet_to_json(b,{header:1}),b}})())")), H = ws.A[0], g = H.indexOf('Ganho'), c = (j, r) => ws.b[String.fromCharCode(65 + j) + r]; assert.equal(H[g + 1], 'Bônus'); assert.ok(!H.some((x) => /automático|manual/.test(x)) && !H.includes(null)); assert.equal(c(g + 1, 6).v, 19); assert.equal(ws.A.at(-1)[g + 1], 19); assert.match(c(g + 1, 6).w || '', /19[.,]00/);
+    const lq = H.indexOf('Líquido'); if (gestor) assert.equal(lq, -1); else { assert.equal(H[g + 2], 'Despesas'); assert.equal(c(lq, 6).f, `${String.fromCharCode(65 + g)}6+${String.fromCharCode(65 + g + 1)}6-${String.fromCharCode(65 + g + 2)}6`); assert.ok(Math.abs(c(lq, 6).v - (c(g, 6).v + c(g + 1, 6).v - c(g + 2, 6).v)) < 0.005); }
+    if (process.env.SALVA) fs.writeFileSync(`/tmp/rel-${gestor ? 'gestor' : 'motorista'}.pdf`, Buffer.from(w.eval ? get('pdfRel(__R)') : []));
+  }
   console.log(email, 'arquivos gerados:', saidas.filter((x) => typeof x === 'string'), '| msg:', d.querySelector('#rmsg').textContent.slice(0, 80));
   assert.ok(saidas.some((x) => /\.pdf$/.test(x))); assert.ok(saidas.some((x) => /\.xlsx$/.test(x)));
 }

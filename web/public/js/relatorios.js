@@ -44,7 +44,7 @@ function relData(tipo,mes,sc){
     d.motTxt=uniq(rr.map(r=>motNome(r.mot||M0,r))).join(', ')||'-';d.empTxt=uniq(rr.map(r=>empNome(r.emp||E0,r))).join(', ')||'-'});
   const diasDe=(ids,k)=>dias.filter(d=>d[k].includes(ids)).length;
   const comMot=isG()&&sc.t!=='m', comEmp=sc.t!=='e', B=sc.t==='e'||isG();
-  const cab=['Data',...(comMot?['Motorista']:[]),...(comEmp?['Empresa']:[]),'Entregues','Insucessos','Horas','Ganho',...(B?[]:['Despesas','Líquido'])];
+  const cab=['Data',...(comMot?['Motorista']:[]),...(comEmp?['Empresa']:[]),'Entregues','Insucessos','Horas','Ganho','Bônus',...(B?[]:['Despesas','Líquido'])];
   const tx=o=>(o.ent+o.fal)?o.ent/(o.ent+o.fal):NaN;
   const fd=k=>k.slice(8)+'/'+k.slice(5,7)+'/'+k.slice(0,4), n2=v=>pf(v);
   // gestor: uma linha por motorista em cada dia (igual ao app); os demais perfis, uma linha por dia
@@ -62,11 +62,11 @@ function relData(tipo,mes,sc){
       q.x={k:d.k,e:q.v,gan,bon,bauto:+q.v.bon||0,bman:+q.v.bex||0,dep,liq:gan-dep,ent:+q.v.ent||0,fal:+q.v.fal||0,par:+q.v.par||0,hr:+q.v.hr||0,ini:q.v.ini||'',fim:q.v.fim||'',un:q.v.un,nRot:nRotas(q.v),motTxt:q.mt||d.motTxt,empTxt:q.et||d.empTxt,motIds:d.motIds,empIds:d.empIds,obs:d.obs}});
     return out});
   const diasX=partes.map(q=>q.x);
-  const linhas=partes.map(({x,mt,et})=>[fd(x.k),...(comMot?[mt]:[]),...(comEmp?[et]:[]),num(x.ent,0),num(x.fal,0),x.hr?fmtH(x.hr):'-',n2(x.gan),...(B?[]:[n2(x.dep),n2(x.liq)])]);
+  const linhas=partes.map(({x,mt,et})=>[fd(x.k),...(comMot?[mt]:[]),...(comEmp?[et]:[]),num(x.ent,0),num(x.fal,0),x.hr?fmtH(x.hr):'-',n2(x.gan-x.bon),n2(x.bon),...(B?[]:[n2(x.dep),n2(x.liq)])]);
   const tabs=[{titulo:'Detalhamento diário',cab,linhas,esq:1+(comMot?1:0)+(comEmp?1:0),
-    total:['Total · '+plu(s.dias,'dia','dias'),...(comMot?['']:[]),...(comEmp?['']:[]),num(s.ent,0),num(s.fal,0),s.hr?fmtH(s.hr):'-',n2(s.ger),...(B?[]:[n2(s.dep),n2(s.liq)])]}];
-  const desemp=(tit,rot,lista,key)=>lista.length?[{titulo:tit,cab:[rot,'Dias trabalhados','Entregues','Insucessos','Taxa','Ganho'],esq:1,
-    linhas:lista.slice().sort((p,q)=>q.ganho-p.ganho).map(o=>[nb(o.nome),num(diasDe(o.id,key),0),num(o.ent,0),num(o.fal,0),nb(pct(tx(o))),nb(brl(o.ganho))])}]:[];
+    total:['Total · '+plu(s.dias,'dia','dias'),...(comMot?['']:[]),...(comEmp?['']:[]),num(s.ent,0),num(s.fal,0),s.hr?fmtH(s.hr):'-',n2(s.ger-s.bonus),n2(s.bonus),...(B?[]:[n2(s.dep),n2(s.liq)])]}];
+  const desemp=(tit,rot,lista,key)=>lista.length?[{titulo:tit,cab:[rot,'Dias trabalhados','Entregues','Insucessos','Taxa','Ganho','Bônus'],esq:1,
+    linhas:lista.slice().sort((p,q)=>q.ganho-p.ganho).map(o=>[nb(o.nome),num(diasDe(o.id,key),0),num(o.ent,0),num(o.fal,0),nb(pct(tx(o))),nb(brl(o.ganho-o.bon-o.bex)),nb(brl(o.bon+o.bex))])}]:[];
   if(sc.t==='e'&&isG())tabs.push(...desemp('Desempenho dos motoristas','Motorista',mots,'motIds'));
   if(sc.t==='e'&&!isG())tabs.push(...desemp('Desempenho por empresas','Empresa',emps,'empIds'));
   // status de pagamento da quinzena (só relatório de um motorista numa quinzena): Pago em dd/mm | A pagar (gestor) | A receber (motorista)
@@ -110,7 +110,7 @@ function pdfRel(R){
   // bloco de ganho (azul) e bloco da taxa de sucesso
   const val=R.bruto?s.ger:s.liq, hh=37, bw1=103.2, x2=MX+bw1+4.2, w2=W-bw1-4.2;
   doc.setFillColor(...AC);doc.roundedRect(MX,y,bw1,hh,4.9,4.9,'F');
-  doc.setFont('helvetica','normal');doc.setFontSize(7.8);doc.setTextColor(220,230,255);doc.text(R.bruto?'Ganho bruto':'Ganho líquido',MX+5.6,y+8.6);
+  doc.setFont('helvetica','normal');doc.setFontSize(7.8);doc.setTextColor(220,230,255);doc.text(R.bruto?'Ganho total com bônus':'Ganho líquido',MX+5.6,y+8.6);
   doc.setFont('helvetica','bold');doc.setFontSize(21);doc.setTextColor(255,255,255);doc.text(nb(brl(val)),MX+5.6,y+20);
   { const ok=R.comp&&!isNaN(R.comp.dG),up=ok&&R.comp.dG>=0,py=y+24.6,ph2=7.3;
     const t=ok?pf(Math.abs(R.comp.dG)).replace(/,00$/,'')+'% vs '+R.comp.rotulo:'Sem período anterior para comparar';
@@ -129,7 +129,7 @@ function pdfRel(R){
   // indicadores
   const L=R.bruto?'Bruto':'Líquido';
   const ind=[...(R.status?[['Status da quinzena',R.status]]:[]),['Bônus',brl(s.bonus)],['Pacotes entregues',num(s.ent,0)],['Insucessos',num(s.fal,0)],['Dias trabalhados',num(s.dias,0)],['Horas trabalhadas',s.hr?fmtH(s.hr):'-'],['Bruto por pacote',isNaN(s.ppp)?'-':brl(s.ppp)],
-    [L+' por hora',isNaN(s.rh)?'-':brl(s.rh)],[L+' por parada',isNaN(s.rpar)?'-':brl(s.rpar)],['Pacotes por hora',isNaN(s.pph)?'-':num(s.pph,0)],...(R.bruto?[]:[['Ganho bruto',brl(s.ger)],['Despesas',brl(s.dep)]])];
+    [L+' por hora',isNaN(s.rh)?'-':brl(s.rh)],[L+' por parada',isNaN(s.rpar)?'-':brl(s.rpar)],['Pacotes por hora',isNaN(s.pph)?'-':num(s.pph,0)],['Ganho sem bônus',brl(s.ger-s.bonus)],...(R.bruto?[]:[['Ganho total com bônus',brl(s.ger)],['Despesas',brl(s.dep)]])];
   const kw=(W-3*2.8)/4, kh=14, kp2=kh+2.8;
   ind.forEach(([l,v],i)=>{const x=MX+(i%4)*(kw+2.8),yy=y+Math.floor(i/4)*kp2;
     doc.setFillColor(...LT);doc.roundedRect(x,yy,kw,kh,3.5,3.5,'F');doc.setFillColor(...CY);doc.roundedRect(x+1.8,yy+2.8,1.05,kh-5.6,.5,.5,'F');
@@ -140,13 +140,13 @@ function pdfRel(R){
   const tabs=[...R.tabs];
   // como no app: só empresas com rotas no período e só quando há mais de uma
   const empsP=R.emps.filter(o=>o.rotas>0).sort((p,q)=>q.ganho-p.ganho);
-  if(R.empShow&&empsP.length>1)tabs.push({titulo:'Por empresa',cab:['Empresa','Rotas','Entregues','Taxa','Ganho total'],esq:1,linhas:empsP.map(o=>[nb(o.nome),num(o.rotas,0),num(o.ent,0),nb(pct((o.ent+o.fal)?o.ent/(o.ent+o.fal):NaN)),nb(brl(o.ganho))])});
-  if(R.motShow)tabs.push({titulo:'Por motorista',cab:['Motorista','Rotas','Entregues','Taxa','Ganho bruto'],esq:1,linhas:R.mots.slice().sort((p,q)=>q.ganho-p.ganho).map(o=>[nb(o.nome),num(o.rotas,0),num(o.ent,0),nb(pct((o.ent+o.fal)?o.ent/(o.ent+o.fal):NaN)),nb(brl(o.ganho))])});
+  if(R.empShow&&empsP.length>1)tabs.push({titulo:'Por empresa',cab:['Empresa','Rotas','Entregues','Taxa','Ganho','Bônus'],esq:1,linhas:empsP.map(o=>[nb(o.nome),num(o.rotas,0),num(o.ent,0),nb(pct((o.ent+o.fal)?o.ent/(o.ent+o.fal):NaN)),nb(brl(o.ganho-o.bon-o.bex)),nb(brl(o.bon+o.bex))])});
+  if(R.motShow)tabs.push({titulo:'Por motorista',cab:['Motorista','Rotas','Entregues','Taxa','Ganho','Bônus'],esq:1,linhas:R.mots.slice().sort((p,q)=>q.ganho-p.ganho).map(o=>[nb(o.nome),num(o.rotas,0),num(o.ent,0),nb(pct((o.ent+o.fal)?o.ent/(o.ent+o.fal):NaN)),nb(brl(o.ganho-o.bon-o.bex)),nb(brl(o.bon+o.bex))])});
   if(R.itens.length&&!R.semDesp){const tot=R.itens.reduce((t,d)=>t+d.val,0)||1;
     tabs.push({titulo:'Despesas',cab:['Data','Tipo','Valor','%'],esq:2,linhas:R.itens.map(d=>[d.k.slice(8)+'/'+d.k.slice(5,7)+'/'+d.k.slice(0,4),nb(d.cat),nb(brl(d.val)),pf(d.val/tot*100)+'%']),total:['Total','',nb(brl(R.itens.reduce((t,d)=>t+d.val,0))),'100,00%']})}
   const LIM=276.5, TOP=8, RH=7.9, HH=8.1, secT=(txt,yy)=>{doc.setFillColor(...CY);doc.roundedRect(MX,yy-2.8,3.2,3.2,.7,.7,'F');doc.setTextColor(...DK);doc.setFont('helvetica','bold');doc.setFontSize(8.9);doc.text(txt,MX+5.2,yy)};
   tabs.forEach(t=>{
-    const W2=t.cab.map((c,i)=>i<t.esq?(c==='Data'?1.25:2.4):(/Ganho|Líquido|Despesas|Valor/.test(c)?1.45:c.length>9?1.5:1)), f=W/W2.reduce((a,b)=>a+b,0), cw=W2.map(w=>w*f);
+    const W2=t.cab.map((c,i)=>i<t.esq?(c==='Data'?1.25:2.4):(/Ganho|Bônus|Líquido|Despesas|Valor/.test(c)?1.45:c==='Entregues'?1.25:c==='Horas'?1.35:c.length>9?1.4:1)), f=W/W2.reduce((a,b)=>a+b,0), cw=W2.map(w=>w*f);
     const row=(vals,yy,bold)=>{let x=MX;vals.forEach((v,i)=>{const l=i<t.esq,txt=bold&&i===0?String(v):fit(v,cw[i]-4.2);doc.text(txt,l?x+2.1:x+cw[i]-2.1,yy,{align:l?'left':'right'});x+=cw[i]})};
     const head=()=>{doc.setFillColor(...DK);doc.rect(MX,y,W,HH,'F');doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(6.7);row(t.cab,y+HH/2+1.1,true);y+=HH};
     // tabelas curtas ficam inteiras na mesma página; as longas só precisam do título, do cabeçalho e de duas linhas
@@ -169,7 +169,7 @@ function pdfRel(R){
       doc.setFillColor(255,255,255);doc.rect(MX,y,W,RH+.5,'F');doc.setDrawColor(...DK);doc.setLineWidth(.7);doc.line(MX,y,MX+W,y);
       doc.setFont('helvetica','bold');doc.setFontSize(7.1);doc.setTextColor(...DK);row(t.total,y+RH/2+1.6,true);y+=RH+.5}
     });
-  const nota=R.semDesp?'Ganho bruto = pacotes x valor + valor fixo + bônus.':R.bruto?'Relatório por empresa: as despesas são lançadas por dia e não são atribuídas a empresas (líquido = bruto).':'Líquido = ganho bruto - despesas; bruto = pacotes x valor + bônus.';
+  const nota=R.semDesp?'Ganho = pacotes x valor + valor fixo, sem o bônus. Ganho total = ganho + bônus.':R.bruto?'Ganho = pacotes x valor + valor fixo, sem o bônus. Ganho total = ganho + bônus. No relatório por empresa as despesas não entram, porque são lançadas por dia.':'Ganho = pacotes x valor + valor fixo, sem o bônus. Líquido = ganho + bônus - despesas.';
   doc.setFont('helvetica','normal');doc.setFontSize(6.4);const nt=doc.splitTextToSize(nb(nota),W);
   y+=2.8+2.2;
   if(y+nt.length*3>LIM){doc.addPage();y=TOP+2}
@@ -185,10 +185,10 @@ function xlsRel(R){
   const X=window.XLSX, s=R.s, CUR='"R$" #,##0.00', DUR='[h]"h"mm"min"', dur=h=>Math.round((+h||0)*60)/1440, wb=X.utils.book_new();
   const fz=(ws,c,z,r0,r1)=>{for(let r=r0;r<=r1;r++){const c0=ws[X.utils.encode_cell({r,c})];if(c0&&c0.t==='n')c0.z=z}};
   // Resumo
-  const B=R.bruto, it=[B?['Ganho bruto',s.ger,CUR]:['Ganho líquido',s.liq,CUR],B?['Rotas',s.rotas,'0']:['Ganho bruto',s.ger,CUR],['Ganho dos pacotes',s.base,CUR],...(s.fixo?[['Valores fixos (por rota)',s.fixo,CUR]]:[]),['Bônus',s.bonus,CUR],...(R.semDesp?[]:[B?['Despesas','não atribuídas a empresas',null]:['Despesas',s.dep,CUR]]),
+  const B=R.bruto, it=[B?['Ganho total com bônus',s.ger,CUR]:['Ganho líquido',s.liq,CUR],B?['Rotas',s.rotas,'0']:['Ganho total com bônus',s.ger,CUR],['Ganho sem bônus',s.ger-s.bonus,CUR],['Ganho dos pacotes',s.base,CUR],...(s.fixo?[['Valores fixos (por rota)',s.fixo,CUR]]:[]),['Bônus',s.bonus,CUR],...(R.diasX.some(d=>d.bman)?[['Bônus automático',R.diasX.reduce((t,d)=>t+d.bauto,0),CUR],['Bônus manual',R.diasX.reduce((t,d)=>t+d.bman,0),CUR]]:[]),...(R.semDesp?[]:[B?['Despesas','não atribuídas a empresas',null]:['Despesas',s.dep,CUR]]),
     ['Pacotes entregues',s.ent,'0'],['Insucessos',s.fal,'0'],['Taxa de sucesso',isNaN(s.suc)?null:s.suc,'0.00%'],['Dias trabalhados',s.dias,'0'],['Horas trabalhadas',dur(s.hr),DUR],['Paradas',s.par,'0'],
     ['Bruto por pacote',isNaN(s.ppp)?null:s.ppp,CUR],[(B?'Bruto':'Líquido')+' por hora',isNaN(s.rh)?null:s.rh,CUR],[(B?'Bruto':'Líquido')+' por parada',isNaN(s.rpar)?null:s.rpar,CUR],['Pacotes por hora',isNaN(s.pph)?null:Math.round(s.pph),'0'],[(B?'Bruto':'Líquido')+' médio por dia',s.dias?s.liq/s.dias:null,CUR]];
-  if(R.comp){it.push(['Ganho vs '+R.comp.rotulo+' (%)',isNaN(R.comp.dG)?null:R.comp.dG/100,'0.0%'],['Taxa vs '+R.comp.rotulo+' (pontos)',isNaN(R.comp.dS)?null:R.comp.dS,'0.00'],['Pacotes vs '+R.comp.rotulo+' (%)',isNaN(R.comp.dE)?null:R.comp.dE/100,'0.0%'])}
+  if(R.comp){it.push(['Ganho vs '+R.comp.rotulo+' (%)',isNaN(R.comp.dG)?null:R.comp.dG/100,'0.00%'],['Taxa vs '+R.comp.rotulo+' (pontos)',isNaN(R.comp.dS)?null:R.comp.dS,'0.00'],['Pacotes vs '+R.comp.rotulo+' (%)',isNaN(R.comp.dE)?null:R.comp.dE/100,'0.00%'])}
   const off=R.sub?1:0;
   const a1=[[R.titulo+(R.escNome?' - '+R.escNome:'')],['Período',R.periodo],['Gerado em',hojeBR()],...(R.sub?[[R.subL,R.sub]]:[]),[],['Indicador','Valor'],...it.map(x=>[x[0],x[1]])];
   const catStart=a1.length+1;
@@ -198,39 +198,39 @@ function xlsRel(R){
   if(R.empShow){a1.push([]);eh=a1.length;a1.push(['Por empresa','Rotas','Entregues','Insucessos','Taxa de sucesso','Ganho dos pacotes','Valores fixos','Bônus automático','Bônus manual','Ganho total',...(temMeta?['Meta mensal',R.tipo==='m'?'% da meta':'% da meta mensal']:[])]);
     R.emps.forEach(o=>{const m=+o.metaGanho>0;a1.push([o.nome,o.rotas,o.ent,o.fal,(o.ent+o.fal)?o.ent/(o.ent+o.fal):null,o.base,o.fx,o.bon,o.bex,o.ganho,...(temMeta?[m?o.metaGanho:null,m?o.ganho/o.metaGanho:null]:[])])})}
   let mh=-1;
-  if(R.motShow){a1.push([]);mh=a1.length;a1.push(R.semDesp?['Por motorista','Rotas','Entregues','Insucessos','Taxa de sucesso','Ganho bruto']:['Por motorista','Rotas','Entregues','Insucessos','Taxa de sucesso','Ganho bruto','Despesas','Ganho líquido']);
-    R.mots.forEach(o=>a1.push(R.semDesp?[o.nome,o.rotas,o.ent,o.fal,(o.ent+o.fal)?o.ent/(o.ent+o.fal):null,o.ganho]:[o.nome,o.rotas,o.ent,o.fal,(o.ent+o.fal)?o.ent/(o.ent+o.fal):null,o.ganho,o.dep,o.liq]))}
+  if(R.motShow){a1.push([]);mh=a1.length;a1.push(R.semDesp?['Por motorista','Rotas','Entregues','Insucessos','Taxa de sucesso','Ganho','Bônus']:['Por motorista','Rotas','Entregues','Insucessos','Taxa de sucesso','Ganho','Bônus','Despesas','Ganho líquido']);
+    R.mots.forEach(o=>a1.push(R.semDesp?[o.nome,o.rotas,o.ent,o.fal,(o.ent+o.fal)?o.ent/(o.ent+o.fal):null,o.ganho-o.bon-o.bex,o.bon+o.bex]:[o.nome,o.rotas,o.ent,o.fal,(o.ent+o.fal)?o.ent/(o.ent+o.fal):null,o.ganho-o.bon-o.bex,o.bon+o.bex,o.dep,o.liq]))}
   const w1=X.utils.aoa_to_sheet(a1);
-  if(mh>=0){const a=mh+1,b=mh+R.mots.length;[[1,'0'],[2,'0'],[3,'0'],[4,'0.00%'],[5,CUR],[6,CUR],[7,CUR]].forEach(([c,z])=>fz(w1,c,z,a,b))}
+  if(mh>=0){const a=mh+1,b=mh+R.mots.length;[[1,'0'],[2,'0'],[3,'0'],[4,'0.00%'],[5,CUR],[6,CUR],[7,CUR],[8,CUR]].forEach(([c,z])=>fz(w1,c,z,a,b))}
   it.forEach((x,i)=>{const c0=w1[X.utils.encode_cell({r:5+off+i,c:1})];if(c0&&c0.t==='n')c0.z=x[2]});
   fz(w1,1,CUR,catStart+1,catStart+R.cats.length);fz(w1,2,'0.00%',catStart+1,catStart+R.cats.length);
   if(eh>=0){const a=eh+1,b=eh+R.emps.length;[[1,'0'],[2,'0'],[3,'0'],[4,'0.00%'],[5,CUR],[6,CUR],[7,CUR],[8,CUR],[9,CUR],[10,CUR],[11,'0.00%']].forEach(([c,z])=>fz(w1,c,z,a,b))}
   w1['!cols']=[30,20,12,12,14,16,14,16,14,14,14,10].map(wch=>({wch}));
   X.utils.book_append_sheet(wb,w1,'Resumo');
   // Dias
-  const H=['Data','Dia','Início','Término','Horas','Pacotes entregues','Insucessos','Taxa de sucesso','Valor por pacote','Ganho bruto','Bônus automático','Bônus manual',B?'Despesas (não atribuídas)':'Despesas',B?'Líquido (= bruto)':'Líquido','Paradas','Rotas','Observações'];
-  // gestor: sem as colunas de despesas e de líquido (posições 12 e 13)
-  const keepI=R.semDesp?[0,1,2,3,4,5,6,7,8,9,10,11,14,15,16]:[...Array(17).keys()],pick=row=>keepI.map(i=>row[i]);
+  const H=['Data','Dia','Início','Término','Horas','Pacotes entregues','Insucessos','Taxa de sucesso','Valor por pacote','Ganho','Bônus',null,B?'Despesas (não atribuídas)':'Despesas',B?'Líquido (= bruto)':'Líquido','Paradas','Rotas','Observações'];
+  // a posição 11 ficou vaga: automático e manual viraram uma coluna só. Gestor: também sem despesas e líquido (12 e 13)
+  const keepI=R.semDesp?[0,1,2,3,4,5,6,7,8,9,10,14,15,16]:[0,1,2,3,4,5,6,7,8,9,10,12,13,14,15,16],pick=row=>keepI.map(i=>row[i]);
   // Motorista e Empresa logo após a Data (igual ao PDF e ao app); as colunas seguintes deslocam xc posições
   const xm=isG()&&R.sc.t!=='m', xe=R.sc.t!=='e', xc=(xm?1:0)+(xe?1:0), cl=i=>X.utils.encode_col(i+xc);
   const A=[];A.push(pick(H));
-  R.diasX.forEach((d,i)=>{const r=i+2;A.push(pick([d.k.slice(8)+'/'+d.k.slice(5,7)+'/'+d.k.slice(0,4),DIAS[new Date(d.k+'T12:00:00').getDay()],d.ini||'',d.fim||'',dur(d.hr),d.ent,d.fal,(d.ent+d.fal)?{t:'n',f:`${cl(5)}${r}/(${cl(5)}${r}+${cl(6)}${r})`,v:d.ent/(d.ent+d.fal)}:null,d.un==null?null:+d.un,d.gan,d.bauto,d.bman,d.dep,{t:'n',f:`${cl(9)}${r}-${cl(12)}${r}`,v:d.liq},d.par,d.nRot,d.obs]))});
-  const n=R.diasX.length, T=n+2, vtot=[0,0,0,0,dur(s.hr),s.ent,s.fal,0,0,s.ger,R.diasX.reduce((t,d)=>t+d.bauto,0),R.diasX.reduce((t,d)=>t+d.bman,0),s.dep,s.liq,s.par,s.rotas];
+  R.diasX.forEach((d,i)=>{const r=i+2;A.push(pick([d.k.slice(8)+'/'+d.k.slice(5,7)+'/'+d.k.slice(0,4),DIAS[new Date(d.k+'T12:00:00').getDay()],d.ini||'',d.fim||'',dur(d.hr),d.ent,d.fal,(d.ent+d.fal)?{t:'n',f:`${cl(5)}${r}/(${cl(5)}${r}+${cl(6)}${r})`,v:d.ent/(d.ent+d.fal)}:null,d.un==null?null:+d.un,d.gan-d.bon,d.bon,null,d.dep,{t:'n',f:`${cl(9)}${r}+${cl(10)}${r}-${cl(11)}${r}`,v:d.liq},d.par,d.nRot,d.obs]))});
+  const n=R.diasX.length, T=n+2, vtot=[0,0,0,0,dur(s.hr),s.ent,s.fal,0,0,s.ger-s.bonus,s.bonus,0,s.dep,s.liq,s.par,s.rotas];
   const tot=keepI.map((ci,j)=>ci===0?'Total':(ci<4||ci>15||ci===8)?null:ci===7?(s.tot?{t:'n',f:`${cl(5)}${T}/(${cl(5)}${T}+${cl(6)}${T})`,v:s.suc}:null):{t:'n',f:`SUM(${cl(j)}2:${cl(j)}${n+1})`,v:vtot[ci]});
   A.push(tot);
   // Motorista e Empresa por dia (ao final, para não deslocar as fórmulas)
   if(xc){A[0].splice(1,0,...(xm?['Motorista']:[]),...(xe?['Empresa']:[]));R.diasX.forEach((d,i)=>A[i+1].splice(1,0,...(xm?[d.motTxt]:[]),...(xe?[d.empTxt]:[])));A[A.length-1].splice(1,0,...Array(xc).fill(null))}
   const w2=X.utils.aoa_to_sheet(A);
-  const fm=R.semDesp?{4:DUR,5:'0',6:'0',7:'0.00%',8:CUR,9:CUR,10:CUR,11:CUR,12:'0.0',13:'0'}:{4:DUR,5:'0',6:'0',7:'0.00%',8:CUR,9:CUR,10:CUR,11:CUR,12:CUR,13:CUR,14:'0.0',15:'0'};
+  const fm=R.semDesp?{4:DUR,5:'0',6:'0',7:'0.00%',8:CUR,9:CUR,10:CUR,11:'0.0',12:'0'}:{4:DUR,5:'0',6:'0',7:'0.00%',8:CUR,9:CUR,10:CUR,11:CUR,12:CUR,13:'0.0',14:'0'};
   Object.entries(fm).forEach(([c,z])=>fz(w2,+c+xc,z,1,n+1));
   {const wc=pick([12,6,8,9,12,12,11,12,13,13,14,12,12,13,8,7,30]);wc.splice(1,0,...(xm?[26]:[]),...(xe?[26]:[]));w2['!cols']=wc.map(wch=>({wch}))}
   w2['!autofilter']={ref:X.utils.encode_range({s:{r:0,c:0},e:{r:n,c:keepI.length-1+xc}})};
   X.utils.book_append_sheet(wb,w2,'Dias');
   { const dt=R.tabs.find(t=>/^Desempenho/.test(t.titulo));
     if(dt){const lst=R.sc.t==='e'&&isG()?R.mots:R.emps,key=isG()?'motIds':'empIds';
-      const rows=lst.map(o=>[o.nome,R.dias.filter(d=>d[key].includes(o.id)).length,o.ent,o.fal,(o.ent+o.fal)?o.ent/(o.ent+o.fal):null,o.ganho]);
-      const wd=X.utils.aoa_to_sheet([dt.cab,...rows]);[[1,'0'],[2,'0'],[3,'0'],[4,'0.00%'],[5,CUR]].forEach(([c,z])=>fz(wd,c,z,1,rows.length));
-      wd['!cols']=[28,16,12,12,10,14].map(wch=>({wch}));X.utils.book_append_sheet(wb,wd,isG()?'Desempenho motoristas':'Desempenho empresas')}}
+      const rows=lst.map(o=>[o.nome,R.dias.filter(d=>d[key].includes(o.id)).length,o.ent,o.fal,(o.ent+o.fal)?o.ent/(o.ent+o.fal):null,o.ganho-o.bon-o.bex,o.bon+o.bex]);
+      const wd=X.utils.aoa_to_sheet([dt.cab,...rows]);[[1,'0'],[2,'0'],[3,'0'],[4,'0.00%'],[5,CUR],[6,CUR]].forEach(([c,z])=>fz(wd,c,z,1,rows.length));
+      wd['!cols']=[28,16,12,12,10,14,14].map(wch=>({wch}));X.utils.book_append_sheet(wb,wd,isG()?'Desempenho motoristas':'Desempenho empresas')}}
   // Rotas
   const RT=[['Data','Dia','Rota','Início','Término','Horas','Pacotes entregues','Insucessos','Taxa de sucesso','Valor por pacote','Ganho dos pacotes','Valor fixo','Paradas','Empresa','Motorista']];
   R.dias.forEach(d=>{rotasDe(d.e).forEach((r,i)=>{const q=RT.length+1,ent=+r.ent||0,fal=+r.fal||0;
@@ -282,8 +282,8 @@ async function copiarTexto(txt,nomeArq,msgf,ok){
 async function copiarDados(R){
   const f=n=>(Math.round(n*100)/100).toFixed(2).replace('.',',');
   const sd=R.semDesp,cut=a=>sd?a.filter((_,i)=>i!==11&&i!==12):a;
-  const L=[cut(['Data','Dia','Início','Término','Horas (decimal)','Entregues','Insucessos','Taxa de sucesso','Valor por pacote','Ganho bruto','Bônus','Despesas','Líquido','Paradas','Rotas']).join('\t')];
-  R.dias.forEach(d=>L.push(cut([d.k.slice(8)+'/'+d.k.slice(5,7)+'/'+d.k.slice(0,4),DIAS[new Date(d.k+'T12:00:00').getDay()],d.ini,d.fim,f(d.hr),d.ent,d.fal,(d.ent+d.fal)?f(d.ent/(d.ent+d.fal)*100)+'%':'',d.un==null?'':f(+d.un),f(d.gan),f(d.bon),f(d.dep),f(d.liq),f(d.par),d.nRot]).join('\t')));
+  const L=[cut(['Data','Dia','Início','Término','Horas (decimal)','Entregues','Insucessos','Taxa de sucesso','Valor por pacote','Ganho','Bônus','Despesas','Líquido','Paradas','Rotas']).join('\t')];
+  R.dias.forEach(d=>L.push(cut([d.k.slice(8)+'/'+d.k.slice(5,7)+'/'+d.k.slice(0,4),DIAS[new Date(d.k+'T12:00:00').getDay()],d.ini,d.fim,f(d.hr),d.ent,d.fal,(d.ent+d.fal)?f(d.ent/(d.ent+d.fal)*100)+'%':'',d.un==null?'':f(+d.un),f(d.gan-d.bon),f(d.bon),f(d.dep),f(d.liq),f(d.par),d.nRot]).join('\t')));
   await copiarTexto(L.join('\n'),R.arquivo+'.csv',rmsg,'Dados copiados. Cole numa planilha (Google Planilhas ou Excel).');
 }
 // PDF e Excel são pesados (≈1,3 MB): só são baixados na primeira exportação (e ficam em cache para uso offline)

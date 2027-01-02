@@ -562,7 +562,7 @@ function relPrev(){
   const quem=relEsc==='g'?'Geral':(R.sub||'—');
   box.innerHTML=`<div class="rp-t"><b>${pd(a)} a ${pd(b)}/${y}</b><span class="mut">${esc(quem)}</span></div>`+(vazio
     ?'<div class="mut">Sem registros neste período. Escolha outro mês ou período.</div>'
-    :`<div class="rp-g"><div><span class="mut">Dias</span><b>${s.dias}</b></div><div><span class="mut">Entregues</span><b>${num(s.ent,0)}</b></div><div><span class="mut">Taxa</span><b>${pct(s.suc)}</b></div><div><span class="mut">${R.bruto?'Ganho bruto':'Líquido'}</span><b>${brl(R.bruto?s.ger:s.liq)}</b></div></div>`+(R.comp?`<div class="rp-c mut">${esc(compTxt(R.comp))}</div>`:'')+(R.status?`<div class="rp-c"><span class="sel${R.pago?' ok':''}">${esc(R.status)}</span></div>`:''));
+    :`<div class="rp-g"><div><span class="mut">Dias</span><b>${s.dias}</b></div><div><span class="mut">Entregues</span><b>${num(s.ent,0)}</b></div><div><span class="mut">Taxa</span><b>${pct(s.suc)}</b></div><div><span class="mut">${R.bruto?'Ganho total':'Líquido'}</span><b>${brl(R.bruto?s.ger:s.liq)}</b></div></div>`+(R.comp?`<div class="rp-c mut">${esc(compTxt(R.comp))}</div>`:'')+(R.status?`<div class="rp-c"><span class="sel${R.pago?' ok':''}">${esc(R.status)}</span></div>`:''));
 }
 function fillRelMonths(){
   const ms=months(); if(!ms.includes(relMonth))ms.push(relMonth);

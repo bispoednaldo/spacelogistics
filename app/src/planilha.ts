@@ -20,8 +20,8 @@ export function xlsxRelatorio(a: { titulo: string; faixa: string; sub: string; r
     if (t.linhas.length) ws['!autofilter'] = { ref: XLSX.utils.encode_range({ r: 0, c: 0 }, { r: t.linhas.length, c: t.cab.length - 1 }) };
     XLSX.utils.book_append_sheet(wb, ws, nome);
   };
-  folha('Dias', a.dias, [12, 22, 22, 10, 10, 10, 14, 14, 14, 14]);
-  if (a.desempenho) folha(a.desempenho.nome, a.desempenho, [26, 16, 12, 12, 10, 14]);
+  folha('Dias', a.dias, a.dias.cab.map((c) => (c === 'Data' ? 12 : /Motorista|Empresa/.test(c) ? 22 : /Entregues|Insucessos|Horas/.test(c) ? 11 : 14)));
+  if (a.desempenho) folha(a.desempenho.nome, a.desempenho, [26, 16, 12, 12, 10, 14, 14]);
   folha('Rotas', a.rotas, [12, 22, 8, 9, 9, 10, 10, 11, 12, 13, 14, 12, 8, 20]);
   if (a.despesas) {
     // tabela própria de despesas: Data | Tipo | Valor | %, com total em fórmula

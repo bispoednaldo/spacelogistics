@@ -44,17 +44,17 @@ export function calcRelatorio(app: ReturnType<typeof useApp>, { mes, per, qz, es
   const comp = at.L.length && an.dias ? `vs ${rotAnt}: ganho ${sinal(va > 0 ? ((valor - va) / va) * 100 : NaN, '%')}, taxa ${sinal((x.suc - an.suc) * 100, ' pp')}, pacotes ${sinal(an.ent ? ((x.ent - an.ent) / an.ent) * 100 : NaN, '%')}` : '';
 
   const dG = at.L.length && an.dias && va > 0 ? ((valor - va) / va) * 100 : NaN;
-  const compG = isNaN(dG) ? 'Sem período anterior para comparar' : `${num(Math.abs(dG), 1)}% vs ${rotAnt}`;
+  const compG = isNaN(dG) ? 'Sem período anterior para comparar' : `${num(Math.abs(dG), 2).replace(/,00$/, '')}% vs ${rotAnt}`;
   const liquido = !bruto;
   const comMot = G && esc !== 'm', comEmp = esc !== 'e';
   // uma linha por motorista (gestor) e por empresa em cada dia, cada uma com os próprios valores; despesas (por dia) ficam na primeira linha do dia
   const det = at.L.flatMap((r) => {
     const ids = comEmp ? [...new Set((r.dia.rotas || []).map((o: any) => o.emp || app.empresas[0]?.id || ''))] : [''];
     const partes = ids.length > 1 ? ids.flatMap((id) => { const x = recorte([r], id)[0]; return x ? [{ r: x, emp: app.empresas.find((e) => e.id === id)?.nome || '—' }] : []; }) : [{ r, emp: comEmp ? (app.empresas.find((e) => e.id === ids[0])?.nome || (r.dia.rotas?.[0] as any)?.en || '—') : '' }];
-    return partes.map((q, i) => ({ data: r.data, mot: r.mot, emp: q.emp, ent: q.r.dia.ent, fal: q.r.dia.fal, hr: q.r.dia.hr, gan: q.r.dia.gan, dep: i === 0 ? r.dia.dep || 0 : 0 }));
+    return partes.map((q, i) => ({ data: r.data, mot: r.mot, emp: q.emp, ent: q.r.dia.ent, fal: q.r.dia.fal, hr: q.r.dia.hr, gan: q.r.dia.gan, bon: (+q.r.dia.bon || 0) + (+(q.r.dia.bex || 0)), dep: i === 0 ? r.dia.dep || 0 : 0 }));
   }).sort((p, q) => (p.data < q.data ? -1 : p.data > q.data ? 1 : app.nome(p.mot).localeCompare(app.nome(q.mot), 'pt-BR') || p.emp.localeCompare(q.emp, 'pt-BR')));
-  const cab = ['Data', ...(comMot ? ['Motorista'] : []), ...(comEmp ? ['Empresa'] : []), 'Entregues', 'Insucessos', 'Horas', 'Ganho', ...(liquido ? ['Despesas', 'Líquido'] : [])];
-  const linhas = det.map((d) => [dataBR(d.data), ...(comMot ? [app.nome(d.mot)] : []), ...(comEmp ? [d.emp] : []), num(d.ent), num(d.fal), d.hr ? fmtH(d.hr) : '—', num(d.gan, 2),
+  const cab = ['Data', ...(comMot ? ['Motorista'] : []), ...(comEmp ? ['Empresa'] : []), 'Entregues', 'Insucessos', 'Horas', 'Ganho', 'Bônus', ...(liquido ? ['Despesas', 'Líquido'] : [])];
+  const linhas = det.map((d) => [dataBR(d.data), ...(comMot ? [app.nome(d.mot)] : []), ...(comEmp ? [d.emp] : []), num(d.ent), num(d.fal), d.hr ? fmtH(d.hr) : '—', num(d.gan - d.bon, 2), num(d.bon, 2),
     ...(liquido ? [num(d.dep, 2), num(d.gan - d.dep, 2)] : [])]);
   // copiar para planilha: horas em decimal (texto como 7h20min não soma)
   const iH = cab.indexOf('Horas'), paraCopiar = [cab.map((c, i) => (i === iH ? 'Horas (decimal)' : c)), ...linhas.map((l, n) => l.map((c, i) => (i === iH ? num(det[n].hr, 2) : c)))];
@@ -64,7 +64,8 @@ export function calcRelatorio(app: ReturnType<typeof useApp>, { mes, per, qz, es
   const indicadores: [string, string][] = [
     ['Bônus', brl(x.bon)], ['Pacotes entregues', num(x.ent)], ['Insucessos', num(x.fal)], ['Dias trabalhados', num(x.dias)], ['Horas trabalhadas', x.hr ? fmtH(x.hr) : '—'], ['Bruto por pacote', isNaN(x.ppp) ? '—' : brl(x.ppp)],
     [`${rot} por hora`, isNaN(x.rh) ? '—' : brl(x.rh)], [`${rot} por parada`, isNaN(x.rpar) ? '—' : brl(x.rpar)], ['Pacotes por hora', isNaN(x.pph) ? '—' : num(x.pph)],
-    ...(liquido ? [['Ganho bruto', brl(x.ger)] as [string, string], ['Despesas', brl(x.dep)] as [string, string]] : []),
+    ['Ganho sem bônus', brl(x.ger - x.bon)],
+    ...(liquido ? [['Ganho total com bônus', brl(x.ger)] as [string, string], ['Despesas', brl(x.dep)] as [string, string]] : []),
   ];
   const emps = esc !== 'e' ? porEmpresa(at.L, app.empresas) : [], mots = G && esc === 'g' ? porMotorista(at.L, app.nome) : [];
   // despesas só existem para o próprio motorista (ficam no aparelho); uma linha por lançamento
@@ -72,11 +73,11 @@ export function calcRelatorio(app: ReturnType<typeof useApp>, { mes, per, qz, es
   const totDesp = itens.reduce((a, d) => a + d.val, 0);
   const tabelas = [
     { titulo: 'Detalhamento diário', cab, linhas, esq: 1 + (comMot ? 1 : 0) + (comEmp ? 1 : 0),
-      total: [`Total · ${plural(x.dias, 'dia', 'dias')}`, ...(comMot ? [''] : []), ...(comEmp ? [''] : []), num(x.ent), num(x.fal), x.hr ? fmtH(x.hr) : '—', num(x.ger, 2), ...(liquido ? [num(x.dep, 2), num(x.liq, 2)] : [])] },
-    ...(esc === 'e' && G ? (() => { const m = porMotorista(at.L, app.nome); return m.length ? [{ titulo: 'Desempenho dos motoristas', cab: ['Motorista', 'Dias trabalhados', 'Entregues', 'Insucessos', 'Taxa', 'Ganho'], linhas: m.map((o) => [o.nome, num(o.dias), num(o.ent), num(o.fal), pct(o.suc), brl(o.ger)]) }] : []; })() : []),
-    ...(esc === 'e' && !G ? (() => { const m = porEmpresa(at.L, app.empresas); return m.length ? [{ titulo: 'Desempenho por empresas', cab: ['Empresa', 'Dias trabalhados', 'Entregues', 'Insucessos', 'Taxa', 'Ganho'], linhas: m.map((o) => [o.nome, num(o.dias), num(o.ent), num(o.fal), pct(o.suc), brl(o.ger)]) }] : []; })() : []),
-    ...(emps.length > 1 ? [{ titulo: 'Por empresa', cab: ['Empresa', 'Rotas', 'Entregues', 'Taxa', 'Ganho total'], linhas: emps.map((o) => [o.nome, num(o.rotas), num(o.ent), pct(o.suc), brl(o.ger)]) }] : []),
-    ...(mots.length > 1 ? [{ titulo: 'Por motorista', cab: ['Motorista', 'Rotas', 'Entregues', 'Taxa', 'Ganho bruto'], linhas: mots.map((o) => [o.nome, num(o.rotas), num(o.ent), pct(o.suc), brl(o.ger)]) }] : []),
+      total: [`Total · ${plural(x.dias, 'dia', 'dias')}`, ...(comMot ? [''] : []), ...(comEmp ? [''] : []), num(x.ent), num(x.fal), x.hr ? fmtH(x.hr) : '—', num(x.ger - x.bon, 2), num(x.bon, 2), ...(liquido ? [num(x.dep, 2), num(x.liq, 2)] : [])] },
+    ...(esc === 'e' && G ? (() => { const m = porMotorista(at.L, app.nome); return m.length ? [{ titulo: 'Desempenho dos motoristas', cab: ['Motorista', 'Dias trabalhados', 'Entregues', 'Insucessos', 'Taxa', 'Ganho', 'Bônus'], linhas: m.map((o) => [o.nome, num(o.dias), num(o.ent), num(o.fal), pct(o.suc), brl(o.ger - o.bon), brl(o.bon)]) }] : []; })() : []),
+    ...(esc === 'e' && !G ? (() => { const m = porEmpresa(at.L, app.empresas); return m.length ? [{ titulo: 'Desempenho por empresas', cab: ['Empresa', 'Dias trabalhados', 'Entregues', 'Insucessos', 'Taxa', 'Ganho', 'Bônus'], linhas: m.map((o) => [o.nome, num(o.dias), num(o.ent), num(o.fal), pct(o.suc), brl(o.ger - o.bon), brl(o.bon)]) }] : []; })() : []),
+    ...(emps.length > 1 ? [{ titulo: 'Por empresa', cab: ['Empresa', 'Rotas', 'Entregues', 'Taxa', 'Ganho', 'Bônus'], linhas: emps.map((o) => [o.nome, num(o.rotas), num(o.ent), pct(o.suc), brl(o.ger - o.bon), brl(o.bon)]) }] : []),
+    ...(mots.length > 1 ? [{ titulo: 'Por motorista', cab: ['Motorista', 'Rotas', 'Entregues', 'Taxa', 'Ganho', 'Bônus'], linhas: mots.map((o) => [o.nome, num(o.rotas), num(o.ent), pct(o.suc), brl(o.ger - o.bon), brl(o.bon)]) }] : []),
     ...(itens.length ? [{ titulo: 'Despesas', cab: ['Data', 'Tipo', 'Valor', '%'], esq: 2, linhas: itens.map((d) => [dataBR(d.k), d.cat, brl(d.val), pct(totDesp ? d.val / totDesp : 0)]), total: ['Total', '', brl(totDesp), '100,00%'] }] : []),
   ];
   // relatório Geral do motorista: nome · veículo · placa
@@ -85,26 +86,26 @@ export function calcRelatorio(app: ReturnType<typeof useApp>, { mes, per, qz, es
   const vazio = !at.L.length;
   const dadosPdf = () => ({
     titulo, sub, escopo: (esc === 'm' ? 'Motorista' : esc === 'e' ? 'Empresa' : undefined) as DadosRelatorio['escopo'], faixa, ini: at.ini, fim: at.fim,
-    heroRotulo: bruto ? 'Ganho bruto' : 'Ganho líquido', heroValor: brl(valor), comp, compG, compGUp: !(dG < 0),
+    heroRotulo: bruto ? 'Ganho total com bônus' : 'Ganho líquido', heroValor: brl(valor), comp, compG, compGUp: !(dG < 0),
     taxa: x.suc, taxaTxt: pct(x.suc), ent: num(x.ent), fal: num(x.fal), indicadores, tabelas,
-    nota: bruto ? (esc === 'e' && !G ? 'Relatório por empresa: as despesas são lançadas por dia e não são atribuídas a empresas (líquido = bruto).' : 'Ganho bruto = pacotes x valor + valor fixo + bônus.') : 'Líquido = ganho bruto − despesas; bruto = pacotes x valor + bônus.',
+    nota: bruto ? (esc === 'e' && !G ? 'Ganho = pacotes x valor + valor fixo, sem o bônus. Ganho total = ganho + bônus. No relatório por empresa as despesas não entram, porque são lançadas por dia.' : 'Ganho = pacotes x valor + valor fixo, sem o bônus. Ganho total = ganho + bônus.') : 'Ganho = pacotes x valor + valor fixo, sem o bônus. Líquido = ganho + bônus − despesas.',
   });
   const gerarXlsx = () => {
     const dd = (k: string) => dataBR(k);
-    const dias = { cab, fmt: [undefined, ...(comMot ? [undefined] : []), ...(comEmp ? [undefined] : []), '0', '0', DUR, CUR, ...(liquido ? [CUR, CUR] : [])] as (string | undefined)[],
-      linhas: det.map((d) => [dd(d.data), ...(comMot ? [app.nome(d.mot)] : []), ...(comEmp ? [d.emp] : []), d.ent, d.fal, dur(d.hr), d.gan, ...(liquido ? [d.dep, d.gan - d.dep] : [])]) };
+    const dias = { cab, fmt: [undefined, ...(comMot ? [undefined] : []), ...(comEmp ? [undefined] : []), '0', '0', DUR, CUR, CUR, ...(liquido ? [CUR, CUR] : [])] as (string | undefined)[],
+      linhas: det.map((d) => [dd(d.data), ...(comMot ? [app.nome(d.mot)] : []), ...(comEmp ? [d.emp] : []), d.ent, d.fal, dur(d.hr), d.gan - d.bon, d.bon, ...(liquido ? [d.dep, d.gan - d.dep] : [])]) };
     const rotas = { cab: ['Data', 'Dia', 'Rota', 'Início', 'Término', 'Horas', 'Pacotes entregues', 'Insucessos', 'Taxa de sucesso', 'Valor por pacote', 'Ganho dos pacotes', 'Valor fixo', 'Paradas', 'Empresa', 'Motorista'],
       fmt: [undefined, undefined, undefined, undefined, undefined, DUR, '0', '0', '0.00%', CUR, CUR, CUR, '0', undefined, undefined] as (string | undefined)[],
       linhas: at.L.flatMap((r) => r.dia.rotas.map((o, i) => [dd(r.data), semana(r.data), o.nome || CALC.nomeAuto(i), o.ini || '', o.fim || '', dur(o.hr), o.ent, o.fal, o.ent + o.fal ? o.ent / (o.ent + o.fal) : null,
         +o.un || 0, o.ent * (+o.un || 0), +o.fx || 0, +o.par || 0, app.empresas.find((e) => e.id === o.emp)?.nome || o.en || '', app.nome(r.mot)])) };
     const resumo: [string, number | string, string?][] = [
-      [bruto ? 'Ganho bruto' : 'Ganho líquido', valor, CUR], ...(liquido ? [['Ganho bruto', x.ger, CUR] as [string, number, string]] : []), ['Bônus', x.bon, CUR], ...(liquido ? [['Despesas', x.dep, CUR] as [string, number, string]] : []),
+      [bruto ? 'Ganho total com bônus' : 'Ganho líquido', valor, CUR], ...(liquido ? [['Ganho total com bônus', x.ger, CUR] as [string, number, string]] : []), ['Ganho sem bônus', x.ger - x.bon, CUR], ['Bônus', x.bon, CUR], ...(liquido ? [['Despesas', x.dep, CUR] as [string, number, string]] : []),
       ['Pacotes entregues', x.ent, '0'], ['Insucessos', x.fal, '0'], ['Taxa de sucesso', isNaN(x.suc) ? '' : x.suc, '0.00%'], ['Dias trabalhados', x.dias, '0'], ['Horas trabalhadas', dur(x.hr), DUR], ['Paradas', x.par, '0'],
       ['Bruto por pacote', isNaN(x.ppp) ? '' : x.ppp, CUR], [`${rot} por hora`, isNaN(x.rh) ? '' : x.rh, CUR], [`${rot} por parada`, isNaN(x.rpar) ? '' : x.rpar, CUR], ['Pacotes por hora', isNaN(x.pph) ? '' : Math.round(x.pph), '0'],
     ];
     const dsp = esc === 'e' ? (G ? porMotorista(at.L, app.nome) : porEmpresa(at.L, app.empresas)) : [];
-    const desempenho = dsp.length ? { nome: G ? 'Desempenho motoristas' : 'Desempenho empresas', cab: [G ? 'Motorista' : 'Empresa', 'Dias trabalhados', 'Entregues', 'Insucessos', 'Taxa', 'Ganho'],
-      fmt: [undefined, '0', '0', '0', '0.00%', CUR] as (string | undefined)[], linhas: dsp.map((o) => [o.nome, o.dias, o.ent, o.fal, isNaN(o.suc) ? null : o.suc, o.ger]) } : undefined;
+    const desempenho = dsp.length ? { nome: G ? 'Desempenho motoristas' : 'Desempenho empresas', cab: [G ? 'Motorista' : 'Empresa', 'Dias trabalhados', 'Entregues', 'Insucessos', 'Taxa', 'Ganho', 'Bônus'],
+      fmt: [undefined, '0', '0', '0', '0.00%', CUR, CUR] as (string | undefined)[], linhas: dsp.map((o) => [o.nome, o.dias, o.ent, o.fal, isNaN(o.suc) ? null : o.suc, o.ger - o.bon, o.bon]) } : undefined;
     return xlsxRelatorio({ desempenho, titulo: titulo + (sub ? ' · ' + sub : ''), faixa, sub, resumo, dias, rotas, despesas: !G ? itens : undefined });
   };
 
@@ -157,7 +158,7 @@ export default function Relatorios() {
         )}
         {vazio ? <T v="mut">Sem registros neste período. Escolha outro mês ou período.</T> : <>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {[['Dias', num(x.dias)], ['Entregues', num(x.ent)], ['Taxa', pct(x.suc)], [bruto ? 'Ganho bruto' : 'Líquido', brl(valor)]].map(([l, v]) => (
+            {[['Dias', num(x.dias)], ['Entregues', num(x.ent)], ['Taxa', pct(x.suc)], [bruto ? 'Ganho total' : 'Líquido', brl(valor)]].map(([l, v]) => (
               <View key={l} style={{ width: '47%' }}><T v="mut">{l}</T><T v="h2">{v}</T></View>
             ))}
           </View>

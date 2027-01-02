@@ -55,4 +55,16 @@ T('PDF: seta de variação é ícone (não símbolo digitado) e horas em duraç�
   const { html, rel } = gera('2026-11', 'q2'); assert.ok(!/[▲▼]/.test(html)); assert.match(html, /<em class="up"><svg/); assert.match(html, /4h00min/);
   assert.ok(rel.paraCopiar[0].includes('Horas (decimal)')); assert.ok(rel.paraCopiar[1].includes('4,00'));
 });
+T('coluna Bônus logo depois de Ganho, para gestor e motorista; por empresa soma certo; total e nota', () => {
+  const R = (emp, ent, bex) => ({ emp, mot: 'm1', ent, fal: 1, un: 2, fx: 5, bex, hr: 2, par: 1, km: 0, ini: '08:00', fim: '10:00', nome: '' });
+  const dia = { ent: 30, fal: 2, gan: 30 * 2 + 10 + 7 + 12, dep: 9, hr: 4, par: 2, km: 0, bon: 12, bex: 7, bonE: { a: 12 }, bonL: [{ e: 'a', m: 'm1', v: 12 }], desp: [{ cat: 'X', val: 9 }], rotas: [R('a', 10, 7), R('b', 20, 0)] };
+  const A = { ...app, empresas: [{ id: 'a', nome: 'Alfa' }, { id: 'b', nome: 'Beta' }], eu: { id: 'm1', nome: 'Motorista Um' }, registros: [{ mot: 'm1', data: '2026-12-05', dia }] };
+  for (const gestor of [true, false]) {
+    const d = calcRelatorio({ ...A, gestor }, { mes: '2026-12', per: 'q', qz: 'q1', esc: gestor ? 'm' : 'g', quem: 'm1' }), t = d.dadosPdf().tabelas[0], i = t.cab.indexOf('Bônus');
+    assert.equal(t.cab[i - 1], 'Ganho'); assert.deepEqual(t.linhas.map((l) => [l[1], l[i - 1], l[i]]), [['Alfa', '25,00', '19,00'], ['Beta', '45,00', '0,00']]); assert.deepEqual([t.total[i - 1], t.total[i]], ['70,00', '19,00']);
+    assert.ok(t.linhas.every((l) => l.length === t.cab.length) && t.total.length === t.cab.length); if (!gestor) { assert.deepEqual(t.cab.slice(i + 1), ['Despesas', 'Líquido']); assert.equal(t.total.at(-1), '80,00'); }
+    assert.ok(d.paraCopiar[0].includes('Bônus')); const pe = d.dadosPdf().tabelas.find((x) => x.titulo === 'Por empresa'); assert.equal(pe.cab.at(-1), 'Bônus'); assert.match(pe.linhas[0].at(-1) + pe.linhas[1].at(-1), /19,00/);
+    assert.match(d.dadosPdf().nota, /sem o bônus/);
+  }
+});
 console.log(`\n${n} testes do PDF do fechamento (app) OK`);

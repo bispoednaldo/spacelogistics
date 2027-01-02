@@ -8,6 +8,7 @@ Leia antes: `ARQUITETURA.md`, `DESIGN-SYSTEM.md`, `web/NOTIFICACOES.md`. O que f
 - Não há controle de custo operacional nem de pontualidade.
 - O mesmo motorista pode fazer mais de uma rota no dia. Rota sem nome vira "Rota A", "Rota B"…
 - Dias não trabalhados aparecem em % do mês. Horas aparecem como duração (1h45min).
+- Nos relatórios, a coluna Ganho é pacotes x valor + valor fixo, **sem o bônus**, e a coluna Bônus vem logo depois. Líquido = ganho + bônus − despesas.
 - Cada empresa tem a sua regra de pagamento: por semana, quinzena, mês ou outro intervalo de dias. O formato (`pag`, `pg1`, `pg2`) e a conta estão em `calc.js`. Não presuma quinzena.
 - A baixa é por motorista, empresa e período, e cobre dias: mudar a regra não reabre o que já foi pago. As baixas antigas, da quinzena inteira, continuam valendo.
 - Pagamento só vira pendência quando chega o dia de pagar pela regra da empresa. Sem data cadastrada, quando o período fecha. O resto fica em Pagamentos, em "A vencer".
