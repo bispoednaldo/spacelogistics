@@ -7,7 +7,7 @@ export type DadosRelatorio = {
   titulo: string; sub: string; escopo?: 'Motorista' | 'Empresa'; faixa: string; ini: string; fim: string;
   heroRotulo: string; compG: string; compGUp: boolean; heroValor: string; comp: string;
   taxa: number; ent: string; fal: string; taxaTxt: string;
-  indicadores: [string, string][];
+  indicadores: [string, [string, string][]][]; // blocos: título e cards; cada bloco ocupa uma linha
   tabelas: { titulo: string; cab: string[]; linhas: string[][]; total?: string[]; esq?: number }[];
   nota: string;
   status?: string; // ex.: situação do pagamento da quinzena
@@ -34,7 +34,7 @@ body{margin:0;font-family:Helvetica,Arial,sans-serif;color:#0B1F3A;background:#f
 .rota .lin{position:absolute;left:10px;right:10px;top:5px;border-top:2px dotted #18C7D8}
 .rota .o{position:absolute;left:0;top:1px;width:10px;height:10px;background:#18C7D8;border-radius:2px}
 .rota .d{position:absolute;right:0;top:0;width:12px;height:12px;border-radius:50%;background:#FF6A1F;border:3.5px solid #FF6A1F;box-shadow:inset 0 0 0 3px #0B1F3A}
-table.pg,table.pg>tbody>tr>td,table.pg>tfoot>tr>td{padding:0;border:0;background:none;display:table-cell;width:auto;font-size:11px}table.pg{display:table;border-collapse:collapse}table.pg>tbody>tr{page-break-inside:auto;break-inside:auto}table.pg tfoot{display:table-footer-group}table.pg tbody tr:nth-child(even) td{background:none}main{padding:18px 28px 8px}
+table.pg,table.pg>tbody>tr>td,table.pg>tfoot>tr>td{padding:0;border:0;background:none;display:table-cell;width:auto;font-size:11px}table.pg{display:table;width:100%;border-collapse:collapse}table.pg>tbody>tr{page-break-inside:auto;break-inside:auto}table.pg tfoot{display:table-footer-group}table.pg tbody tr:nth-child(even) td{background:none}main{padding:18px 28px 8px}
 .hero{display:flex;gap:12px;margin-bottom:12px}
 .big{flex:1.25;background:#1650E0;color:#fff;border-radius:14px;padding:14px 16px}
 .big small{display:block;font-size:11px;color:#DCE6FF}.big b{display:block;font-size:30px;margin:4px 0 6px;letter-spacing:-.5px}.big em{display:inline-block;font-style:normal;font-weight:700;font-size:11px;border-radius:20px;padding:4px 11px;background:#fff}.big em.up{color:#0A6B30}.big em.dn{color:#B3261E}.big em.nd{background:transparent;border:1px solid #DCE6FF;color:#fff;font-weight:400}
@@ -44,8 +44,8 @@ table.pg,table.pg>tbody>tr>td,table.pg>tfoot>tr>td{padding:0;border:0;background
 .bar u{position:absolute;top:-2px;width:12px;height:12px;border-radius:50%;background:#FF6A1F;margin-left:-6px;border:2px solid #fff}
 .ms span{display:block;margin-top:7px;font-size:10px;color:#56627A}
 .nome{margin:0 0 12px;position:relative;background:#0B1F3A;border-radius:12px;padding:12px 18px 12px 22px;color:#fff;overflow:hidden}.nome:before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:#FF6A1F}.nome small{display:block;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#18C7D8;font-weight:700}.nome b{display:block;font-size:24px;margin-top:2px}.nome svg{position:absolute;right:18px;top:50%;margin-top:-24px;opacity:.16}
-.kpis{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px}
-.k{width:calc(25% - 6px);position:relative;background:#F2F5FA;border-radius:10px;padding:8px 10px 8px 14px}
+.bl{margin-bottom:10px;break-inside:avoid;page-break-inside:avoid}.bl p{margin:0 0 5px;font-size:10px;font-weight:700}.kpis{display:flex;gap:8px}
+.k{flex:1 1 0;min-width:0;position:relative;background:#F2F5FA;border-radius:10px;padding:8px 10px 8px 14px}
 .k:before{content:"";position:absolute;left:5px;top:8px;bottom:8px;width:3px;border-radius:2px;background:#18C7D8}
 .k small{display:block;font-size:9px;color:#56627A}.k b{font-size:13px}
 .sec{margin-top:16px;page-break-inside:auto}.sec.keep{break-inside:avoid;page-break-inside:avoid}
@@ -75,7 +75,7 @@ ${r.status ? `<p class="pag${/pago/i.test(r.status) && !/a pagar/i.test(r.status
 <div class="big"><small>${esc(r.heroRotulo)}</small><b>${esc(r.heroValor)}</b><em class="${r.compG.startsWith('Sem') ? 'nd' : r.compGUp ? 'up' : 'dn'}">${r.compG.startsWith('Sem') ? '' : `<svg width="9" height="9" viewBox="0 0 16 16" fill="currentColor">${ICONES[r.compGUp ? 'caret_c' : 'caret_b'].map((d) => `<path d="${d}"/>`).join('')}</svg> `}${esc(r.compG)}</em></div>
 <div class="ms"><small>Taxa de sucesso</small><b>${esc(r.taxaTxt)}</b><div class="bar"><i style="width:${tx.toFixed(1)}%"></i><u style="left:${Math.max(2, Math.min(98, tx)).toFixed(1)}%"></u></div><span>${esc(r.ent)} entregues · ${esc(r.fal)} insucessos</span></div>
 </div>
-<div class="kpis">${r.indicadores.map(([l, v]) => `<div class="k"><small>${esc(l)}</small><b>${esc(v)}</b></div>`).join('')}</div>
+${r.indicadores.map(([t, L]) => `<div class="bl"><p>${esc(t)}</p><div class="kpis">${L.map(([l, v]) => `<div class="k"><small>${esc(l)}</small><b>${esc(v)}</b></div>`).join('')}</div></div>`).join('')}
 ${r.tabelas.map(tab).join('')}
 <p class="nota">${esc(r.nota)}${r.comp ? ' · ' + esc(r.comp) : ''}</p>
 </main></td></tr></tbody><tfoot><tr><td><div style="height:50px"></div></td></tr></tfoot></table>

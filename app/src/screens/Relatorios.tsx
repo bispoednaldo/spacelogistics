@@ -60,12 +60,13 @@ export function calcRelatorio(app: ReturnType<typeof useApp>, { mes, per, qz, es
   const iH = cab.indexOf('Horas'), paraCopiar = [cab.map((c, i) => (i === iH ? 'Horas (decimal)' : c)), ...linhas.map((l, n) => l.map((c, i) => (i === iH ? num(det[n].hr, 2) : c)))];
   const titulo = [tipo === 'm' ? 'Relatório mensal' : `Relatório quinzenal · ${tipo === 'q1' ? '1ª' : '2ª'} quinzena`].join('');
   const arquivo = `spacelogistics-${tipo === 'm' ? 'mensal' : 'quinzenal-' + tipo.slice(1)}-${mes}${esc === 'g' ? '' : '-' + (esc === 'm' ? 'motorista' : 'empresa') + '-' + (nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'x')}`;
-  const rot = bruto ? 'Bruto' : 'Líquido';
-  const indicadores: [string, string][] = [
-    ['Bônus', brl(x.bon)], ['Pacotes entregues', num(x.ent)], ['Insucessos', num(x.fal)], ['Dias trabalhados', num(x.dias)], ['Horas trabalhadas', x.hr ? fmtH(x.hr) : '—'], ['Bruto por pacote', isNaN(x.ppp) ? '—' : brl(x.ppp)],
-    [`${rot} por hora`, isNaN(x.rh) ? '—' : brl(x.rh)], [`${rot} por parada`, isNaN(x.rpar) ? '—' : brl(x.rpar)], ['Pacotes por hora', isNaN(x.pph) ? '—' : num(x.pph)],
-    ['Ganho sem bônus', brl(x.ger - x.bon)],
-    ...(liquido ? [['Ganho total com bônus', brl(x.ger)] as [string, string], ['Despesas', brl(x.dep)] as [string, string]] : []),
+  const rot = bruto ? 'Ganho total' : 'Líquido';
+  // três blocos, um por linha e sempre nesta ordem: dinheiro, trabalho feito e médias (igual ao PDF da web)
+  const vm = (v: number) => (isNaN(v) ? '—' : brl(v));
+  const indicadores: DadosRelatorio['indicadores'] = [
+    [bruto ? 'De onde vem o ganho total' : 'De onde vem o líquido', [['Ganho sem bônus', brl(x.ger - x.bon)], ['Bônus', brl(x.bon)], ...(liquido ? [['Ganho total com bônus', brl(x.ger)], ['Despesas', brl(x.dep)]] as [string, string][] : [])]],
+    ['Trabalho no período', [['Dias trabalhados', num(x.dias)], ['Horas trabalhadas', x.hr ? fmtH(x.hr) : '—'], ['Pacotes entregues', num(x.ent)], ['Insucessos', num(x.fal)]]],
+    ['Médias', [['Pacotes por hora', isNaN(x.pph) ? '—' : num(x.pph)], ['Ganho total por pacote', vm(x.ppp)], [`${rot} por hora`, vm(x.rh)], [`${rot} por parada`, vm(x.rpar)]]],
   ];
   const emps = esc !== 'e' ? porEmpresa(at.L, app.empresas) : [], mots = G && esc === 'g' ? porMotorista(at.L, app.nome) : [];
   // despesas só existem para o próprio motorista (ficam no aparelho); uma linha por lançamento
@@ -101,7 +102,7 @@ export function calcRelatorio(app: ReturnType<typeof useApp>, { mes, per, qz, es
     const resumo: [string, number | string, string?][] = [
       [bruto ? 'Ganho total com bônus' : 'Ganho líquido', valor, CUR], ...(liquido ? [['Ganho total com bônus', x.ger, CUR] as [string, number, string]] : []), ['Ganho sem bônus', x.ger - x.bon, CUR], ['Bônus', x.bon, CUR], ...(liquido ? [['Despesas', x.dep, CUR] as [string, number, string]] : []),
       ['Pacotes entregues', x.ent, '0'], ['Insucessos', x.fal, '0'], ['Taxa de sucesso', isNaN(x.suc) ? '' : x.suc, '0.00%'], ['Dias trabalhados', x.dias, '0'], ['Horas trabalhadas', dur(x.hr), DUR], ['Paradas', x.par, '0'],
-      ['Bruto por pacote', isNaN(x.ppp) ? '' : x.ppp, CUR], [`${rot} por hora`, isNaN(x.rh) ? '' : x.rh, CUR], [`${rot} por parada`, isNaN(x.rpar) ? '' : x.rpar, CUR], ['Pacotes por hora', isNaN(x.pph) ? '' : Math.round(x.pph), '0'],
+      ['Ganho total por pacote', isNaN(x.ppp) ? '' : x.ppp, CUR], [`${rot} por hora`, isNaN(x.rh) ? '' : x.rh, CUR], [`${rot} por parada`, isNaN(x.rpar) ? '' : x.rpar, CUR], ['Pacotes por hora', isNaN(x.pph) ? '' : Math.round(x.pph), '0'],
     ];
     const dsp = esc === 'e' ? (G ? porMotorista(at.L, app.nome) : porEmpresa(at.L, app.empresas)) : [];
     const desempenho = dsp.length ? { nome: G ? 'Desempenho motoristas' : 'Desempenho empresas', cab: [G ? 'Motorista' : 'Empresa', 'Dias trabalhados', 'Entregues', 'Insucessos', 'Taxa', 'Ganho', 'Bônus'],

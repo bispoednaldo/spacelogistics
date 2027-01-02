@@ -65,6 +65,8 @@ T('coluna Bônus logo depois de Ganho, para gestor e motorista; por empresa soma
     assert.ok(t.linhas.every((l) => l.length === t.cab.length) && t.total.length === t.cab.length); if (!gestor) { assert.deepEqual(t.cab.slice(i + 1), ['Despesas', 'Líquido']); assert.equal(t.total.at(-1), '80,00'); }
     assert.ok(d.paraCopiar[0].includes('Bônus')); const pe = d.dadosPdf().tabelas.find((x) => x.titulo === 'Por empresa'); assert.equal(pe.cab.at(-1), 'Bônus'); assert.match(pe.linhas[0].at(-1) + pe.linhas[1].at(-1), /19,00/);
     assert.match(d.dadosPdf().nota, /sem o bônus/);
+    const I = d.dadosPdf().indicadores; assert.deepEqual(I.map((b) => b[0]), [gestor ? 'De onde vem o ganho total' : 'De onde vem o líquido', 'Trabalho no período', 'Médias']);
+    assert.deepEqual(I[0][1].map((c) => c[0]), ['Ganho sem bônus', 'Bônus', ...(gestor ? [] : ['Ganho total com bônus', 'Despesas'])]); assert.deepEqual(I[1][1].map((c) => c[0]), ['Dias trabalhados', 'Horas trabalhadas', 'Pacotes entregues', 'Insucessos']);
   }
 });
 console.log(`\n${n} testes do PDF do fechamento (app) OK`);
